@@ -858,6 +858,9 @@
 - slug: e2e-plan-honours-plugin-requires
   parent: ''
   track: platform
+- slug: e2e-proves-the-batch
+  parent: e2e-lifecycle
+  track: release
 - slug: e2e-restore-drill
   parent: e2e-lifecycle
   track: release
@@ -1716,6 +1719,18 @@
 - slug: jobs-that-read-secrets-yml
   parent: secrets-at-rest
   track: security
+- slug: journey-verdict-per-row
+  parent: e2e-proves-the-batch
+  track: release
+- slug: journeys-for-batch-1128
+  parent: e2e-proves-the-batch
+  track: release
+- slug: journeys-green-baseline
+  parent: e2e-proves-the-batch
+  track: release
+- slug: journeys-night-reflex
+  parent: e2e-proves-the-batch
+  track: release
 - slug: keap-anchor-merge-never-heals
   parent: ''
   track: cortex
@@ -2190,6 +2205,9 @@
 - slug: nos-immune
   parent: watch
   track: security
+- slug: nos-journeys-one-command
+  parent: e2e-proves-the-batch
+  track: release
 - slug: nos-land-verb
   parent: cli-limbs-more-verbs
   track: platform
