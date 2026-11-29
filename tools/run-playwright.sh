@@ -11,7 +11,6 @@
 #   tools/run-playwright.sh [playwright args]            # e.g. journeys/iris-face.spec.ts
 #   NOS_TESTER_TIER=user FACE_E2E=1 tools/run-playwright.sh journeys/
 #
-# One-time: (cd tests/e2e && npm install) — or in a node container on a host without node.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 E2E="$REPO/tests/e2e"
@@ -19,10 +18,17 @@ PY="${NOS_PYTHON:-python3}"
 OUT="$E2E/.playwright-out"
 mkdir -p "$OUT"
 
-PW_VERSION="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' \
-  "$E2E/node_modules/@playwright/test/package.json" 2>/dev/null)" || {
-  echo "[playwright] tests/e2e/node_modules missing: run npm install there first" >&2; exit 2; }
+# The lockfile names the version, so a fresh host (no node_modules yet) still finds its image,
+# and the image installs the lockfile itself: no host node, no README step (row nos-journeys-one-command).
+PW_VERSION="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["packages"]["node_modules/@playwright/test"]["version"])' \
+  "$E2E/package-lock.json" 2>/dev/null)" || {
+  echo "[playwright] tests/e2e/package-lock.json names no @playwright/test" >&2; exit 2; }
 IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v${PW_VERSION}-noble}"
+if [ ! -f "$E2E/node_modules/@playwright/test/package.json" ]; then
+  echo "[playwright] tests/e2e/node_modules missing: npm ci (lockfile, no scripts) in $IMAGE"
+  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$E2E:/w" -w /w "$IMAGE" \
+    npm ci --ignore-scripts --no-audit --no-fund
+fi
 
 NOS_HOST="${NOS_HOST:-$(cd "$REPO" && "$PY" - <<'PY'
 import sys; sys.path.insert(0, "tools")

@@ -391,3 +391,10 @@ def _atexit_sweep_provisioned():
 
 
 atexit.register(_atexit_sweep_provisioned)
+
+
+def pytest_collection_modifyitems(items) -> None:
+    """`@pytest.mark.proves("<slug>")` rides on the report (user_properties) into the record."""
+    for item in items:
+        for m in item.iter_markers("proves"):
+            item.user_properties.append(("proves", m.args[0]))

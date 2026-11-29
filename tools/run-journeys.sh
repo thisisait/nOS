@@ -30,6 +30,7 @@
 #   tools/run-journeys.sh -k approval     # a subset (pytest -k passthrough)
 #   tools/run-journeys.sh --lenient       # skips do not fail the run
 #   tools/run-journeys.sh --show-env      # print what resolved, run nothing
+#   nos journeys                          # the same, from the estate clone (after a converge)
 #
 # The estate answers for itself: every value below is read from
 # `~/.nos/secrets.yml` and the resolved config layers, never hard-coded here. A
@@ -121,6 +122,19 @@ except Exception:                                               # noqa: BLE001
 if sock and not os.environ.get("THALAMUS_SOCK"):
     print(f"export THALAMUS_SOCK={shlex.quote(sock)}")
 
+# The run header of the record: when the estate last converged, and whether the face is on.
+# Double quotes only: macOS bash 3.2 misparses some single-quote runs in a heredoc inside $( ).
+converged = ""
+try:
+    import yaml
+    st = yaml.safe_load((home / ".nos/state.yml").read_text(encoding="utf-8")) or {}
+    converged = str((st.get("last_run") or {}).get("at") or "")
+except Exception:                                               # noqa: BLE001
+    pass
+print("export _CONVERGED_AT=" + shlex.quote(converged))
+face_on = str(from_config("install_face", "false")).lower() in ("true", "yes", "1")
+print("export _FACE_ON=" + ("1" if face_on else "0"))
+
 missing = [k for k, v in exported.items() if not v]
 for key, value in exported.items():
     if value:
@@ -149,6 +163,42 @@ if [ -n "${_JOURNEY_MISSING:-}" ]; then
 fi
 
 echo "[journeys] tenant=${NOS_HOST}  wing=${WING_API_URL}"
+
+# ── one run at a time, one run id for every lane, one header line ───────────
+# A second run would provision a second tester and interleave the record; it names the holder.
+LOCK="$HOME/.nos/e2e/run.lock"
+mkdir -p "$HOME/.nos/e2e"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+    echo "[journeys] another run holds $LOCK (pid $holder); not starting a second" >&2; exit 3
+  fi
+  rm -rf "$LOCK"; mkdir "$LOCK"                  # its holder died: take the lock over
+fi
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+
+export NOS_E2E_RUN_ID="e2e_$(date -u +%Y%m%dT%H%M%SZ)"
+FULL=1; [ ${#PYTEST_ARGS[@]} -eq 0 ] 2>/dev/null || FULL=0   # a filtered run never ships a row
+REF="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+REF_SINCE="$(git reflog -1 --date=iso-strict --format=%gd 2>/dev/null | sed 's/^HEAD@{//; s/}$//')"
+"$PY" tests/e2e/lib/results.py header attended "$FULL" "$REF" "${REF_SINCE:-}" "${_CONVERGED_AT:-}"
+echo "[journeys] run ${NOS_E2E_RUN_ID} ref ${REF:0:9} full=${FULL}"
+
+# ── the browser lane first: a pytest journey may read what it left in a ledger ──
+PW_RC=0
+if [ "$FULL" = "1" ] && [ "${_FACE_ON:-0}" = "1" ]; then
+  rm -f tests/e2e/.playwright-out/results.json   # a lane that dies in set-up hands over no old pass
+  set +e
+  NOS_PYTHON="$PY" FACE_E2E=1 tools/run-playwright.sh journeys/
+  PW_RC=$?
+  set -e
+  n="$("$PY" tests/e2e/lib/results.py playwright tests/e2e/.playwright-out/results.json)"
+  echo "[journeys] browser lane: rc=${PW_RC}, ${n} result(s) recorded"
+  [ "$n" = "0" ] && [ "$PW_RC" = "0" ] && PW_RC=1  # no report is not a pass
+else
+  echo "[journeys] browser lane not run (face off or a filtered run)"
+fi
 
 set +e
 # `${PYTEST_ARGS[@]+"${PYTEST_ARGS[@]}"}` and not `"${PYTEST_ARGS[@]}"`: on
@@ -180,4 +230,6 @@ if [ "$STRICT" = "1" ]; then
   fi
 fi
 
+[ "$rc" = "0" ] && rc="$PW_RC"
+"$PY" tools/e2e-status.py --rows || true
 exit "$rc"
