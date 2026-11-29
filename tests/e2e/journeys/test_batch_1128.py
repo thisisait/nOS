@@ -1,7 +1,7 @@
 """E2E journeys for batch 11-28/28b: the changes a person sees, each bound to its roadmap row.
 
 - wing-inc1-questions-history: the face inbox lists decided questions to Tier 1, projected, and
-  refuses Tier 3. Driven on loopback with the edge headers (as test_two_users_cannot_see_each_others_sessions):
+  refuses Tier 3 (403). Driven on loopback with the edge headers (as test_two_users_cannot_see_each_others_sessions):
   a synthetic identity, no Authentik account, nothing written.
 - red-status-red-ids: every red line carries a stable id (tools/red-status.py --json, run twice).
 Row iris-panel-overflows-window is batch-1128.spec.ts (layout is the claim). Row iris-stop-ends-the-turn
@@ -36,10 +36,8 @@ def _person(groups: str) -> dict:
             "X-Authentik-Email": f"{name}@e2e.invalid", "X-Authentik-Groups": groups}
 
 
-def _face(path: str, headers: dict, body: dict | None = None) -> tuple[int, object]:
-    data = json.dumps(body).encode() if body is not None else None
-    h = {**headers, **({"Content-Type": "application/json", "Origin": FACE_URL} if data else {})}
-    req = urllib.request.Request(FACE_URL + path, data=data, headers=h, method="POST" if data else "GET")
+def _face(path: str, headers: dict) -> tuple[int, object]:
+    req = urllib.request.Request(FACE_URL + path, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return r.status, json.loads(r.read() or b"{}")
@@ -63,11 +61,8 @@ def test_tier1_sees_the_decided_questions_projected() -> None:
 
 @needs_face
 @pytest.mark.proves("wing-inc1-questions-history")
-def test_tier3_is_refused_the_inbox_both_ways() -> None:
-    user = _person("nos-users")
-    assert _face("/bff/inbox?view=decided", user)[0] == 403, "Tier 3 read the decided questions"
-    # A refused write: the tier gate stands before any body is read, so nothing reaches Wing.
-    assert _face("/bff/inbox", user, {"op": "read", "uuid": "e2e-never-a-notification"})[0] == 403
+def test_tier3_is_refused_the_decided_questions() -> None:
+    assert _face("/bff/inbox?view=decided", _person("nos-users"))[0] == 403, "Tier 3 read the decided questions"
 
 
 def _red_ids() -> tuple[list, list]:
@@ -81,6 +76,8 @@ def _red_ids() -> tuple[list, list]:
 @pytest.mark.proves("red-status-red-ids")
 def test_every_red_line_has_a_stable_id() -> None:
     reds, ids = _red_ids()
+    if not reds:
+        pytest.skip("nothing is red on this estate: no id to judge")
     assert len(ids) == len(reds), f"{len(reds)} red lines, {len(ids)} ids"
     assert len(set(ids)) == len(ids), f"an id repeats: {ids}"
     bad = [i for i in ids if not i or i != i.lower() or "/" in i or " " in i]

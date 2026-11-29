@@ -181,7 +181,7 @@ trap 'rm -rf "$LOCK"' EXIT
 export NOS_E2E_RUN_ID="e2e_$(date -u +%Y%m%dT%H%M%SZ)"
 FULL=1; [ ${#PYTEST_ARGS[@]} -eq 0 ] 2>/dev/null || FULL=0   # a filtered run never ships a row
 REF="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
-REF_SINCE="$(git reflog -1 --date=iso-strict --format=%gd 2>/dev/null | sed 's/^HEAD@{//; s/}$//')"
+REF_SINCE="$(git reflog -1 --date=iso-strict --format=%gd 2>/dev/null | sed 's/^HEAD@{//; s/}$//' || true)"
 "$PY" tests/e2e/lib/results.py header attended "$FULL" "$REF" "${REF_SINCE:-}" "${_CONVERGED_AT:-}"
 echo "[journeys] run ${NOS_E2E_RUN_ID} ref ${REF:0:9} full=${FULL}"
 
@@ -216,6 +216,7 @@ out="$("$PY" -m pytest tests/e2e/ -q -rs ${PYTEST_ARGS[@]+"${PYTEST_ARGS[@]}"} 2
 rc=$?
 set -e
 printf '%s\n' "$out"
+"$PY" tests/e2e/lib/results.py end "$PW_RC" "$rc"   # both lanes finished: the run is whole
 
 # A skip that names one of OUR variables is a switched-off test, not an absent
 # dependency. Wing being down is the estate's news; NOS_HOST being unset is

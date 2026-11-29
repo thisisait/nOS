@@ -16,7 +16,7 @@ from pathlib import Path
 
 RUN_ID = os.environ.get("NOS_E2E_RUN_ID") or (
     "e2e_" + datetime.now(tz=timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
-PROVES_TAG = "@proves:"
+PROVES_TAG = "proves:"          # Playwright's JSON report drops the tag's "@"
 
 
 def _now() -> str:
@@ -68,7 +68,10 @@ def header(trigger: str, full: bool, ref: str, ref_since: str, converged_at: str
             "ref": ref, "ref_since": ref_since, "converged_at": converged_at})
 
 
-_PW = {"passed": "passed", "skipped": "skipped"}       # failed, timedOut, interrupted → failed
+def end(browser_rc: str, pytest_rc: str) -> None:
+    """The last line of a finished run; a run killed before it is never ship-eligible."""
+    append({"ts": _now(), "run_id": RUN_ID, "type": "e2e_end",
+            "browser_rc": browser_rc, "pytest_rc": pytest_rc})
 
 
 def import_playwright(path: Path) -> int:
@@ -82,11 +85,12 @@ def import_playwright(path: Path) -> int:
     def walk(suite):
         nonlocal n
         for spec in suite.get("specs", []):
-            words = list(spec.get("tags", [])) + spec.get("title", "").split()   # a tag may sit in the title
-            proves = [t[len(PROVES_TAG):] for t in words if t.startswith(PROVES_TAG)]
+            tags = [t.lstrip("@") for t in spec.get("tags", [])]
+            proves = [t[len(PROVES_TAG):] for t in tags if t.startswith(PROVES_TAG)]
             for test in spec.get("tests", []):
                 res = (test.get("results") or [{}])[-1]
-                outcome = _PW.get(res.get("status", "skipped"), "failed")
+                status = res.get("status", "skipped")       # failed, timedOut, interrupted → failed
+                outcome = status if status in ("passed", "skipped") else "failed"
                 err = (res.get("error") or {}).get("message", "")
                 append(line(f"playwright/{spec.get('file', '?')}::{spec.get('title', '?')}", outcome,
                             int(res.get("duration", 0)), None, proves, err))
@@ -103,5 +107,7 @@ if __name__ == "__main__":                              # tools/run-journeys.sh 
     if sys.argv[1] == "header":
         trigger, full, ref, since, conv = sys.argv[2:7]
         header(trigger, full == "1", ref, since, conv)
+    elif sys.argv[1] == "end":
+        end(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "playwright":
         print(import_playwright(Path(sys.argv[2])))

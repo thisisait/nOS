@@ -9,9 +9,10 @@ failure, or a last run older than 7 days. No file = UNKNOWN, never green.
 Reads only. Exit 0 always.
 
 --rows: per roadmap row a test proves (the "proves" key), the verdict that may ship it — the
-newest FULL attended run whose last finished converge (state.yml last_run, stamped in post_tasks)
+newest FINISHED (e2e_end line) FULL attended run whose last finished converge (state.yml last_run, stamped in post_tasks)
 started after the estate clone moved (its e2e_run header):
-passed only if every bound test passed there; one fail = failed; a skip or no line = not run.
+passed only if every bound test passed there and no later run failed one; one fail = failed;
+a skip or no line = not run.
 Beside it the newest run of any kind ("last"), so a later regression shows.
 
 Usage:
@@ -97,7 +98,7 @@ def rows_report() -> dict:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
         return {"sources_missing": [f"{path} ({exc.strerror or exc})"], "rows": {}}
-    heads, order, bound = {}, [], {}            # run_id → header; run order; slug → run_id → lines
+    heads, ends, order, bound = {}, set(), [], {}   # run_id → header; finished runs; order; slug → run_id → lines
     for line in lines:
         try:
             r = json.loads(line)
@@ -110,6 +111,8 @@ def rows_report() -> dict:
             order.append(rid)
         if r.get("type") == "e2e_run":
             heads[rid] = r
+        elif r.get("type") == "e2e_end":
+            ends.add(rid)
         elif r.get("type") == "e2e_result":
             for slug in r.get("proves") or ():
                 bound.setdefault(slug, {}).setdefault(rid, []).append(r)
@@ -117,14 +120,15 @@ def rows_report() -> dict:
     def ships(rid: str) -> bool:
         h = heads.get(rid) or {}
         conv, since = _when(h.get("converged_at")), _when(h.get("ref_since"))
-        return bool(h.get("full") and h.get("trigger") == "attended" and conv and since and conv > since)
+        return bool(h.get("full") and h.get("trigger") == "attended" and rid in ends
+                    and conv and since and conv.tzinfo and since.tzinfo and conv > since)
 
+    # The newest eligible run OVERALL: one without this row's lines is "not run", never a
+    # fall-back to an older pass.
+    eligible = [rid for rid in order if ships(rid)]
     out = {}
     for slug, runs in sorted(bound.items()):
         held = [rid for rid in order if rid in runs]
-        # The newest eligible run OVERALL: one that died before this row's lines is "not run",
-        # never a fall-back to an older pass.
-        eligible = [rid for rid in order if ships(rid)]
         row = {"last": {"run_id": held[-1], "trigger": (heads.get(held[-1]) or {}).get("trigger", "?"),
                         **_verdict(runs[held[-1]])}}
         if eligible:
@@ -132,6 +136,12 @@ def rows_report() -> dict:
             row.update({"run_id": rid, "ref": heads[rid].get("ref", ""), **_verdict(runs.get(rid, []))})
             if rid not in runs:
                 row["why"] = [f"the newest full run {rid} holds no line for it"]
+            # Any LATER run (filtered or nightly too) that failed it demotes the pass.
+            later = [r for r in held if order.index(r) > order.index(rid)]
+            failed_later = [r for r in later if _verdict(runs[r])["verdict"] == "failed"]
+            if row["verdict"] == "passed" and failed_later:
+                row.update({"verdict": "failed",
+                            "why": [f"a later run {failed_later[-1]} failed it"] + _verdict(runs[failed_later[-1]])["why"]})
         else:
             row.update({"run_id": None, "ref": "", "verdict": "not run",
                         "why": ["no full attended run after a converge holds it"]})
