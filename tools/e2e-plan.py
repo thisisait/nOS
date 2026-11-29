@@ -16,7 +16,8 @@ Enablement — services AND manifest apps — is what the last converge ran
   tools/e2e-plan.py --branding      # each enabled app's brand hook, its declared absence, or UNDECLARED
 
 A plugin's `e2e.journeys` names specs under tests/e2e/journeys (row iris-approvals-e2e-plan).
-A journey writes to the live estate, so running one stays the operator's act.
+A journey writes to the live estate, so running one stays the operator's act: `nos journeys`
+after a converge.
 """
 from __future__ import annotations
 

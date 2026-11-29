@@ -8,9 +8,15 @@ failure, or a last run older than 7 days. No file = UNKNOWN, never green.
 
 Reads only. Exit 0 always.
 
+--rows: per roadmap row a test proves (the "proves" key), the verdict that may ship it — the
+newest FULL attended run whose converge ended after the estate clone moved (its e2e_run header):
+passed only if every bound test passed there; one fail = failed; a skip or no line = not run.
+Beside it the newest run of any kind ("last"), so a later regression shows.
+
 Usage:
     tools/e2e-status.py            # table
     tools/e2e-status.py --json
+    tools/e2e-status.py --rows [--json]
 """
 from __future__ import annotations
 
@@ -67,6 +73,82 @@ def collect(now: datetime | None = None) -> dict:
     return report
 
 
+def _when(ts: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _verdict(lines: list[dict]) -> dict:
+    fails = [r for r in lines if r.get("outcome") == "failed"]
+    if fails:
+        return {"verdict": "failed", "why": [f"{r['nodeid']}: {r.get('reason', '')}" for r in fails]}
+    if lines and all(r.get("outcome") == "passed" for r in lines):
+        return {"verdict": "passed", "why": []}
+    return {"verdict": "not run",
+            "why": [f"{r['nodeid']}: {r.get('reason', '')}" for r in lines if r.get("outcome") != "passed"]}
+
+
+def rows_report() -> dict:
+    path = _path()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        return {"sources_missing": [f"{path} ({exc.strerror or exc})"], "rows": {}}
+    heads, order, bound = {}, [], {}            # run_id → header; run order; slug → run_id → lines
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        rid = r.get("run_id")
+        if not rid:
+            continue
+        if rid not in order:
+            order.append(rid)
+        if r.get("type") == "e2e_run":
+            heads[rid] = r
+        elif r.get("type") == "e2e_result":
+            for slug in r.get("proves") or ():
+                bound.setdefault(slug, {}).setdefault(rid, []).append(r)
+
+    def ships(rid: str) -> bool:
+        h = heads.get(rid) or {}
+        conv, since = _when(h.get("converged_at")), _when(h.get("ref_since"))
+        return bool(h.get("full") and h.get("trigger") == "attended" and conv and since and conv > since)
+
+    out = {}
+    for slug, runs in sorted(bound.items()):
+        held = [rid for rid in order if rid in runs]
+        eligible = [rid for rid in held if ships(rid)]
+        row = {"last": {"run_id": held[-1], "trigger": (heads.get(held[-1]) or {}).get("trigger", "?"),
+                        **_verdict(runs[held[-1]])}}
+        if eligible:
+            rid = eligible[-1]
+            row.update({"run_id": rid, "ref": heads[rid].get("ref", ""), **_verdict(runs[rid])})
+        else:
+            row.update({"run_id": None, "ref": "", "verdict": "not run",
+                        "why": ["no full attended run after a converge holds it"]})
+        out[slug] = row
+    return {"sources_missing": [], "path": str(path), "rows": out}
+
+
+def print_rows(report: dict) -> None:
+    if report["sources_missing"]:
+        for m in report["sources_missing"]:
+            print(f"e2e rows: UNKNOWN — {m} unreadable, not green")
+        return
+    if not report["rows"]:
+        print("e2e rows: no test in the record proves a roadmap row")
+    for slug, r in report["rows"].items():
+        last = r["last"]
+        print(f"{slug:44} {r['verdict']:8} {r['run_id'] or '-'}  ref {r['ref'][:9] or '-'}"
+              f"  · last: {last['verdict']} ({last['trigger']})")
+        for why in r["why"][:3]:
+            print(f"    {why[:200]}")
+
+
 def summary(report: dict) -> list[str]:
     """One phrase per red — red-status joins them into its line."""
     out = []
@@ -81,7 +163,16 @@ def summary(report: dict) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--rows", action="store_true", help="per roadmap row: the verdict that may ship it")
     args = ap.parse_args()
+    if args.rows:
+        rep = rows_report()
+        if args.json:
+            json.dump(rep, sys.stdout, indent=2, sort_keys=True)
+            sys.stdout.write("\n")
+        else:
+            print_rows(rep)
+        return 0
     report = collect()
     if args.json:
         json.dump(report, sys.stdout, indent=2, sort_keys=True)
