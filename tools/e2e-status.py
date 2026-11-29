@@ -9,7 +9,8 @@ failure, or a last run older than 7 days. No file = UNKNOWN, never green.
 Reads only. Exit 0 always.
 
 --rows: per roadmap row a test proves (the "proves" key), the verdict that may ship it — the
-newest FULL attended run whose converge ended after the estate clone moved (its e2e_run header):
+newest FULL attended run whose last finished converge (state.yml last_run, stamped in post_tasks)
+started after the estate clone moved (its e2e_run header):
 passed only if every bound test passed there; one fail = failed; a skip or no line = not run.
 Beside it the newest run of any kind ("last"), so a later regression shows.
 
@@ -121,12 +122,16 @@ def rows_report() -> dict:
     out = {}
     for slug, runs in sorted(bound.items()):
         held = [rid for rid in order if rid in runs]
-        eligible = [rid for rid in held if ships(rid)]
+        # The newest eligible run OVERALL: one that died before this row's lines is "not run",
+        # never a fall-back to an older pass.
+        eligible = [rid for rid in order if ships(rid)]
         row = {"last": {"run_id": held[-1], "trigger": (heads.get(held[-1]) or {}).get("trigger", "?"),
                         **_verdict(runs[held[-1]])}}
         if eligible:
             rid = eligible[-1]
-            row.update({"run_id": rid, "ref": heads[rid].get("ref", ""), **_verdict(runs[rid])})
+            row.update({"run_id": rid, "ref": heads[rid].get("ref", ""), **_verdict(runs.get(rid, []))})
+            if rid not in runs:
+                row["why"] = [f"the newest full run {rid} holds no line for it"]
         else:
             row.update({"run_id": None, "ref": "", "verdict": "not run",
                         "why": ["no full attended run after a converge holds it"]})

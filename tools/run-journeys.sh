@@ -190,7 +190,9 @@ PW_RC=0
 if [ "$FULL" = "1" ] && [ "${_FACE_ON:-0}" = "1" ]; then
   rm -f tests/e2e/.playwright-out/results.json   # a lane that dies in set-up hands over no old pass
   set +e
-  NOS_PYTHON="$PY" FACE_E2E=1 tools/run-playwright.sh journeys/
+  # FACE_URL above is the loopback BFF for the pytest journeys; the browser goes through the edge
+  # (https://os.<host>/, the specs' default), where loopback without the edge token answers 403.
+  FACE_URL= NOS_PYTHON="$PY" FACE_E2E=1 tools/run-playwright.sh journeys/
   PW_RC=$?
   set -e
   n="$("$PY" tests/e2e/lib/results.py playwright tests/e2e/.playwright-out/results.json)"
