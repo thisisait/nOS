@@ -165,6 +165,8 @@ case "${1:-}" in
   cc)     shift; exec "$NOS_SRC/tools/nos-cc.sh" "$@" ;;
   ci)     shift; exec "$NOS_SRC/tools/ci-local.sh" "$@" ;;
   smoke)  shift; exec "$NOS_SRC/tools/nos-smoke.py" "$@" ;;
+  # The e2e journeys, browser lane + pytest, one record (row nos-journeys-one-command).
+  journeys) shift; exec "$NOS_SRC/tools/run-journeys.sh" "$@" ;;
   ca)     shift; exec "$NOS_SRC/tools/estate-status.py" --root-ca "$@" ;;
   # The one door for removing worktrees (row worktree-prune-only-door): dry run unless --confirm.
   worktrees) shift; exec "$NOS_SRC/tools/worktree-prune.py" "$@" ;;

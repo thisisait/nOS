@@ -53,3 +53,11 @@ def _journeys_are_configured() -> None:
             + " unset. Run `tools/run-journeys.sh`, which resolves these from "
             "the estate and refuses to call this skip a pass."
         )
+
+
+def pytest_runtest_logreport(report) -> None:
+    """The journeys' verdicts join the estate record, but only under the runner's run id:
+    a bare `pytest tests/e2e/journeys` (all skips) must not become the reader's last run."""
+    if os.environ.get("NOS_E2E_RUN_ID"):
+        from ..lib import results
+        results.record(report)

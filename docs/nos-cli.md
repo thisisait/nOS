@@ -103,6 +103,14 @@ ansible verbatim — a `--remove=*` found INSIDE the passthrough is refused
 `tools/ci-local.sh` and `nos smoke` runs `tools/nos-smoke.py`, each from `$NOS_SRC` with your
 arguments, its own refusals and its exit code. The `tools/` paths keep working for one release.
 
+## `nos journeys` — the e2e journeys against this estate
+
+`nos journeys` runs `tools/run-journeys.sh` from the estate clone, after a converge: the face
+Playwright journeys first (when the face is installed), then `tests/e2e` under pytest, all under one
+run id in `~/.nos/e2e/results.jsonl`, one run at a time. It ends with `tools/e2e-status.py --rows`:
+per roadmap row a test proves (`@pytest.mark.proves`, Playwright tag `@proves:<slug>`), passed,
+failed or not run. Any argument (`-k approval`) is a filtered run: pytest only, and it never ships a row.
+
 ## `nos worktrees` — the one door for removing worktrees
 
 `nos worktrees [--base origin/dev]` runs `tools/worktree-prune.py` as a dry run: every worktree with its
