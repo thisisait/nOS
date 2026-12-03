@@ -1323,6 +1323,9 @@ def collect() -> dict:
     dp = _sibling("docker-pressure")
     report["docker_pressure"] = dp["items"]
     report["sources_missing"] += dp["missing"]
+    cr = _sibling("crypto")  # cleartext beyond loopback, classical key exchange (row pqc-readiness)
+    report["crypto"] = cr["items"]
+    report["sources_missing"] += cr["missing"]
     cl = _sibling("container")  # a crash loop reads healthy between deaths (Loki, 2026-10-29)
     report["crash_loops"] = cl["items"]
     report["sources_missing"] += cl["missing"]
@@ -1387,6 +1390,8 @@ def reds(report: dict, ids: list[str] | None = None) -> list[str]:
         add("crash-loop", line)
     for line in report.get("stray_set_points") or []:
         add("set-point", line)
+    for line in report.get("crypto") or []:
+        add("crypto", line)
     chain = report.get("audit_chain")
     chain_broken = bool(chain and chain.get("ok") is False)
     if chain_broken:
