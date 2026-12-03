@@ -110,6 +110,10 @@ Playwright journeys first (when the face is installed), then `tests/e2e` under p
 run id in `~/.nos/e2e/results.jsonl`, one run at a time. It ends with `tools/e2e-status.py --rows`:
 per roadmap row a test proves (`@pytest.mark.proves`, Playwright tag `@proves:<slug>`), passed,
 failed or not run. Any argument (`-k approval`) is a filtered run: pytest only, and it never ships a row.
+The run header freezes what each runtime runs (`tools/nos_deployed.py`: Bone, Wing and the face answer
+`git_ref` on health, thalamus/cortex/pulse/receptor stamp `~/.nos/deployed/<name>`, the rest fall back to
+`converged.<tag>` in `~/.nos/state.yml`). A pass ships only when every runtime the test `runs` holds the
+commit; otherwise the row reads `not run` and names the `nos --tags` that is missing.
 
 ## `nos worktrees` — the one door for removing worktrees
 

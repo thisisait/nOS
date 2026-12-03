@@ -46,7 +46,7 @@ def _face(path: str, headers: dict) -> tuple[int, object]:
 
 
 @needs_face
-@pytest.mark.proves("wing-inc1-questions-history")
+@pytest.mark.proves("wing-inc1-questions-history", runs=("face", "wing"))
 def test_tier1_sees_the_decided_questions_projected() -> None:
     code, body = _face("/bff/inbox?view=decided", _person("nos-providers"))
     assert code == 200, f"GET /bff/inbox?view=decided as Tier 1 answered {code}"
@@ -60,7 +60,7 @@ def test_tier1_sees_the_decided_questions_projected() -> None:
 
 
 @needs_face
-@pytest.mark.proves("wing-inc1-questions-history")
+@pytest.mark.proves("wing-inc1-questions-history", runs=("face", "wing"))
 def test_tier3_is_refused_the_decided_questions() -> None:
     assert _face("/bff/inbox?view=decided", _person("nos-users"))[0] == 403, "Tier 3 read the decided questions"
 
@@ -73,7 +73,7 @@ def _red_ids() -> tuple[list, list]:
     return d["reds"], d["red_ids"]
 
 
-@pytest.mark.proves("red-status-red-ids")
+@pytest.mark.proves("red-status-red-ids", runs=())   # a tool in the clone: the header ref
 def test_every_red_line_has_a_stable_id() -> None:
     reds, ids = _red_ids()
     if not reds:

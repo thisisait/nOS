@@ -184,7 +184,9 @@ export NOS_E2E_RUN_ID="e2e_$(date -u +%Y%m%dT%H%M%SZ)"
 FULL=1; [ ${#PYTEST_ARGS[@]} -eq 0 ] 2>/dev/null || FULL=0   # a filtered run never ships a row
 REF="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 REF_SINCE="$(git reflog -1 --date=iso-strict --format=%gd 2>/dev/null | sed 's/^HEAD@{//; s/}$//' || true)"
-"$PY" tests/e2e/lib/results.py header attended "$FULL" "$REF" "${REF_SINCE:-}" "${_CONVERGED_AT:-}"
+# What each runtime runs, frozen at the start: --rows ships a row only on a ref that contains it.
+DEPLOYED="$("$PY" tools/nos_deployed.py --json 2>/dev/null || echo "{}")"
+"$PY" tests/e2e/lib/results.py header attended "$FULL" "$REF" "${REF_SINCE:-}" "${_CONVERGED_AT:-}" "$DEPLOYED"
 echo "[journeys] run ${NOS_E2E_RUN_ID} ref ${REF:0:9} full=${FULL}"
 
 # ── the browser lane first: a pytest journey may read what it left in a ledger ──

@@ -11,14 +11,18 @@ Reads only. Exit 0 always.
 --rows: per roadmap row a test proves (the "proves" key), the verdict that may ship it — the
 newest FINISHED (e2e_end line) FULL attended run whose last finished converge (state.yml last_run, stamped in post_tasks)
 started after the estate clone moved (its e2e_run header):
-passed only if every bound test passed there and no later run failed one; one fail = failed;
-a skip or no line = not run.
+passed only if every bound test passed there, every runtime it runs (its `runs`, else the whole
+roster) ran a ref that contains the row's commit (header `deployed`, tools/nos_deployed.py;
+operator 2026-12-03), and no later run failed one; one fail = failed; a skip, no line or a
+runtime on an older ref = not run, with the `nos --tags` that is missing.
+The commit: --contains <sha> (the integrator's batch head), else the newest commit that touched
+the journey's file at the run's ref.
 Beside it the newest run of any kind ("last"), so a later regression shows.
 
 Usage:
     tools/e2e-status.py            # table
     tools/e2e-status.py --json
-    tools/e2e-status.py --rows [--json]
+    tools/e2e-status.py --rows [--json] [--contains <sha>]
 """
 from __future__ import annotations
 
@@ -26,11 +30,15 @@ import argparse
 import json
 import os
 import pathlib
+import subprocess
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 STALE_DAYS = 7
+REPO = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+import nos_deployed  # noqa: E402
 
 
 def _path() -> pathlib.Path:
@@ -92,7 +100,46 @@ def _verdict(lines: list[dict]) -> dict:
             "why": [f"{r['nodeid']}: {r.get('reason', '')}" for r in lines if r.get("outcome") != "passed"]}
 
 
-def rows_report() -> dict:
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, timeout=30)
+
+
+def _is_ancestor(commit: str, ref: str) -> bool | None:
+    """True / False, or None when this checkout does not hold one of them."""
+    rc = _git("merge-base", "--is-ancestor", commit, ref).returncode
+    return {0: True, 1: False}.get(rc)
+
+
+def _journey_commit(nodeid: str, ref: str) -> str | None:
+    f = "tests/e2e/" + nodeid.split("::")[0].removeprefix("playwright/")
+    out = _git("log", "-1", "--format=%H", ref, "--", f).stdout.strip()
+    return out or None
+
+
+def _stale(head: dict, lines: list[dict], contains: str | None) -> list[str]:
+    """Why a pass does not ship: a runtime it ran is not on a ref holding the commit. [] = it ships."""
+    dep = head.get("deployed")
+    if not isinstance(dep, dict):
+        return [f"run {head.get('run_id')} predates the deployed stamp: run `nos journeys` again"]
+    roster = sorted(k for k in dep if k != "converged")
+    why = []
+    for ln in lines:
+        commit = contains or _journey_commit(ln["nodeid"], head.get("ref", ""))
+        if not commit:
+            why.append(f"{ln['nodeid']}: no commit for it in this checkout")
+            continue
+        for rt in ["(clone)"] + (ln["runs"] if "runs" in ln else roster):
+            ref = head.get("ref") if rt == "(clone)" else nos_deployed.ref_for(dep, rt)
+            have = nos_deployed.commit_of(ref) if rt != "(clone)" else ref
+            if not have:
+                why.append(f"{rt} reports no deployed ref ({ref or 'none'}): nos --tags {rt}")
+            elif not _is_ancestor(commit, have):
+                why.append(f"{rt} at {str(ref)[:24]} lacks {commit[:9]}"
+                           + ("" if rt == "(clone)" else f": nos --tags {rt}"))
+    return sorted(set(why))
+
+
+def rows_report(contains: str | None = None) -> dict:
     path = _path()
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -136,6 +183,10 @@ def rows_report() -> dict:
             row.update({"run_id": rid, "ref": heads[rid].get("ref", ""), **_verdict(runs.get(rid, []))})
             if rid not in runs:
                 row["why"] = [f"the newest full run {rid} holds no line for it"]
+            elif row["verdict"] == "passed":
+                stale = _stale(heads[rid], runs[rid], contains)
+                if stale:
+                    row.update({"verdict": "not run", "why": stale})
             # Any LATER run (filtered or nightly too) that failed it demotes the pass.
             later = [r for r in held if order.index(r) > order.index(rid)]
             failed_later = [r for r in later if _verdict(runs[r])["verdict"] == "failed"]
@@ -179,9 +230,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--rows", action="store_true", help="per roadmap row: the verdict that may ship it")
+    ap.add_argument("--contains", help="--rows: the commit each runtime must hold (the batch head)")
     args = ap.parse_args()
     if args.rows:
-        rep = rows_report()
+        rep = rows_report(args.contains)
         if args.json:
             json.dump(rep, sys.stdout, indent=2, sort_keys=True)
             sys.stdout.write("\n")

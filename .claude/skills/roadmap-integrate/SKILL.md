@@ -58,8 +58,10 @@ ruling it cites.
 ## 4. Journeys (operator 2026-11-29: the top writes them, a pass ships the row)
 
 - For each row whose note has an E2E a browser, an HTTP door or a reader can check, write or
-  extend ONE journey under `tests/e2e/journeys`, bound with `@pytest.mark.proves("<slug>")`
-  (Playwright: tag `@proves:<slug>`). pytest for doors, tiers and readers; Playwright only when
+  extend ONE journey under `tests/e2e/journeys`, bound with
+  `@pytest.mark.proves("<slug>", runs=("face", "wing"))` (Playwright: tags `@proves:<slug>`,
+  `@runs:face`). `runs` names every runtime the journey exercises (`tools/nos_deployed.py` names
+  them; `runs=()` for a tool in the clone). Undeclared = the whole roster, which rarely ships. pytest for doors, tiers and readers; Playwright only when
   layout or a click is the claim. One positive case and one negative; register every write with
   its undo (`ResidueLedger`). None for a refactor, a pin or docs.
 - A state the journey cannot set up is a `pytest.skip` ("not run"), never a pass; its reason must
@@ -82,7 +84,8 @@ affected lanes. If the fixes touch code, run the full suite once more.
 - A one-off check never reaches a live service: stub the client, or read a fixture.
 - Push the batch with `tools/nos-push origin integrate/<date>`.
 - Write `~/.cache/nos-roadmap-loop/batch-<date>.md` with:
-  - the converge line, ending in `&& nos journeys`;
+  - the converge line: `nos update dev && nos --tags <union of the journeys' runs, plus the
+    tags of rows with no journey> && nos journeys` (11-28 left out `face`; the 11-29 run caught it);
   - a table: row, journey, the one assertion; a row with no journey is marked "operator's";
   - the land command:
     `tools/nos-push origin origin/integrate/<date>:dev`. Afterwards loop/dev
@@ -96,11 +99,13 @@ affected lanes. If the fixes touch code, run the full suite once more.
 - Move each included row with
   `nos dtt update --slug <row> --status review`. Success is written by a reader.
 - After the operator's converge + `nos journeys`, read `tools/e2e-status.py --rows` (a file, no
-  network). A row `passed` whose run `ref` contains the batch head (`git merge-base --is-ancestor`):
+  network) with `--contains <batch head>`: `passed` means every runtime the journey runs carries a
+  deployed ref holding the batch head (operator 2026-12-03). Then
   `nos dtt update --slug <row> --status shipped`, the run id in the Log line and the batch file.
   `failed`: it stays `review`, the failure goes in the batch file and to the operator; the journey
   or the code is wrong, and the row goes back to `next` with the failure if it is the code.
-  `not run`, or no journey: the operator's. Never write the `verified*` columns.
+  `not run` names the `nos --tags` a runtime lacks: hand that line, then `nos journeys` again.
+  No journey: the operator's. Never write the `verified*` columns.
 - Clear the included branches from `## Built`, and write a Log line.
 - Tell the operator in short, plain Czech: the land command, the batch file,
   and anything that needs his decision.

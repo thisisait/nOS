@@ -101,3 +101,45 @@ def test_the_reader_json_shape(tmp_path, flag):
     out = subprocess.run([sys.executable, str(READER), flag], env=env, capture_output=True, text=True)
     assert out.returncode == 0
     assert json.loads(out.stdout)["sources_missing"]
+
+
+# ── the joint a row ships across: run header (what each runtime runs) → --rows ──
+# 11-29 a `--tags nos-cli` converge made a face journey eligible while face ran code older than
+# its fix; "something converged after the ref moved" proved nothing (operator 2026-12-03: a
+# false shipped harms the estate, row deployed-ref-ship-rule). Retro: today's ships() alone
+# reads every case below as passed.
+
+def _reader():
+    spec = importlib.util.spec_from_file_location("e2e_status_gate", READER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.mark.parametrize("deployed, runs, ancestor, want", [
+    ({"face": "v1-3-gabc1234def00"}, ["face"], True, "passed"),
+    ({"face": "v1-3-gabc1234def00"}, ["face"], False, "not run"),     # face on a ref without it
+    ({"face": "unknown"}, ["face"], True, "not run"),                 # face reports nothing
+    ({"face": "v1-3-gabc1234def00-dirty"}, ["face"], True, "not run"),
+    ({"face": "v1-3-gabc1234def00", "bone": "unknown"}, None, True, "not run"),  # undeclared = roster
+    (None, ["face"], True, "not run"),                                # a header from before the stamp
+])
+def test_a_row_ships_only_on_a_ref_its_runtimes_run(tmp_path, monkeypatch, deployed, runs, ancestor, want):
+    head = {"run_id": "r", "type": "e2e_run", "trigger": "attended", "full": True, "ref": "f" * 40,
+            "ref_since": "2026-12-01T00:00:00+00:00", "converged_at": "2026-12-02T00:00:00Z"}
+    if deployed is not None:
+        head["deployed"] = deployed
+    line = {"run_id": "r", "type": "e2e_result", "nodeid": "journeys/x.spec.ts::t",
+            "outcome": "passed", "proves": ["row-a"]}
+    if runs is not None:
+        line["runs"] = runs
+    f = tmp_path / "results.jsonl"
+    f.write_text("\n".join(json.dumps(r) for r in (head, line, {"run_id": "r", "type": "e2e_end"})) + "\n")
+    monkeypatch.setenv("NOS_E2E_RESULTS", str(f))
+    es = _reader()
+    monkeypatch.setattr(es, "_journey_commit", lambda nodeid, ref: "abc1234")
+    monkeypatch.setattr(es, "_is_ancestor", lambda c, r: True if r == "f" * 40 else ancestor)
+    row = es.rows_report()["rows"]["row-a"]
+    assert row["verdict"] == want, row
+    if want == "not run" and deployed and runs:
+        assert any("nos --tags face" in w for w in row["why"]), row["why"]

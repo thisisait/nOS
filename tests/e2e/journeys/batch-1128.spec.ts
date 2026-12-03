@@ -39,7 +39,7 @@ test.describe('batch 11-28 in the face', () => {
 	test.skip(process.env.FACE_E2E !== '1', 'FACE_E2E=1 needs a live face + thalamus relay');
 	test.use({ viewport: { width: 1280, height: 720 } });
 
-	test('the Iris chat fits its window at 1280x720', { tag: '@proves:iris-panel-overflows-window' },
+	test('the Iris chat fits its window at 1280x720', { tag: ['@proves:iris-panel-overflows-window', '@runs:face'] },
 		async ({ page }: { page: Page }) => {
 			await page.goto(FACE_URL);
 			const iris = await openIris(page);
