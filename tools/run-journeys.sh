@@ -62,6 +62,8 @@ PY="${NOS_JOURNEY_PY:-$HOME/.nos/tools-venv/bin/python}"
 # `config.yml` last, because it wins (CLAUDE.md: the LAST layer wins). Reading
 # `default.config.yml` alone is the defect `tools/estate-status.py` was written
 # to end, and it would silently point these journeys at `dev.local`.
+# No single quote in this heredoc: macOS bash 3.2 mangles them inside $( ) (FACE_URL read
+# "http://127.0.0.1: '5090')" from 10-06 to 12-03, so every face journey failed on a bad URL).
 eval "$("$PY" - <<'PY'
 import os, pathlib, re, shlex, sys
 
@@ -83,7 +85,7 @@ if sp.exists():
         import yaml
         secrets = yaml.safe_load(sp.read_text(encoding="utf-8")) or {}
     except Exception as exc:                                    # noqa: BLE001
-        print(f"echo '[journeys] could not read {sp}: {exc}' >&2")
+        print("echo " + shlex.quote(f"[journeys] could not read {sp}: {exc}") + " >&2")
 
 tenant = from_config("tenant_domain", "dev.local")
 # Every hostname is <svc>[.<host_alias>].<tenant> (default.config.yml _host_alias_seg): a second
@@ -91,6 +93,7 @@ tenant = from_config("tenant_domain", "dev.local")
 alias = from_config("host_alias", "").strip(".")
 hosts = f"{alias}.{tenant}" if alias else tenant
 
+face_port = from_config("face_port", "5090")
 exported = {
     # The tenant, which is what `authentik_login` falls back to `dev.local`
     # without — the reason test_operator_login had never once run here.
@@ -105,7 +108,7 @@ exported = {
     "BONE_SECRET": secrets.get("bone_secret") or secrets.get("bone_hmac_secret"),
     "AUTHENTIK_API_TOKEN": secrets.get("authentik_bootstrap_token"),
     # face journeys (face-wing contract); absent when face is not installed.
-    "FACE_URL": f"http://127.0.0.1:{from_config('face_port', '5090')}",
+    "FACE_URL": f"http://127.0.0.1:{face_port}",
     "FACE_EDGE_TOKEN": secrets.get("face_edge_token"),
     # `nos halt` break-glass journey (test_halt_break_glass.py).
     "WING_HALT_TOKEN": secrets.get("wing_halt_token"),
@@ -123,7 +126,6 @@ if sock and not os.environ.get("THALAMUS_SOCK"):
     print(f"export THALAMUS_SOCK={shlex.quote(sock)}")
 
 # The run header of the record: when the estate last converged, and whether the face is on.
-# Double quotes only: macOS bash 3.2 misparses some single-quote runs in a heredoc inside $( ).
 converged = ""
 try:
     import yaml
@@ -139,7 +141,7 @@ missing = [k for k, v in exported.items() if not v]
 for key, value in exported.items():
     if value:
         print(f"export {key}={shlex.quote(str(value))}")
-print(f"export _JOURNEY_MISSING={shlex.quote(' '.join(missing))}")
+print(f"export _JOURNEY_MISSING={shlex.quote(" ".join(missing))}")
 PY
 )"
 
