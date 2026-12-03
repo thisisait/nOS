@@ -134,7 +134,6 @@
         "run_id": { "type": "string" },
         "at":     { "type": "string", "format": "date-time" },
         "tag":    { "type": ["string", "null"] },
-        "skip":   { "type": ["string", "null"] },
         "recap": {
           "type": "object",
           "additionalProperties": true,

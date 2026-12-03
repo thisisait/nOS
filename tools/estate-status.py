@@ -302,7 +302,7 @@ def axis_organs(res: Result) -> None:
                         "reachable, deploy ref unstamped (converge to stamp it)",
                         UNREADABLE)
                 continue
-            head = git(REPO, "describe", "--always", "--dirty", "--abbrev=12")
+            head = git(REPO, "describe", "--always", "--dirty", "--long", "--abbrev=12")
             if head is None:
                 res.add("organ", organ["name"],
                         f"deployed {deployed} (via http) · no local checkout to compare")

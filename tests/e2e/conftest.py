@@ -399,4 +399,5 @@ def pytest_collection_modifyitems(items) -> None:
         for m in item.iter_markers("proves"):
             item.user_properties.append(("proves", m.args[0]))
             if "runs" in m.kwargs:
-                item.user_properties.append(("runs", tuple(m.kwargs["runs"])))
+                r = m.kwargs["runs"]
+                item.user_properties.append(("runs", (r,) if isinstance(r, str) else tuple(r)))

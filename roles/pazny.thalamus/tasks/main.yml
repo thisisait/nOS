@@ -88,3 +88,4 @@
     dest: "{{ ansible_facts['env']['HOME'] }}/.nos/deployed/thalamus"
     content: "{{ nos_deployed_ref | default('unknown') }}\n"
     mode: '0644'
+  when: not ansible_check_mode

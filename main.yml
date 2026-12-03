@@ -430,7 +430,7 @@
       ansible.builtin.set_fact:
         nos_deployed_ref: "{{ lookup('pipe', _ref_cmd) | trim | default('unknown', true) }}"
       vars:
-        _ref_cmd: "git -C {{ playbook_dir }} describe --always --dirty --abbrev=12 2>/dev/null || echo unknown"
+        _ref_cmd: "git -C {{ playbook_dir }} describe --always --dirty --long --abbrev=12 2>/dev/null || echo unknown"
       tags: ['always']
 
     # Where the runtimes without a health ref stamp theirs (pazny.thalamus/cortex/pulse/receptor).

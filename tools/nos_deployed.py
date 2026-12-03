@@ -28,6 +28,7 @@ HEALTH = {"bone": "http://127.0.0.1:8099/api/health",
           "wing": "http://127.0.0.1:9000/api/v1/hub/health",
           "face": "{face}/health"}       # FACE_URL, as tools/run-journeys.sh resolved it
 STAMPED = ("thalamus", "cortex", "pulse", "receptor")
+ROSTER = tuple(HEALTH) + STAMPED          # a journey that declares no `runs` needs every one
 
 
 def _health(url: str) -> str:
@@ -36,7 +37,7 @@ def _health(url: str) -> str:
             body = json.loads(r.read() or b"{}")
     except Exception:                                           # noqa: BLE001 — unreachable = unknown
         return "unknown"
-    return str(body.get("git_ref") or (body.get("data") or {}).get("git_ref") or "unknown")
+    return str(body.get("git_ref") or "unknown") if isinstance(body, dict) else "unknown"
 
 
 def _stamp(name: str) -> str:

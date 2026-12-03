@@ -121,21 +121,20 @@ def _stale(head: dict, lines: list[dict], contains: str | None) -> list[str]:
     dep = head.get("deployed")
     if not isinstance(dep, dict):
         return [f"run {head.get('run_id')} predates the deployed stamp: run `nos journeys` again"]
-    roster = sorted(k for k in dep if k != "converged")
     why = []
     for ln in lines:
         commit = contains or _journey_commit(ln["nodeid"], head.get("ref", ""))
         if not commit:
             why.append(f"{ln['nodeid']}: no commit for it in this checkout")
             continue
-        for rt in ["(clone)"] + (ln["runs"] if "runs" in ln else roster):
+        for rt in ["(clone)"] + (ln["runs"] if "runs" in ln else list(nos_deployed.ROSTER)):
             ref = head.get("ref") if rt == "(clone)" else nos_deployed.ref_for(dep, rt)
             have = nos_deployed.commit_of(ref) if rt != "(clone)" else ref
             if not have:
                 why.append(f"{rt} reports no deployed ref ({ref or 'none'}): nos --tags {rt}")
             elif not _is_ancestor(commit, have):
                 why.append(f"{rt} at {str(ref)[:24]} lacks {commit[:9]}"
-                           + ("" if rt == "(clone)" else f": nos --tags {rt}"))
+                           + (": nos update" if rt == "(clone)" else f": nos --tags {rt}"))
     return sorted(set(why))
 
 

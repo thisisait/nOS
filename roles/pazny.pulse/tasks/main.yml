@@ -222,8 +222,12 @@
 
 # Provenance (row deployed-ref-ship-rule): the ref this converge moved pulse's source from, read by
 # tools/nos_deployed.py. Unconditional: a build skipped on an unchanged hash still runs this ref's code.
+- name: "[pazny.pulse] Flush handlers (the reload lands before the stamp says it did)"
+  ansible.builtin.meta: flush_handlers
+
 - name: "[pazny.pulse] Stamp the deployed ref"
   ansible.builtin.copy:
     dest: "{{ ansible_facts['env']['HOME'] }}/.nos/deployed/pulse"
     content: "{{ nos_deployed_ref | default('unknown') }}\n"
     mode: '0644'
+  when: not ansible_check_mode

@@ -67,6 +67,11 @@ def _deployed_ref() -> str:
         return "unknown"
 
 
+#: Read once: the ref this PROCESS loaded, so a stamp written before a restart that never came
+#: reports the old ref (e2e ship rule, row deployed-ref-ship-rule), never the new one.
+BOOT_REF = _deployed_ref()
+
+
 # -- Auth --------------------------------------------------------------------
 # JWT-based scope checks. The dependency factory `require_scope(...)` lives
 # in auth.py; importing it here gives every route a one-liner gate.
@@ -179,7 +184,7 @@ async def health():
         # from. estate-status reads git_ref and compares it to the checkout's
         # HEAD — the answer to `repo != running system` for this organ.
         "version": app.version,
-        "git_ref": _deployed_ref(),
+        "git_ref": BOOT_REF,
     }
 
 

@@ -123,6 +123,7 @@ def _reader():
     ({"face": "v1-3-gabc1234def00-dirty"}, ["face"], True, "not run"),
     ({"face": "v1-3-gabc1234def00", "bone": "unknown"}, None, True, "not run"),  # undeclared = roster
     (None, ["face"], True, "not run"),                                # a header from before the stamp
+    ({}, None, True, "not run"),                                      # nos_deployed failed: roster is fixed
 ])
 def test_a_row_ships_only_on_a_ref_its_runtimes_run(tmp_path, monkeypatch, deployed, runs, ancestor, want):
     head = {"run_id": "r", "type": "e2e_run", "trigger": "attended", "full": True, "ref": "f" * 40,

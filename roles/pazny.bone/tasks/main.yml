@@ -301,6 +301,17 @@
   check_mode: false
   when: (nos_service_manager | default('launchd')) == 'launchd'
 
+# Bone reads its ref once at start: a ref other than this converge's is a process that missed
+# its restart (the e2e ship rule reads it; row deployed-ref-ship-rule).
+- name: "[pazny.bone] Canary — does the running Bone report the ref just deployed?"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bone_port | default(8099) }}/api/health"
+    status_code: [200]
+  register: _bone_ref_canary
+  failed_when: false
+  changed_when: false
+  when: (nos_service_manager | default('launchd')) == 'launchd'
+
 - name: "[pazny.bone] Reload Bone when a canary shows stale code/env"
   ansible.builtin.shell: |
     LABEL="{{ bone_launchd_label }}"; UID_NUM=$(id -u)
@@ -313,6 +324,8 @@
     - (nos_service_manager | default('launchd')) == 'launchd'
     - (install_face | default(false) | bool and (_bone_canary.status | default(0)) != 200)
       or ('MISSING' in (_bone_env_canary.stdout | default('')))
+      or ((_bone_ref_canary.json | default({})).git_ref | default(nos_deployed_ref | default('unknown'))
+          != nos_deployed_ref | default('unknown'))
 
 - name: "[pazny.bone] Wait for Bone to recover after a stale-reload"
   ansible.builtin.uri:
