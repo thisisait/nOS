@@ -318,6 +318,7 @@ Imported by the tools above; not run on their own, not graph nodes.
 - `_advisory_cache.py` — The opt-in ETag cache behind `advisory-status.py --cache-dir` (no default, refused inside the repo, never stores a header). It writes, so it is not in the reader: operator ruling on PR #63, 2026-10-23.
 - `_geo_db.py` — The shared "is there a geo database here" check: absent idles, a stopped container is an outage.
 - `nos_identity.py` — The manifest row is the only place a service's spellings meet.
+- `nos_deployed.py` — Which source ref each runtime runs: `git_ref` on Bone/Wing/face health, `~/.nos/deployed/<name>` stamps (thalamus, cortex, pulse, receptor), else `converged.<tag>` in state.yml; `unknown`, never a guess. The e2e run header freezes it; `e2e-status.py --rows` ships a row only on a ref that holds its commit.
 - `nos_host.py` — The host's own answers, per platform, in one place: an organ's state, definition, running env and log by label (launchd / systemd --user), the listening TCP ports with their owners (netstat / ss), macOS-only sources (lsof, `log show`). None = UNKNOWN. The only tool that calls those binaries (`test_readers_ask_the_host_through_one_shim.py`); `nos_host.py env <label>` feeds run-agent.sh.
 - `nos_cell_binding.py` — binding.rs ported (same cases) + the preflight: a cell bound to local ollama refuses without a model of at least llm_cell_min_params_b, and prints `WARN:` under llm_cell_recommended_params_b (`--warn-below-b`).
 - `nos_security.py` — Resolve the live security notebook (`~/.nos/security`), not the git promotion copy.
