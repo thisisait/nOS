@@ -35,8 +35,25 @@
         run_id: "{{ nos_run_id }}"
         at: "{{ ansible_date_time.iso8601 | default(lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%SZ')) }}"
         tag: "{{ ansible_run_tags | default(['all']) | join(',') }}"
+        # `nos --skip-tags stacks` recreates no container; `tag: all` alone hid that.
+        skip: "{{ ansible_skip_tags | default([]) | join(',') }}"
   # runtime-state refresh; not idempotency-relevant — this is a per-run recap
   # whose run_id + timestamp are volatile by definition, so it legitimately
   # writes new content every invocation rather than a config change.
+  changed_when: false
+  tags: ['always', 'state']
+
+# Per tag, the ref the last successful converge that ran it came from (`all` = every tag): what
+# tools/nos_deployed.py falls back to for a runtime with no stamp of its own, such as the rendered
+# config of a pulled stack (operator 2026-12-03, row deployed-ref-ship-rule: accepted although the
+# play grades itself). Post_tasks never run after a failure; a run that skipped tags stamps nothing.
+- name: "[state-report] Stamp the ref each converged tag ran from"
+  nos_state:
+    action: write
+    state_path: "{{ ansible_facts['env']['HOME'] }}/.nos/state.yml"
+    merge: true
+    state:
+      converged: "{{ dict(ansible_run_tags | default(['all']) | product([{'ref': nos_deployed_ref | default('unknown'), 'at': ansible_date_time.iso8601}])) }}"
+  when: ansible_skip_tags | default([]) | length == 0
   changed_when: false
   tags: ['always', 'state']

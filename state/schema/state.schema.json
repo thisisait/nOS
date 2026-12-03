@@ -134,6 +134,7 @@
         "run_id": { "type": "string" },
         "at":     { "type": "string", "format": "date-time" },
         "tag":    { "type": ["string", "null"] },
+        "skip":   { "type": ["string", "null"] },
         "recap": {
           "type": "object",
           "additionalProperties": true,
@@ -144,6 +145,15 @@
             "skipped": { "type": "integer" }
           }
         }
+      }
+    },
+
+    "converged": {
+      "description": "Per converge tag (all = every tag): the source ref and time of the last successful converge that ran it (tasks/state-report.yml).",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "object",
+        "properties": { "ref": { "type": "string" }, "at": { "type": "string" } }
       }
     },
 

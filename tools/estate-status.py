@@ -88,9 +88,9 @@ ORGANS = [
     {"name": "cortex", "url": "http://127.0.0.1:8098/agent/v1/health",
      "version_keys": ("version", "build"), "src": None,
      "repo_version": ("nOS", "files/anatomy/cortex/package.json")},
-    {"name": "face", "url": None,
-     "version_keys": (), "src": Path.home() / "face/src",
-     "repo_version": ("nOS", "files/anatomy/face/package.json")},
+    {"name": "face", "url": "http://127.0.0.1:5090/health",      # git_ref: the compose env (row deployed-ref-ship-rule)
+     "version_keys": ("git_ref",), "src": None, "repo_version": None,
+     "compare_ref": True},
     {"name": "bone", "url": "http://127.0.0.1:8099/api/health",
      "version_keys": ("git_ref",), "src": None, "repo_version": None,
      "compare_ref": True},

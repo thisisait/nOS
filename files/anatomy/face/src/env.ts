@@ -16,6 +16,7 @@ export const variables = defineEnvVars({
 	KEAP_PROXY_SHARED_SECRET: optional,
 	NOS_ASK_MODEL: optional,
 	NOS_BONE_EVENTS_URL: optional,
+	NOS_DEPLOYED_REF: optional,
 	NOS_HUB_API_URL: optional,
 	NOS_KEAP_EXPLORE_URL: optional,
 	NOS_KEAP_TABLES_URL: optional,

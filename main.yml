@@ -433,6 +433,14 @@
         _ref_cmd: "git -C {{ playbook_dir }} describe --always --dirty --abbrev=12 2>/dev/null || echo unknown"
       tags: ['always']
 
+    # Where the runtimes without a health ref stamp theirs (pazny.thalamus/cortex/pulse/receptor).
+    - name: "[Provenance] The deployed-ref stamp dir"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/.nos/deployed"
+        state: directory
+        mode: '0755'
+      tags: ['always']
+
     # ── Track F compat: legacy `instance_tld` → `tenant_domain` auto-promote ──
     # Pre-Track-F config.yml may pin `instance_tld: pazny.eu` (or similar). The
     # default.config.yml shim makes `instance_tld` resolve to `tenant_domain`,

@@ -41,6 +41,9 @@ services:
       HOST: "0.0.0.0"
       PORT: "{{ face_internal_port | default(5090) }}"
       NODE_ENV: "production"
+      # The source ref ~/face/src was synced from in this same tag (main.yml nos_deployed_ref): /health
+      # returns it, a new ref recreates the container, tools/nos_deployed.py reads it.
+      NOS_DEPLOYED_REF: "{{ nos_deployed_ref | default('unknown') }}"
       # Incoming-body cap (see face_upload_max_bytes). Without it adapter-node
       # kills any upload over 512 KB — i.e. every photograph.
       BODY_SIZE_LIMIT: "{{ face_upload_max_bytes | default(134217728) }}"

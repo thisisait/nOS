@@ -80,3 +80,11 @@
 
 - ansible.builtin.import_tasks: linux.yml
   when: nos_service_manager != 'launchd'
+
+# Provenance (row deployed-ref-ship-rule): the ref this converge moved thalamus's source from, read by
+# tools/nos_deployed.py. Unconditional: a build skipped on an unchanged hash still runs this ref's code.
+- name: "[pazny.thalamus] Stamp the deployed ref"
+  ansible.builtin.copy:
+    dest: "{{ ansible_facts['env']['HOME'] }}/.nos/deployed/thalamus"
+    content: "{{ nos_deployed_ref | default('unknown') }}\n"
+    mode: '0644'
