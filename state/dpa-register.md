@@ -706,7 +706,13 @@ operator looks a historical event up, the name they type is sent to
 wikidata.org (Wikimedia Foundation, USA) and nothing else is; the
 typed text may name a person, so this is declared as a transfer
 outside the EU (operator 2026-11-18). WIKIDATA_LOOKUP=0 turns it off.
+It also reads English-language news from Asia (South China Morning
+Post, CNA, The Diplomat, ANTARA; operator 2026-11-28): titles,
+summaries and links, handled like the Czech outlets.
 Operators leave their Authentik username on agent runs, erasures and the decisions they make on proposals (audit).
+Agent runs are deleted after 90 days; the audit log is kept as the record of erasures and decisions.
+Since 0.16.0 the app keeps a gzipped copy of its database a day in the same volume, the last 7; an erasure
+leaves those copies only as they rotate out, so for up to 7 days.
 Events are a historical archive and are kept without an erasure horizon
 (retention -1). On request an admin erases an event or a named entity
 (with every event that names it) in the app; the erasure is audited by id
