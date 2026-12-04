@@ -8685,7 +8685,7 @@
       "from": "reader:red-status",
       "to": "doctrine:ssot/doctrine/immune-system.md#4.1",
       "kind": "governed_by",
-      "via": "cited at tools/red-status.py:446",
+      "via": "cited at tools/red-status.py:448",
       "citations": 1,
       "derived": "doctrine-cite",
       "evidence": "derived"
@@ -8694,7 +8694,7 @@
       "from": "reader:red-status",
       "to": "doctrine:ssot/doctrine/immune-system.md#7",
       "kind": "governed_by",
-      "via": "cited at tools/red-status.py:947",
+      "via": "cited at tools/red-status.py:949",
       "citations": 1,
       "derived": "doctrine-cite",
       "evidence": "derived"
