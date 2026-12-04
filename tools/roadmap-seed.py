@@ -34,7 +34,7 @@ import sys
 import urllib.error
 import urllib.request
 
-from keap_api import ROADMAP_UNNAMED, human_base, human_headers, paged, roadmap_table, write_row  # noqa: E402 — sibling helper in tools/
+from keap_api import ROADMAP_UNNAMED, estate_roadmap_table, human_base, human_headers, paged, roadmap_table, write_row  # noqa: E402 — sibling helper in tools/
 from roadmap_seed_lib import GIT_OWNED, invalid, only_arg, refuse_unknown_args, is_estate_checkout, load_rows, restore_table_owned, seed_dir, adopt_parents, write_index  # noqa: E402
 refuse_unknown_args(sys.argv[1:], __doc__)  # an unknown flag used to seed live (loop dry run 2026-11-10)
 
@@ -95,7 +95,7 @@ if not (DRY_RUN or ADOPT):
         # The index is source: it reaches the estate by a commit and `nos update`, never by a write here.
         print(f"index: not written into the estate checkout {_REPO}; regenerate it in your development "
               "tree (NOS_SRC=<dev tree> nos dtt seed) and commit it")
-    elif TABLE in ("roadmap", "2d498264-bc9a-4324-9935-489e5e4d92f3") and os.access(
+    elif TABLE in ("roadmap", estate_roadmap_table()) and os.access(
             os.path.join(_REPO, "state", "roadmap"), os.W_OK):
         print(f"index: wrote {write_index(R, _REPO)}")
     else:

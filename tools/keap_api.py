@@ -239,9 +239,11 @@ def roadmap_table() -> str:
     NOS_ROADMAP_TABLE_ID, else `keap_roadmap_table_id` through the config layers (nos_identity.resolved,
     config.yml last); "" when none names it or the layers need a library this Python lacks. nos_identity
     is imported here, so this module stays stdlib-only for its other callers."""
-    env = os.environ.get("NOS_ROADMAP_TABLE_ID", "").strip()
-    if env:
-        return env
+    return os.environ.get("NOS_ROADMAP_TABLE_ID", "").strip() or estate_roadmap_table()
+
+
+def estate_roadmap_table() -> str:
+    """The estate's roadmap id from the config layers alone: what a NOS_ROADMAP_TABLE_ID override is not."""
     try:
         import nos_identity as ni  # noqa: PLC0415
         value = ni.resolved(["keap_roadmap_table_id"])["keap_roadmap_table_id"]
