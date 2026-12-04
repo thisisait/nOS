@@ -545,7 +545,21 @@ def medulla_scheduler() -> dict | None:
         declared = len(nos_identity.resolved(["pulse_medulla_jobs"]).get("pulse_medulla_jobs") or [])
     except Exception:  # noqa: BLE001 — unreadable: stay calm as before
         declared = 0
-    return {"label": label, "declared": declared, **{k: st[k] for k in ("loaded", "running", "detail")}}
+    return {"label": label, "declared": declared, "refused": _due_feed_refused(),
+            **{k: st[k] for k in ("loaded", "running", "detail")}}
+
+
+def _due_feed_refused(now: float | None = None) -> bool:
+    """Wing answers 401 to the medulla's due feed NOW: the log's last line says so and it was written in the
+    last 5 min (it ticks every 30 s; the lines carry no time). 2026-11-15..18: a stale token row after a
+    blank silenced its jobs for 3 days, seen only as overdue (row medulla-token-stale-after-blank)."""
+    log = pathlib.Path.home() / "pulse" / "log" / "medulla-pulse.err.log"   # pulse_log_dir = ~/pulse/log (pazny.pulse)
+    try:
+        age = (now or datetime.now().timestamp()) - log.stat().st_mtime
+        last = log.read_bytes()[-4096:].decode("utf-8", "replace").strip().splitlines()[-1:]
+    except (OSError, IndexError):
+        return False
+    return age < 300 and bool(last) and "answered 401 to the due feed" in last[0]
 
 
 def _queue_pending() -> dict[str, int] | None:
@@ -1524,14 +1538,17 @@ def reds(report: dict, ids: list[str] | None = None) -> list[str]:
     silent = [c for c in report.get("silent_cells") or [] if c["job"] not in {j["job"] for j in overdue}]
     med = report.get("medulla_pulse") or {}
     unloaded = med.get("loaded") is False and med.get("declared")
-    if (med.get("loaded") and not med.get("running")) or unloaded:
+    refused = med.get("running") and med.get("refused")
+    if (med.get("loaded") and not med.get("running")) or unloaded or refused:
         # One cause, one line: the jobs it fired in 24 h fold in (after 24 h dead they list again, beside it).
         mine = set((report.get("schedulers") or {}).get("medulla") or [])
         folded = [j for j in overdue if j["job"] in mine]
         overdue = [j for j in overdue if j["job"] not in mine]
-        why = (f"not loaded while pulse_medulla_jobs declares {med['declared']} job(s)" if unloaded else med["detail"])
+        why = (f"not loaded while pulse_medulla_jobs declares {med['declared']} job(s)" if unloaded
+               else "runs, but Wing answers 401 to its due feed (its token row is stale)" if refused else med["detail"])
         add("medulla-down", f"the medulla scheduler {med['label']}: {why} — {len(folded)} of its job(s) "
-                            "due and not fired; `nos --tags medulla,pulse` builds and re-bootstraps it")
+                            "due and not fired; " + ("`nos --tags wing` re-provisions its token row" if refused
+                            else "`nos --tags medulla,pulse` builds and re-bootstraps it"))
     if pulse.get("running") is False and (overdue or silent):
         # One cause, one line; the per-job lines return once Pulse runs.
         add("pulse-down", f"Pulse is not running ({pulse['how']}) — {len(overdue)} job(s) due "
