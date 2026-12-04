@@ -258,8 +258,9 @@ pub fn run(listener: UnixListener, srv: Arc<Server>) {
     }
 }
 
-/// Every outbound agent's TLS: rustls on aws-lc-rs, which offers the hybrid X25519MLKEM768 first, so a
-/// prompt sent to a model API today is not readable later by a quantum computer (row pqc-readiness).
+/// Every outbound agent's TLS: rustls on aws-lc-rs, which offers the hybrid X25519MLKEM768 first; a model API
+/// that accepts it gets a key exchange a later quantum computer cannot break, one that does not falls back to
+/// X25519 (row pqc-readiness).
 pub fn tls() -> ureq::tls::TlsConfig {
     ureq::tls::TlsConfig::builder()
         .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))

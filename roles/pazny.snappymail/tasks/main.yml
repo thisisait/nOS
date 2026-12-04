@@ -18,6 +18,22 @@
     state: directory
     mode: '0755'
 
+# Until 2026-12-04 the compose mounted /snappymail/data, a path the image never used: an estate that ran
+# snappymail kept its data in the container's anonymous volume. Copy it into the host dir once, before the
+# recreate puts the (empty) bind over /var/lib/snappymail; a dir that holds anything is never touched.
+- name: "[pazny.snappymail] Carry the data out of the old anonymous volume (once)"
+  ansible.builtin.shell: |
+    set -eu
+    [ -z "$(ls -A {{ snappymail_data_dir | quote }})" ] || exit 0
+    c=$({{ docker_bin | quote }} ps -aq --filter label=com.docker.compose.project=iiab \
+          --filter label=com.docker.compose.service=snappymail | head -n 1)
+    [ -n "$c" ] || exit 0
+    {{ docker_bin | quote }} cp "$c:/var/lib/snappymail/." {{ snappymail_data_dir | quote }}/
+    echo copied
+  register: _snappymail_carry
+  changed_when: "'copied' in _snappymail_carry.stdout"
+  when: not ansible_check_mode
+
 - name: "[pazny.snappymail] Render compose override fragment"
   ansible.builtin.template:
     src: compose.yml.j2
