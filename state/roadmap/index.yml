@@ -1641,6 +1641,9 @@
 - slug: iris-over-mcp-to-hermes-openhuman
   parent: ''
   track: agents
+- slug: iris-panel-covers-board-toolbar
+  parent: iris-canvas
+  track: face
 - slug: iris-panel-overflows-window
   parent: iris-subagents-finish
   track: face
