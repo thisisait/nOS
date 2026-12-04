@@ -94,6 +94,12 @@ services:
       - "traefik.http.routers.smtp-stalwart-webadmin.tls=true"
       - "traefik.http.routers.smtp-stalwart-webadmin.middlewares=authentik@file,security-headers@file,compress@file"
       - "traefik.http.services.smtp-stalwart-webadmin.loadbalancer.server.port=8080"
+      # Sign-out on this host goes to the outpost (row forward-auth-sign-out-route).
+      - "traefik.http.routers.smtp-stalwart-outpost.rule=Host(`{{ stalwart_domain }}`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      - "traefik.http.routers.smtp-stalwart-outpost.entrypoints=websecure"
+      - "traefik.http.routers.smtp-stalwart-outpost.tls=true"
+      - "traefik.http.routers.smtp-stalwart-outpost.service=authentik-outpost@file"
+      - "traefik.http.routers.smtp-stalwart-outpost.middlewares=security-headers@file"
 {% if traefik_origin_pull_enabled | default(false) | bool %}
       # Origin-pull twin: same route on the mTLS-only websecure-origin door.
       - "traefik.http.routers.smtp-stalwart-webadmin-origin.rule=Host(`{{ stalwart_domain }}`) && PathPrefix(`/admin`)"
@@ -101,6 +107,11 @@ services:
       - "traefik.http.routers.smtp-stalwart-webadmin-origin.tls.options=origin-pull@file"
       - "traefik.http.routers.smtp-stalwart-webadmin-origin.middlewares=authentik@file,security-headers@file,compress@file"
       - "traefik.http.routers.smtp-stalwart-webadmin-origin.service=smtp-stalwart-webadmin"
+      - "traefik.http.routers.smtp-stalwart-outpost-origin.rule=Host(`{{ stalwart_domain }}`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      - "traefik.http.routers.smtp-stalwart-outpost-origin.entrypoints=websecure-origin"
+      - "traefik.http.routers.smtp-stalwart-outpost-origin.tls.options=origin-pull@file"
+      - "traefik.http.routers.smtp-stalwart-outpost-origin.service=authentik-outpost@file"
+      - "traefik.http.routers.smtp-stalwart-outpost-origin.middlewares=security-headers@file"
 {% endif %}
     logging:
       driver: "json-file"
