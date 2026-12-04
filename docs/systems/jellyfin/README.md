@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **URL** | `https://media{host_alias_seg}.{tenant_domain}` (default `https://media.dev.local`) |
-| **Port** | `8096` (`jellyfin_port`). `jellyfin_lan_access: true` is the default, so the port publishes on **all interfaces** (`0.0.0.0:8096`), not loopback — deliberate, for TVs and mobile clients |
+| **Port** | `8096` (`jellyfin_port`). `jellyfin_lan_access: false` is the default (operator 2026-12-04: tools/crypto-status.py read it as cleartext on 0.0.0.0), so the port binds loopback; `true` publishes it on **all interfaces** for TVs |
 | **Stack** | `iiab` |
 | **Node id** | `nos.iiab.jellyfin` |
 | **Toggle** | `install_jellyfin: false` (**default OFF**) |
@@ -69,8 +69,8 @@ Reaching the server from a TV depends on the tenant's TLD:
 - **Public TLD with a real certificate:** the app uses `https://media.<tenant>` through Traefik. Jellyfin
   has no forward-auth in front of it, so native apps work; the LAN port is not needed.
 - **`.local` tenant:** most TVs resolve no mDNS and trust no mkcert CA, so the only path is the plain LAN
-  port, `http://<host-ip>:8096`. That is why `jellyfin_lan_access` defaults to `true`; turning it off
-  on a `.local` estate cuts the TVs off.
+  port, `http://<host-ip>:8096`: set `jellyfin_lan_access: true` in config.yml there, knowing the port
+  speaks plain HTTP to the whole LAN. The default is off.
 
 ## API Access
 

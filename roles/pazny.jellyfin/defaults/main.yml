@@ -9,7 +9,7 @@
 
 jellyfin_port: 8096
 jellyfin_domain: "media{{ _host_alias_seg | default('') }}.{{ tenant_domain | default('dev.local') }}"
-jellyfin_lan_access: true                           # true = port dostupny z LAN
+jellyfin_lan_access: false                          # true = port reachable from the LAN (config.d/80-apps.yml)
 jellyfin_movies_dir: "{{ ansible_facts['env']['HOME'] }}/media/movies"
 jellyfin_shows_dir: "{{ ansible_facts['env']['HOME'] }}/media/shows"
 jellyfin_music_dir: "{{ ansible_facts['env']['HOME'] }}/media/music"

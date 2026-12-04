@@ -28,7 +28,6 @@ EDGE = {
 }
 #: Roles another work item owns; out of scope here.
 OWNED_ELSEWHERE = {
-    "pazny.jellyfin",   # jellyfin_lan_access — the jellyfin LAN item
     "pazny.paperclip",  # its compose belongs to the paperclip-company work
 }
 
