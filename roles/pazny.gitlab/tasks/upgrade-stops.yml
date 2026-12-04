@@ -4,8 +4,8 @@
 # `--tags upgrade -e upgrade_service=gitlab` walks them; a plain converge renders gitlab_version, so it would
 # jump past a stop, or a stale pin would downgrade migrated data. Both lose data. No data (no non-dot entry: a
 # stray .DS_Store is not data) = a fresh install = no stop. A stop binds only while the data is below it; with
-# none bound, a newer minor than the data's is refused (no recipe walks there). The data's version is the GitLab container's image tag (what the upgrade engine reads,
-# nos_state_lib.introspect_docker_image), else <gitlab_data_dir>/gitlab-rails/VERSION; unreadable is refused.
+# none bound, a newer minor than the data's is refused (no recipe walks there). The data's version is the LOWER of the devops GitLab container's image tag (what the upgrade engine
+# reads, nos_state_lib.introspect_docker_image) and <gitlab_data_dir>/gitlab-rails/VERSION; unreadable is refused.
 
 - name: "[pazny.gitlab] Upgrade stops: is there GitLab data"
   ansible.builtin.find:
@@ -21,6 +21,8 @@
       - ps
       - -a
       - --filter
+      - label=com.docker.compose.project=devops
+      - --filter
       - label=com.docker.compose.service=gitlab
       - --format
       - "{{ '{{' }}.Image{{ '}}' }}"
@@ -33,7 +35,11 @@
 
 - name: "[pazny.gitlab] Upgrade stops: the data's version and the recipe's next stop"
   ansible.builtin.set_fact:
-    _gls_have: "{{ _from_image if _from_image is match('^\\d+\\.\\d+\\.\\d+') else _from_file_tag }}"
+    # The LOWER of the two sources: an image tag over older data must not pass a skipped stop (review 11-28b #1).
+    _gls_have: >-
+      {{ _from_file_tag if (_from_file_tag | length > 0 and (_from_image is not match('^\d+\.\d+\.\d+')
+         or _from_file_tag.split('-')[0] is version(_from_image.split('-')[0], '<')))
+         else (_from_image if _from_image is match('^\d+\.\d+\.\d+') else '') }}
   vars:
     _img: "{{ ((_gls_image.stdout | default('')) | trim).splitlines() | first | default('') }}"
     _from_image: "{{ _img.rsplit(':', 1)[1] if ':' in (_img.split('/') | last) else '' }}"
