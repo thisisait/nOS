@@ -207,7 +207,7 @@ def failing_jobs(conn: sqlite3.Connection) -> list[dict]:
     held = {r["job"] for r in paused_runs(conn)}  # the latest run said PAUSED:
     rows = conn.execute(
         """
-        SELECT r.job_id, r.fired_at, r.exit_code, r.duration_ms, r.stdout_tail, r.stderr_tail,
+        SELECT r.*,
                j.findings_exit_codes
           FROM pulse_runs r
           JOIN (SELECT job_id, MAX(fired_at) AS latest
@@ -246,7 +246,9 @@ def failing_jobs(conn: sqlite3.Connection) -> list[dict]:
             except (TypeError, ValueError):
                 pass
         # stdout, then stderr: keap-lint and the IOC scan say why on stderr only, and the line read "— " (12-04).
-        tail = [ln.strip() for ln in f"{row['stdout_tail'] or ''}\n{row['stderr_tail'] or ''}".splitlines() if ln.strip()]
+        # r.*: stderr_tail is in Wing's schema, not in every older or hand-made wing.db (absent = empty).
+        err = row["stderr_tail"] if "stderr_tail" in row.keys() else ""
+        tail = [ln.strip() for ln in f"{row['stdout_tail'] or ''}\n{err or ''}".splitlines() if ln.strip()]
         # Prefer a line that says WHY over the closing banner. The banner is
         # identical every night ("=== FAILED ==="), which is exactly the line a
         # naive "last line" heuristic picks and exactly the line that carries
