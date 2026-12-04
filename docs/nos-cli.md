@@ -97,6 +97,17 @@ parser stops at the first unrecognised token (or `--`) and passes the rest to
 ansible verbatim — a `--remove=*` found INSIDE the passthrough is refused
 (exit 64, "put `--remove` before passthrough tokens"), never silently ignored.
 
+## Source-only converge — the host packages stay as they are
+
+When only the repo changed (no first install, no host-package pin moved), skip the host package
+managers:
+
+    nos --skip-tags homebrew,mas,dock,apt,packages,python,node,nodejs,bun,go,golang,dotnet,csharp,extra-packages,claude-cli,sublime-text
+
+It skips the Command Line Tools and brew/cask, pyenv, nvm/npm and the pip extras. The OpenClaw→ollama
+pin, the anatomy organs and the stacks still run. The list is pinned by
+`tests/anatomy/test_converge_host_skip_tags.py` (`SKIP`); a second playbook is forbidden there.
+
 ## `nos stacks|cc|ci|smoke` — the daily limbs by name
 
 `nos stacks [tag]` runs `tools/nos-stacks.sh`, `nos cc` runs `tools/nos-cc.sh`, `nos ci` runs

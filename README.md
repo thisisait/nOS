@@ -250,6 +250,7 @@ tools/red-status.py                       # what is red on this host right now
 ```bash
 nos                                   # converge everything that is enabled
 nos --tags authentik,anatomy,gitea    # one area (tags inherit into roles)
+nos --skip-tags homebrew,mas,…        # source-only: host packages untouched (docs/nos-cli.md)
 tools/nos-stacks.sh woodpecker        # render and recreate one service, no sudo
 nos --remove=data                     # dry run of a rebuild: prints the inventory
 nos --remove=data --confirm           # wipe and reinstall from zero
