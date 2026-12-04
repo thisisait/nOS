@@ -98,7 +98,8 @@ test.describe('Iris in the face', () => {
 		await box.fill('/branch');
 		await box.press('Enter');
 		await expect(current).toContainText('(branch)', { timeout: 10_000 });
-		await win.getByRole('button', { name: 'delete board' }).click();
+		// Keyboard: at the journey's window size the Iris panel covers the board toolbar (row iris-panel-covers-board-toolbar).
+		await win.getByRole('button', { name: 'delete board' }).press('Enter');
 		await win.locator('p.ask').getByRole('button', { name: 'delete', exact: true }).click();
 		await expect(current).not.toContainText('(branch)');
 
