@@ -21,6 +21,7 @@ export const variables = defineEnvVars({
 	NOS_KEAP_EXPLORE_URL: optional,
 	NOS_KEAP_TABLES_URL: optional,
 	NOS_OLLAMA_URL: optional,
+	NOS_ROADMAP_TABLE_ID: optional,
 	NOS_THALAMUS_RELAY_ADDR: optional,
 	NOS_VFS_API_TOKEN: optional,
 	NOS_VFS_API_URL: optional,

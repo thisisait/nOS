@@ -95,6 +95,7 @@ services:
       NOS_BONE_EVENTS_URL: "http://host.docker.internal:{{ bone_port | default(8099) }}/api/v1/events"
       WING_EVENTS_HMAC_SECRET: "{{ wing_events_hmac_secret | default('') }}"
       NOS_TENANT_DOMAIN: "{{ tenant_domain | default('dev.local') }}"
+      NOS_ROADMAP_TABLE_ID: "{{ keap_roadmap_table_id }}"   # the "roadmap" alias (upstream.ts tableId)
       # KEAP config-DataTable source of truth (SoT + repo/user-state fallback).
       # The human door /api/tables, called AS the signed-in person: the BFF
       # proves the proxy hop with the secret Traefik's keap-proxy middleware

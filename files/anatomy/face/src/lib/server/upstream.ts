@@ -446,12 +446,10 @@ export async function boneVfsProbe(uid: string): Promise<{ ok: boolean; detail: 
 // stamps writes user:<uid>. The face holds no estate bearer: identity comes
 // from the hook-pinned locals.identity, and a missing one refuses here.
 
-// The roadmap table predates id == slug (its id is a UUID, the same one
-// tools/roadmap-*.py address); every other config table resolves as itself.
-const TABLE_ID: Record<string, string> = {
-	roadmap: '2d498264-bc9a-4324-9935-489e5e4d92f3'
-};
-const tableId = (slug: string): string => TABLE_ID[slug] ?? slug;
+// The roadmap table predates id == slug: its UUID is keap_roadmap_table_id, rendered into the container
+// env (as the thalamus's table_id); every other config table resolves as itself.
+const tableId = (slug: string): string =>
+	(slug === 'roadmap' && env.NOS_ROADMAP_TABLE_ID) || slug;
 const tableUrl = (slug: string, tail = '') =>
 	new URL(`${KEAP_TABLES()}/${encodeURIComponent(tableId(slug))}${tail}`);
 
