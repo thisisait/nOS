@@ -121,7 +121,8 @@ def test_the_replacement_worker_unregisters_and_clears_caches():
 def test_only_the_worker_path_is_reachable_without_a_sign_in():
     """The self-removing worker is useless behind the gate: an expired sign-in
     made /sw.js 302 too, so the cached shell never learned it should go
-    (2026-10-04). Exactly /sw.js is ungated — nothing else on the atlas host."""
+    (2026-10-04). Exactly /sw.js is ungated to the app; the only other ungated path is
+    /outpost.goauthentik.io/ to Authentik itself, for sign-out (GATE CHANGE, operator 2026-12-04)."""
     import sys
     sys.path.insert(0, str(Path(__file__).parent))
     from test_origin_pull_is_a_second_door import SERVICES, render  # type: ignore
@@ -130,5 +131,8 @@ def test_only_the_worker_path_is_reachable_without_a_sign_in():
     open_ = {k: v for k, v in atlas.items() if "authentik@file" not in v["middlewares"]}
     assert open_, "no ungated /sw.js lane — the worker cannot reach a signed-out browser"
     for name, r in open_.items():
+        if r["service"] == "authentik-outpost":
+            assert r["rule"].endswith("&& PathPrefix(`/outpost.goauthentik.io/`)"), f"{name}: {r['rule']}"
+            continue
         assert r["rule"].endswith("&& (Path(`/sw.js`))"), f"{name} opens more than /sw.js: {r['rule']}"
         assert r["service"] == "geolibre"
