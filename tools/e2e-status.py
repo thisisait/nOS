@@ -122,7 +122,7 @@ def _row_commit(slug: str, ref: str) -> str | None:
     return out or None
 
 
-def _stale(head: dict, lines: list[dict], contains: str | None) -> list[str]:
+def _stale(head: dict, lines: list[dict], contains: str | None, slug: str) -> list[str]:
     """Why a pass does not ship: a runtime it ran is not on a ref holding the commit. [] = it ships."""
     dep = head.get("deployed")
     if not isinstance(dep, dict):
@@ -133,10 +133,11 @@ def _stale(head: dict, lines: list[dict], contains: str | None) -> list[str]:
         if not (contains or journey):
             why.append(f"{ln['nodeid']}: no commit for it in this checkout")
             continue
-        # Without --contains, the journey's file AND each row's newest commit: a journey older than the fix
-        # it proves would otherwise ship on a runtime that never got the fix (review 2026-12-03).
-        commits = [contains] if contains else [journey] + [
-            c for c in (_row_commit(s, head.get("ref", "")) for s in ln.get("proves", [])) if c]
+        # Without --contains, the journey's file AND the newest commit whose message names this row: a journey
+        # older than a fix that names its row would otherwise ship without it (review 2026-12-03). A fix that
+        # names no row is not found this way; --contains is the batch-head proof.
+        row = _row_commit(slug, head.get("ref", "")) if not contains else None
+        commits = [contains] if contains else [journey] + ([row] if row else [])
         for rt in ["(clone)"] + (ln["runs"] if "runs" in ln else list(nos_deployed.ROSTER)):
             ref = head.get("ref") if rt == "(clone)" else nos_deployed.ref_for(dep, rt)
             have = nos_deployed.commit_of(ref) if rt != "(clone)" else ref
@@ -195,7 +196,7 @@ def rows_report(contains: str | None = None) -> dict:
             if rid not in runs:
                 row["why"] = [f"the newest full run {rid} holds no line for it"]
             elif row["verdict"] == "passed":
-                stale = _stale(heads[rid], runs[rid], contains)
+                stale = _stale(heads[rid], runs[rid], contains, slug)
                 if stale:
                     row.update({"verdict": "not run", "why": stale})
             # Any LATER run (filtered or nightly too) that failed it demotes the pass.
