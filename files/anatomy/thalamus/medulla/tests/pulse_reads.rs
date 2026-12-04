@@ -32,18 +32,20 @@ fn serve(name: &str) -> (Served, std::path::PathBuf) {
     ))
     .unwrap();
     // Port 0 and the address medulla prints, as tests/metrics.rs: a released port can go to the other test.
-    let mut child = Command::new(env!("CARGO_BIN_EXE_medulla"))
+    let child = Command::new(env!("CARGO_BIN_EXE_medulla"))
         .args(["wing", "serve", "--db", db.to_str().unwrap(), "--port", "0"])
         .env("NOS_HALT_FILE", dir.join("halt"))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let (mut out, mut line) = (BufReader::new(child.stdout.take().unwrap()), String::new());
+    let mut served = Served(child, 0); // owned first: a panic below still kills and waits
+    let (mut out, mut line) = (BufReader::new(served.0.stdout.take().unwrap()), String::new());
     out.read_line(&mut line).unwrap();
     std::thread::spawn(move || std::io::copy(&mut out, &mut std::io::sink()));
     let port = line.trim().rsplit(':').next().and_then(|p| p.parse().ok())
         .unwrap_or_else(|| panic!("medulla wing serve never listened: {line:?}"));
-    (Served(child, port), db)
+    served.1 = port;
+    (served, db)
 }
 
 fn token(db: &std::path::Path, plain: &str, name: &str, scopes: Option<&str>, active: i64) {

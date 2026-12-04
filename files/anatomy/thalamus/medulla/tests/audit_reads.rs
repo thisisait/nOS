@@ -33,10 +33,10 @@ fn serve(name: &str, flag: Option<&str>) -> Served {
     if let Some(f) = flag {
         cmd.env("MEDULLA_AUDIT_CHAIN", f);
     }
-    let child = cmd.spawn().unwrap();
+    let served = Served(cmd.spawn().unwrap(), port); // owned first: the panic below still kills and waits
     for _ in 0..100 {
         if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return Served(child, port);
+            return served;
         }
         std::thread::sleep(Duration::from_millis(50));
     }

@@ -17,18 +17,20 @@ impl Drop for Served {
 fn serve(db: &std::path::Path) -> Served {
     // Port 0 and the address medulla prints: a port picked here and released could be taken by a parallel
     // test's server, which answered the probe and then died (master CI 2026-12-04, ConnectionRefused).
-    let mut child = Command::new(env!("CARGO_BIN_EXE_medulla"))
+    let child = Command::new(env!("CARGO_BIN_EXE_medulla"))
         .args(["wing", "serve", "--db", db.to_str().unwrap(), "--port", "0"])
         .env("NOS_HALT_FILE", db.with_file_name("halt")) // never the operator's ~/.nos/halt
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let (mut out, mut line) = (BufReader::new(child.stdout.take().unwrap()), String::new());
+    let mut served = Served(child, 0); // owned first: a panic below still kills and waits
+    let (mut out, mut line) = (BufReader::new(served.0.stdout.take().unwrap()), String::new());
     out.read_line(&mut line).unwrap();
     std::thread::spawn(move || std::io::copy(&mut out, &mut std::io::sink())); // a later println! never hits a closed pipe
     let port = line.trim().rsplit(':').next().and_then(|p| p.parse().ok())
         .unwrap_or_else(|| panic!("medulla wing serve never listened: {line:?}"));
-    Served(child, port)
+    served.1 = port;
+    served
 }
 
 fn get(port: u16, path: &str) -> String {
