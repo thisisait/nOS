@@ -217,6 +217,9 @@ def _traefik_labels(app_name, fqdn, port, auth_mode, traefik_network,
             "traefik.http.routers.{0}.middlewares=authentik@file,{0}-edge@docker,security-headers@file,compress@file"
             .format(name_safe),
         ]
+        # Sign-out: /outpost.goauthentik.io/ on the app host goes to the outpost, not the app
+        # (row forward-auth-sign-out-route; services.yml.j2 `outpost`).
+        labels += _outpost_labels(name_safe + "-outpost", fqdn, "websecure")
     else:
         labels.append(
             "traefik.http.routers.{}.middlewares=security-headers@file,compress@file"
@@ -232,7 +235,22 @@ def _traefik_labels(app_name, fqdn, port, auth_mode, traefik_network,
             "{}.tls.options=origin-pull@file".format(o),
             "{}.service={}".format(o, name_safe),
         ] + [o + lbl[len(r):] for lbl in labels if lbl.startswith(r + ".middlewares=")]
+        if auth_mode == "proxy":
+            labels += [l for l in _outpost_labels(name_safe + "-outpost-origin", fqdn, "websecure-origin")
+                       if ".tls=" not in l] + [
+                "traefik.http.routers.{}-outpost-origin.tls.options=origin-pull@file".format(name_safe)]
     return labels
+
+
+def _outpost_labels(router, fqdn, entrypoint):
+    r = "traefik.http.routers." + router
+    return [
+        "{}.rule=Host(`{}`) && PathPrefix(`/outpost.goauthentik.io/`)".format(r, fqdn),
+        "{}.entrypoints={}".format(r, entrypoint),
+        "{}.tls=true".format(r),
+        "{}.service=authentik-outpost@file".format(r),
+        "{}.middlewares=security-headers@file".format(r),
+    ]
 
 
 def _rbac_tier(record):

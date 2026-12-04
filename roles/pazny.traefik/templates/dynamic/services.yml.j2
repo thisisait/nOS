@@ -33,6 +33,19 @@
    traefik_origin_pull_enabled on a cloudflare nos_edge: same rule, service and middlewares, but
    tls.options origin-pull@file. Off = one door, byte-identical render. #}
 {% set _doors = [('', 'websecure', {})] + ([('-origin', 'websecure-origin', {'options': 'origin-pull@file'})] if (traefik_origin_pull_enabled | default(false) | bool) and (nos_edge is undefined or nos_edge == 'cloudflare') else []) %}
+{# Forward-auth sign-out (row forward-auth-sign-out-route): Authentik's traefik handler passes an
+   authenticated request through, so <app>/outpost.goauthentik.io/sign_out reached the app (404).
+   Every authentik@file host gets this sibling to the outpost (Authentik's documented setup). #}
+{% macro outpost(router, host, cut=[]) %}
+{% for _sfx, _ep, _tls in _doors %}
+    {{ router }}-outpost{{ _sfx }}:
+      rule: "Host(`{{ host }}`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      entryPoints: ["{{ _ep }}"]
+      service: "authentik-outpost"
+      tls: {{ _tls | to_json }}
+      middlewares: {{ (cut + ['security-headers@file']) | to_json }}
+{% endfor %}
+{% endmacro %}
 http:
   routers:
 {% for s in nos_manifest.services | default([]) %}
@@ -102,6 +115,7 @@ http:
       middlewares: {{ (_cut + ['security-headers@file', 'compress@file'] + _extra_mw) | to_json }}
 {% endif %}
 {% endfor %}
+{% if _auth == 'proxy' %}{{ outpost(_router, _host, _cut) }}{% endif %}
 {# ── Machine lanes ────────────────────────────────────────────────────────
    A path prefix that must reach the service WITHOUT authentik@file, because
    the caller is a machine and the gate 302s it into Authentik's HTML. Declared
@@ -168,6 +182,7 @@ http:
       middlewares: ["security-headers@file", "compress@file"]
 {% endif %}
 {% endfor %}
+{% if r.auth | default('proxy') == 'proxy' %}{{ outpost(r.id | replace('_', '-'), r.host) }}{% endif %}
 {% endif %}
 {% endfor %}
 
@@ -228,6 +243,7 @@ http:
       middlewares: ["authentik@file", "security-headers@file", "compress@file"]
       tls: {{ _tls | to_json }}
 {% endfor %}
+{{ outpost('traefik-dashboard', traefik_domain) }}
 {% endif %}
 
   services:
@@ -285,6 +301,10 @@ http:
           - url: "{{ r.upstream }}"
 {% endif %}
 {% endfor %}
+    authentik-outpost:
+      loadBalancer:
+        servers:
+          - url: "http://authentik-server:9000"
 {% if tenant_domain_is_local | default(false) | bool %}
     nos-root-ca:
       loadBalancer:
