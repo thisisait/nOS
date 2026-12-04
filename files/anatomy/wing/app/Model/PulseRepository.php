@@ -592,10 +592,11 @@ final class PulseRepository
 		// extending it — it has not reported a result, so claiming it as a
 		// failure would be a marker written by something other than a reader.
 		// A declared findings code closes it too, as fails_window excludes it.
+		// A fired_at tie is broken by run_id, as the latest-run query above (row pulse-streak-tiebreak).
 		$recent = $this->db->query(
 			'SELECT job_id, exit_code, rn FROM (
 			   SELECT job_id, exit_code,
-			          ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY fired_at DESC) AS rn
+			          ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY fired_at DESC, run_id DESC) AS rn
 			     FROM pulse_runs
 			 ) WHERE rn <= ? ORDER BY job_id, rn',
 			self::STREAK_DEPTH,

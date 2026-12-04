@@ -244,9 +244,10 @@ fn summaries(db: &Connection, now: i64) -> rusqlite::Result<Value> {
             }
         }
     }
-    // Newest first until the first success; an unfinished run (NULL) or a declared findings code breaks the streak.
+    // Newest first (a fired_at tie by run_id, as PHP) until the first success; an unfinished run (NULL) or a
+    // declared findings code breaks the streak.
     let mut st = db.prepare("SELECT job_id, exit_code, rn FROM (
-           SELECT job_id, exit_code, ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY fired_at DESC) AS rn FROM pulse_runs
+           SELECT job_id, exit_code, ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY fired_at DESC, run_id DESC) AS rn FROM pulse_runs
          ) WHERE rn <= 20 ORDER BY job_id, rn")?;
     let recent: Vec<(String, Option<i64>)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     let mut closed = std::collections::HashSet::new();
