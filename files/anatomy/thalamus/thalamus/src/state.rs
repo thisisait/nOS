@@ -241,7 +241,7 @@ mod tests {
         assert_eq!(resolve(None, &dir, home.clone(), "halt"), dir.join("halt"), "the dir exists: it wins over ~/.nos");
         assert_eq!(resolve(Some("/x/lp".into()), &dir, home.clone(), "loops-paused"), PathBuf::from("/x/lp"), "env beats the dir");
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o0)).unwrap();
         let locked = resolve(None, &dir, home, "halt");
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(locked, dir.join("halt"), "a parent that bars us is not an absent dir: never ~/.nos");

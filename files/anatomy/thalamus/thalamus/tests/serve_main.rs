@@ -51,6 +51,7 @@ fn serve_without_a_model_says_so_on_one_line_the_reader_parses() {
     });
     let got = rx.recv_timeout(Duration::from_secs(5));
     child.kill().unwrap();
+    let _ = child.wait(); // reaped, not a zombie
     let line = got.expect("serve printed no `thalamus: model ` line");
     assert!(line.starts_with("thalamus: model UNBOUND: ") && line.contains("agent.yml"), "{line}");
 }

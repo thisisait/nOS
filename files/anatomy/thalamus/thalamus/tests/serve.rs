@@ -4996,7 +4996,7 @@ fn a_line_that_fails_part_way_says_what_was_written() {
     drop((s, r));
     std::thread::sleep(std::time::Duration::from_millis(300));
     let res = events(&rig.ledger, &session_of(&got)).into_iter()
-        .filter(|e| e.1 == "agent:iris/tool:propose_row_insert" && e.0 == "agent_tool_result").last().unwrap().2;
+        .filter(|e| e.1 == "agent:iris/tool:propose_row_insert" && e.0 == "agent_tool_result").next_back().unwrap().2;
     assert!(res["error"].as_str().is_some_and(|e| e.contains("line 2")), "{res}");
     assert_eq!(res["rows"], serde_json::json!([{"table": "cards", "row": "minted-3"}, {"table": "card-lines", "row": "minted-1"}]), "{res}");
 }
