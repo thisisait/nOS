@@ -221,14 +221,15 @@
       ══════════════════════════════════════════════════════════════════
 
 # Provenance (row deployed-ref-ship-rule): the ref this converge moved pulse's source from, read by
-# tools/nos_deployed.py. A build skipped on an unchanged hash still runs this ref's code; a run that skipped
-# tags stamps nothing, as state-report's converged (the skipped part may be the build).
+# tools/nos_deployed.py. A build skipped on an unchanged hash still runs this ref's code. A run that skipped
+# more than stacks/core (the blast-radius skips) says unknown: the skipped part may be the build, and an
+# old stamp left standing could name a newer ref than the code (review 2026-12-04).
 - name: "[pazny.pulse] Flush handlers (the reload lands before the stamp says it did)"
   ansible.builtin.meta: flush_handlers
 
 - name: "[pazny.pulse] Stamp the deployed ref"
   ansible.builtin.copy:
     dest: "{{ ansible_facts['env']['HOME'] }}/.nos/deployed/pulse"
-    content: "{{ nos_deployed_ref | default('unknown') }}\n"
+    content: "{{ nos_deployed_ref | default('unknown') if ansible_skip_tags | default([]) | difference(['stacks', 'core']) | length == 0 else 'unknown' }}\n"
     mode: '0644'
-  when: not ansible_check_mode and ansible_skip_tags | default([]) | length == 0
+  when: not ansible_check_mode
