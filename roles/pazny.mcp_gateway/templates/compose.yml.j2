@@ -11,6 +11,9 @@ services:
   mcpo:
     image: {{ mcpo_image }}:{{ mcpo_version }}
     restart: unless-stopped
+    # Upstream runs uid 1000 since 2026-11-22: the 0600 config.json and data/ are the host user's, so a
+    # Linux host on another uid got PermissionError (master's nightly iiab-ai). Run as that user, HOME in data/.
+    user: "{{ ansible_facts['user_uid'] if (ansible_facts['user_uid'] | int) != 0 else 1000 }}:{{ ansible_facts['user_gid'] if (ansible_facts['user_uid'] | int) != 0 else 1000 }}"
     ports:
       - "127.0.0.1:{{ mcpo_port | default(8765) }}:8000"
     volumes:
@@ -32,6 +35,7 @@ services:
       - "--api-key"
       - "{{ mcpo_api_key }}"
     environment:
+      HOME: /data/home   # uvx and npx caches; the image's /home/mcpo is uid 1000's
       # PostgreSQL read-only credentials (substituted into the config)
       PG_PW: "{{ mcp_postgres_password }}"
       # Grafana MCP credentials (only if enabled)
