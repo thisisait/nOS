@@ -1,9 +1,8 @@
 //! The auth table of the medulla's Pulse reads: BaseApiPresenter::startup()'s outcomes and error
 //! words for a GET (tests/anatomy/test_medulla_serves_pulse_reads.py runs PHP beside it).
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
 
 struct Served(Child, u16);
 
@@ -32,20 +31,19 @@ fn serve(name: &str) -> (Served, std::path::PathBuf) {
          INSERT INTO pulse_runs VALUES ('r1', 'p:a', '2026-10-25T10:00:00+00:00', NULL, NULL, NULL, NULL);"
     ))
     .unwrap();
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let child = Command::new(env!("CARGO_BIN_EXE_medulla"))
-        .args(["wing", "serve", "--db", db.to_str().unwrap(), "--port", &port.to_string()])
+    // Port 0 and the address medulla prints, as tests/metrics.rs: a released port can go to the other test.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_medulla"))
+        .args(["wing", "serve", "--db", db.to_str().unwrap(), "--port", "0"])
         .env("NOS_HALT_FILE", dir.join("halt"))
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    for _ in 0..100 {
-        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return (Served(child, port), db);
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    panic!("medulla wing serve never listened");
+    let (mut out, mut line) = (BufReader::new(child.stdout.take().unwrap()), String::new());
+    out.read_line(&mut line).unwrap();
+    std::thread::spawn(move || std::io::copy(&mut out, &mut std::io::sink()));
+    let port = line.trim().rsplit(':').next().and_then(|p| p.parse().ok())
+        .unwrap_or_else(|| panic!("medulla wing serve never listened: {line:?}"));
+    (Served(child, port), db)
 }
 
 fn token(db: &std::path::Path, plain: &str, name: &str, scopes: Option<&str>, active: i64) {

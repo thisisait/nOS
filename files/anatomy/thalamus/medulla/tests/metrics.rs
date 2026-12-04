@@ -1,7 +1,7 @@
 //! `medulla wing serve` over a scratch wing.db: the exposition PHP's MetricsPresenter emits,
 //! 404 for any other path, loopback bind only (ssot/doctrine/medulla.md §5).
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -15,20 +15,20 @@ impl Drop for Served {
 }
 
 fn serve(db: &std::path::Path) -> Served {
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let child = Command::new(env!("CARGO_BIN_EXE_medulla"))
-        .args(["wing", "serve", "--db", db.to_str().unwrap(), "--port", &port.to_string()])
+    // Port 0 and the address medulla prints: a port picked here and released could be taken by a parallel
+    // test's server, which answered the probe and then died (master CI 2026-12-04, ConnectionRefused).
+    let mut child = Command::new(env!("CARGO_BIN_EXE_medulla"))
+        .args(["wing", "serve", "--db", db.to_str().unwrap(), "--port", "0"])
         .env("NOS_HALT_FILE", db.with_file_name("halt")) // never the operator's ~/.nos/halt
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    for _ in 0..100 {
-        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return Served(child, port);
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    panic!("medulla wing serve never listened");
+    let (mut out, mut line) = (BufReader::new(child.stdout.take().unwrap()), String::new());
+    out.read_line(&mut line).unwrap();
+    std::thread::spawn(move || std::io::copy(&mut out, &mut std::io::sink())); // a later println! never hits a closed pipe
+    let port = line.trim().rsplit(':').next().and_then(|p| p.parse().ok())
+        .unwrap_or_else(|| panic!("medulla wing serve never listened: {line:?}"));
+    Served(child, port)
 }
 
 fn get(port: u16, path: &str) -> String {
