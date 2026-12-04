@@ -40,6 +40,11 @@
       {{ _from_file_tag if (_from_file_tag | length > 0 and (_from_image is not match('^\d+\.\d+\.\d+')
          or _from_file_tag.split('-')[0] is version(_from_image.split('-')[0], '<')))
          else (_from_image if _from_image is match('^\d+\.\d+\.\d+') else '') }}
+    # ...and the HIGHER for "never below the data": an older image over newer data must not pass a downgrade.
+    _gls_top: >-
+      {{ _from_file_tag if (_from_file_tag | length > 0 and (_from_image is not match('^\d+\.\d+\.\d+')
+         or _from_file_tag.split('-')[0] is version(_from_image.split('-')[0], '>')))
+         else (_from_image if _from_image is match('^\d+\.\d+\.\d+') else '') }}
   vars:
     _img: "{{ ((_gls_image.stdout | default('')) | trim).splitlines() | first | default('') }}"
     _from_image: "{{ _img.rsplit(':', 1)[1] if ':' in (_img.split('/') | last) else '' }}"
@@ -52,7 +57,7 @@
   ansible.builtin.assert:
     that:
       - _gls_have | length > 0
-      - not (_pin is version(_have, '<'))
+      - not (_pin is version(_top, '<'))
       # a stop binds its major.minor, not its patch: 19.6.0 -> 19.6.2 past a 19.6.1 stop is legal (review 11-28)
       - not (_stop | length > 0 and _pin_mm is version((_stop | regex_replace('-.*$', '')).split('.')[:2] | join('.'), '>'))
       - not (_stop | length == 0 and _have_mm is version(_pin_mm, '<'))
@@ -61,8 +66,8 @@
       found no gitlab container with a version tag (rc {{ _gls_image.rc | default('?') }}) and
       {{ gitlab_data_dir }}/gitlab-rails/VERSION is absent. Refusing rather than guessing: start the container that
       holds this data, or walk the stops with `nos --tags upgrade -e upgrade_service=gitlab`.
-      {% elif _pin is version(_have, '<') %}gitlab_version {{ gitlab_version }} is older than the data's {{ _gls_have }}:
-      that would downgrade migrated data. Set gitlab_version to at least {{ _gls_have }} in config.yml.
+      {% elif _pin is version(_top, '<') %}gitlab_version {{ gitlab_version }} is older than the data's {{ _gls_top }}:
+      that would downgrade migrated data. Set gitlab_version to at least {{ _gls_top }} in config.yml.
       {% elif _stop | length > 0 %}gitlab_version {{ gitlab_version }} skips the required stop {{ _stop }} (the data runs
       {{ _gls_have }}). Walk the stops with `nos --tags upgrade -e upgrade_service=gitlab` (one stop per run), or hold
       gitlab_version at {{ _stop }} in config.yml.
@@ -73,6 +78,7 @@
   vars:
     _pin: "{{ gitlab_version | regex_replace('-.*$', '') }}"
     _have: "{{ _gls_have | regex_replace('-.*$', '') }}"
+    _top: "{{ _gls_top | regex_replace('-.*$', '') }}"
     _pin_mm: "{{ (_pin.split('.'))[:2] | join('.') }}"
     _have_mm: "{{ (_have.split('.'))[:2] | join('.') }}"
     _recipes: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/upgrades/gitlab.yml') | from_yaml).recipes | default([]) }}"
