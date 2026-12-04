@@ -221,7 +221,8 @@
       ══════════════════════════════════════════════════════════════════
 
 # Provenance (row deployed-ref-ship-rule): the ref this converge moved pulse's source from, read by
-# tools/nos_deployed.py. Unconditional: a build skipped on an unchanged hash still runs this ref's code.
+# tools/nos_deployed.py. A build skipped on an unchanged hash still runs this ref's code; a run that skipped
+# tags stamps nothing, as state-report's converged (the skipped part may be the build).
 - name: "[pazny.pulse] Flush handlers (the reload lands before the stamp says it did)"
   ansible.builtin.meta: flush_handlers
 
@@ -230,4 +231,4 @@
     dest: "{{ ansible_facts['env']['HOME'] }}/.nos/deployed/pulse"
     content: "{{ nos_deployed_ref | default('unknown') }}\n"
     mode: '0644'
-  when: not ansible_check_mode
+  when: not ansible_check_mode and ansible_skip_tags | default([]) | length == 0
