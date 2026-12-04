@@ -150,7 +150,7 @@ jobs:
       # of nine assertions in the tool-scope gate — every one that actually
       # calls a tool — skipped on every run here. Declared, so a failed or
       # deleted `composer install` aborts instead of going quietly green.
-      NOS_TEST_PROVIDES: git,ansible-playbook,php,composer,jq,sqlite3,openssl,node,cargo,files/anatomy/wing/vendor/autoload.php,files/anatomy/cortex/node_modules/.bin/tsx
+      NOS_TEST_PROVIDES: git,ansible-playbook,php,composer,jq,sqlite3,openssl,node,cargo,promtool,files/anatomy/wing/vendor/autoload.php,files/anatomy/cortex/node_modules/.bin/tsx
     steps:
       - name: Check out the codebase.
         uses: actions/checkout@v7
@@ -219,6 +219,15 @@ jobs:
       # palette that never showed and panes that read once and sat there. Both
       # import tools/cc/app.py at module level, so without this the estate's
       # only check on its operator surface is a collection error.
+      # test_an_empty_ok_store_is_not_an_alarm evaluates the rule with promtool and ran nowhere
+      # (review 11-28b #6): the binary comes out of the estate's own pinned image, no new download.
+      - name: promtool from the pinned Prometheus image.
+        run: |
+          v=$(sed -n 's/^prometheus_version: "\([^"]*\)".*/\1/p' default.config.yml)
+          c=$(docker create "prom/prometheus:$v") && mkdir -p "$HOME/.local/bin"
+          docker cp "$c:/bin/promtool" "$HOME/.local/bin/promtool" && docker rm "$c" >/dev/null
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       - name: Install test dependencies.
         run: . tools/ci-freeze.env && pip3 install pytest pyyaml jsonschema httpx jinja2 requests markdown==3.10.2 fastapi textual "$NOS_ANSIBLE_CORE"
 
