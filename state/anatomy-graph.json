@@ -8727,7 +8727,7 @@
       "from": "reader:red-status",
       "to": "doctrine:ssot/doctrine/immune-system.md#7",
       "kind": "governed_by",
-      "via": "cited at tools/red-status.py:969",
+      "via": "cited at tools/red-status.py:970",
       "citations": 1,
       "derived": "doctrine-cite",
       "evidence": "derived"
