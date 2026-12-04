@@ -277,6 +277,25 @@ def _call_keap(args: dict) -> tuple[str, bool]:
         return f"KEAP unreachable at {_base_url()}: {exc.reason}", True
 
 
+# The MCP door to the imprint (row imprint-three-entrances): `home` answers IMPRINT.md, the first page a
+# model reads, for every node. One fixed file beside this checkout; the caller never names a path.
+IMPRINT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "IMPRINT.md")
+HOME_TOOL = {
+    "name": "home",
+    "description": "The nOS imprint: what nOS is, its body plan, the doors and the laws (IMPRINT.md). "
+                   "Read it first. `node` is accepted; every node answers the whole imprint for now.",
+    "inputSchema": {"type": "object", "properties": {"node": {"type": "string"}}, "additionalProperties": False},
+}
+
+
+def _home(_args: dict) -> tuple[str, bool]:
+    try:
+        with open(IMPRINT, encoding="utf-8") as fh:
+            return fh.read(), False
+    except OSError as exc:
+        return f"the imprint is unreadable here: {exc.strerror}", True
+
+
 def handle(msg: dict, door=None) -> dict | None:
     """One JSON-RPC message -> one response (or None for a notification). `door`
     answers tools/call (default _call_keap, the stdio caller's env decides)."""
@@ -297,12 +316,13 @@ def handle(msg: dict, door=None) -> dict | None:
             "name": "nos_tables",
             "description": TOOL_DESCRIPTION,
             "inputSchema": TOOL_SCHEMA,
-        }]})
+        }, HOME_TOOL]})
     if method == "tools/call":
         params = msg.get("params") or {}
-        if params.get("name") != "nos_tables":
+        call = {"nos_tables": door or _call_keap, "home": _home}.get(params.get("name"))
+        if call is None:
             return _err(mid, -32602, f"unknown tool {params.get('name')!r}")
-        text, is_error = (door or _call_keap)(params.get("arguments") or {})
+        text, is_error = call(params.get("arguments") or {})
         return _ok(mid, {"content": [{"type": "text", "text": text}], "isError": is_error})
     if method == "ping":
         return _ok(mid, {})
@@ -349,7 +369,7 @@ def selftest() -> int:
 
     listed = handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tools = listed["result"]["tools"]
-    assert len(tools) == 1 and tools[0]["name"] == "nos_tables", listed
+    assert [t["name"] for t in tools] == ["nos_tables", "home"], listed
     enum = tools[0]["inputSchema"]["properties"]["verb"]["enum"]
     assert set(enum) == set(VERBS), enum
 
@@ -370,7 +390,13 @@ def selftest() -> int:
     assert handle({"jsonrpc": "2.0", "id": 9, "method": "nope"})["error"]["code"] == -32601
     assert handle({"jsonrpc": "2.0", "method": "nope"}) is None
 
-    print("selftest OK: protocol shape + all 8 verbs route + fail-soft bad verb")
+    # `home` answers the imprint, whatever node is asked.
+    home = handle({"jsonrpc": "2.0", "id": 10, "method": "tools/call",
+                   "params": {"name": "home", "arguments": {"node": "../../etc/passwd"}}})["result"]
+    with open(IMPRINT, encoding="utf-8") as fh:
+        assert not home["isError"] and home["content"][0]["text"] == fh.read(), home
+
+    print("selftest OK: protocol shape + all 8 verbs route + fail-soft bad verb + home is the imprint")
     return 0
 
 

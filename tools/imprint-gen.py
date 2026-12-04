@@ -10,8 +10,8 @@ IMPRINT.short.md is the same sections from the same sources, for local models
 Regenerate-and-diff, as body-plan-gen.py: byte-stable, no clock, no network.
 Gate: tests/anatomy/test_imprint_is_rendered.py.
 
-    python3 tools/imprint-gen.py            # write IMPRINT.md and IMPRINT.short.md
-    python3 tools/imprint-gen.py --check    # exit 1 if either is stale
+    python3 tools/imprint-gen.py            # write IMPRINT.md, llms.txt (the same) and IMPRINT.short.md
+    python3 tools/imprint-gen.py --check    # exit 1 if any is stale
 """
 from __future__ import annotations
 
@@ -32,6 +32,8 @@ MAX_LINES = 200
 MAX_CHARS = 16000
 TOP = 3
 SHORT_TARGET = REPO / "IMPRINT.short.md"
+# The HTTP door: llms.txt is IMPRINT.md, byte for byte (row imprint-three-entrances).
+LLMS_TARGET = REPO / "llms.txt"
 # 2026-10-10: the full page under an 8192 window evicted the user's message (qwen3:14b).
 # No tokenizer is installed; chars / 3 over-counts English prose (~4 chars a token).
 SHORT_MAX_TOKENS = 2000
@@ -314,7 +316,7 @@ def main() -> int:
     if -(-len(short) // CHARS_PER_TOKEN) > SHORT_MAX_TOKENS:
         print(f"imprint: short render is {len(short)} chars, over ~{SHORT_MAX_TOKENS} tokens", file=sys.stderr)
         return 1
-    pairs = ((TARGET, text), (SHORT_TARGET, short))
+    pairs = ((TARGET, text), (SHORT_TARGET, short), (LLMS_TARGET, text))
     if args.check:
         stale = [p.name for p, t in pairs if not p.exists() or p.read_text(encoding="utf-8") != t]
         if stale:
@@ -324,7 +326,7 @@ def main() -> int:
         return 0
     for p, t in pairs:
         p.write_text(t, encoding="utf-8")
-    print(f"wrote IMPRINT.md ({n} lines) and IMPRINT.short.md ({len(short)} chars)")
+    print(f"wrote IMPRINT.md ({n} lines), llms.txt (the same) and IMPRINT.short.md ({len(short)} chars)")
     return 0
 
 
