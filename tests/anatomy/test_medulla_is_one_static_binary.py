@@ -7,6 +7,7 @@ the plist still runs `thalamus`, a copy of the medulla, so argv[0] picks the tha
 """
 from __future__ import annotations
 
+import atexit
 import functools
 import json
 import os
@@ -15,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -49,7 +51,12 @@ def _bins() -> pathlib.Path:
     r = subprocess.run(["cargo", "build", "--locked", "-p", "medulla", "-p", "thalamus"], cwd=ROOT,
                        capture_output=True, text=True, timeout=1800, check=False)
     assert r.returncode == 0, r.stderr[-4000:]
-    return pathlib.Path(meta["target_directory"]) / "debug"
+    # The target dir is shared across worktrees: copied at once, so a sibling build cannot swap them (review 11-28b #2).
+    out = pathlib.Path(tempfile.mkdtemp(prefix="medulla-bins-"))
+    atexit.register(shutil.rmtree, out, True)
+    for name in ("medulla", "thalamus"):
+        shutil.copy2(pathlib.Path(meta["target_directory"]) / "debug" / name, out / name)
+    return out
 
 
 def _run(exe, *args):
