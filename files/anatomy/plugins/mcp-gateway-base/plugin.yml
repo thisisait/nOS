@@ -10,11 +10,10 @@
 # via TOOL_SERVER_CONNECTIONS. The Grafana MCP runs as a sibling SSE
 # container (see compose.yml.j2 in the role).
 #
-# SSO posture: forward_auth at the Traefik layer (see compose-extension in
-# `pazny.traefik`). mcpo itself authenticates OpenWebUI via the bearer
-# `--api-key` flag — there is no app-level OIDC. No `authentik:` block
-# here (Track Q5 doctrine: forward-auth services are gated by the
-# operator's Traefik labels, not by per-plugin OIDC clients).
+# SSO posture: forward_auth at the Traefik layer; mcpo itself authenticates
+# OpenWebUI via the bearer `--api-key` flag (no app-level OIDC). The route had
+# no Authentik Application, so verify-authentik-apps failed (CI iiab-ai): the
+# authentik block below, Tier 1 (operator 2026-12-04).
 # =============================================================================
 
 name: mcp-gateway-base
@@ -30,6 +29,17 @@ license: MIT
 type:
   - service
   - ui-extension
+
+authentik:
+  mode: forward_auth
+  provider_type: forward_auth
+  client_id: nos-mcp-gateway
+  client_secret: "{{ nos_derived_secrets.oidc_mcp_gateway }}"
+  slug: mcp-gateway
+  name: 'MCP gateway'
+  enabled: "{{ install_mcp_gateway | default(false) }}"
+  launch_url: "https://{{ mcpo_domain }}"
+  tier: 1   # admin only (operator 2026-12-04)
 
 requires:
   role: pazny.mcp_gateway
