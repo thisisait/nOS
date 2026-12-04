@@ -55,14 +55,19 @@ def _seed_questions(db: pathlib.Path, rows: dict) -> None:
     subprocess.run(["sqlite3", str(db)], input="\n".join(sql), text=True, check=True)
 
 
+HISTORY = "/api/v1/inbox/questions/history"
+
+
 def _matcher() -> list[str]:
     return re.search(r"@medulla_read_inbox \{(.*?)\n    \}", p._render(["inbox"]), re.S).group(1).split()
 
 
 def test_the_caddyfile_moves_only_the_inbox_gets():
     block = _matcher()
-    assert block[:3] == ["method", "GET", "path_regexp"] and len(block) == 4, block
+    assert block[:3] == ["method", "GET", "path_regexp"] and block[4:] == ["not", "path", HISTORY], block
     rx = re.compile(block[3])
+    # /history is PHP's Inbox:history: through this matcher the medulla read it as a uuid, 404 (2026-12-04).
+    assert rx.search(HISTORY) and HISTORY in block, "the decided history is handed to the medulla's poll"
     for path in ("/api/v1/inbox/questions", "/api/v1/inbox/questions/q-1"):
         assert rx.search(path), path
     # answer and cancel are writes: POST, and a path this matcher does not take even as a GET.
