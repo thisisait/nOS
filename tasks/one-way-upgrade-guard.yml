@@ -44,7 +44,8 @@
         set -euo pipefail
         dest="{{ one_way_upgrade_backup_dir }}"
         mkdir -p "$dest" && chmod 700 "$dest"
-        out="$dest/{{ owg_name }}-{{ ((_owg_running.stdout | trim).splitlines() + ['unknown'])[0].split(':') | last }}-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+        final="$dest/{{ owg_name }}-{{ ((_owg_running.stdout | trim).splitlines() + ['unknown'])[0].split(':') | last }}-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+        out="$final.part"  # moved only once verified: a failed copy is never the "last cold copy"
         parent="$(dirname '{{ owg_data_dir }}')"; base="$(basename '{{ owg_data_dir }}')"
         export COPYFILE_DISABLE=1   # macOS tar would add ._ AppleDouble members and pad the count
         tar -czf "$out" -C "$parent" "$base"
@@ -52,7 +53,8 @@
         # Every file by name, not a count: a missing file is a refusal.
         missing=$(comm -23 <(cd "$parent" && find "$base" -type f | sort) <(tar -tzf "$out" | sed 's|^\./||' | grep -v '/$' | sort) | wc -l | tr -d ' ')
         [ "$missing" = 0 ] || { echo "archive misses $missing file(s) of $base: $out" >&2; exit 1; }
-        echo "$out ($(tar -tzf "$out" | grep -cv '/$') files)"
+        mv "$out" "$final"
+        echo "$final ($(tar -tzf "$final" | grep -cv '/$') files)"
       args:
         executable: /bin/bash
       register: _owg_archive
@@ -74,12 +76,12 @@
     - owg_copy_without_container | default(false) | bool
 
 # Every converge without the container made a full copy (review 11-28b #3): none when nothing in the
-# data is newer than the last `-unknown-` copy. Retention of old copies stays the operator's.
+# data changed (ctime: a restore keeps mtimes) since the last `-unknown-` copy. Retention stays the operator's.
 - name: "[one-way {{ owg_name }}] No container: has the data changed since the last cold copy"
   ansible.builtin.shell: |
     set -o pipefail  # no -e: no copy yet is an empty answer, not a failure
     latest=$(ls -t "{{ one_way_upgrade_backup_dir }}"/{{ owg_name }}-unknown-*.tar.gz 2>/dev/null | head -n 1)
-    if [ -n "$latest" ] && [ -z "$(find "{{ owg_data_dir }}" -newer "$latest" -print -quit)" ]; then echo "UNCHANGED $latest"; fi
+    if [ -n "$latest" ] && [ -z "$(find -H "{{ owg_data_dir }}" -newercm "$latest" -print -quit)" ]; then echo "UNCHANGED $latest"; fi
   args:
     executable: /bin/bash
   register: _owg_last_cold
