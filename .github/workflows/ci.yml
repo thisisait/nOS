@@ -233,8 +233,9 @@ jobs:
       # palette that never showed and panes that read once and sat there. Both
       # import tools/cc/app.py at module level, so without this the estate's
       # only check on its operator surface is a collection error.
+      # opentelemetry-api<1.46: the ceiling Bone's requirements.txt carries (fastapi's get_logger call).
       - name: Install test dependencies.
-        run: . tools/ci-freeze.env && pip3 install pytest pyyaml jsonschema httpx jinja2 requests markdown==3.10.2 fastapi textual "$NOS_ANSIBLE_CORE"
+        run: . tools/ci-freeze.env && pip3 install pytest pyyaml jsonschema httpx jinja2 requests markdown==3.10.2 fastapi "opentelemetry-api<1.46" textual "$NOS_ANSIBLE_CORE"
 
       - name: Run pytest suite.
         run: >

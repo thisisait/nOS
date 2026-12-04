@@ -2,6 +2,9 @@ fastapi>=0.115
 # REM-128: pin the fastapi-transitive Starlette up to the fixed floor
 # (>=1.0.1 closes the multipart/form DoS + related advisories).
 starlette>=1.0.1
+# fastapi 0.165 calls opentelemetry's get_logger(name, version, schema_url); 1.46.0 dropped that form,
+# so every request raised (CI 2026-12-04). Lift the ceiling once a fastapi release calls the new one.
+opentelemetry-api<1.46
 uvicorn[standard]>=0.32
 httpx>=0.27
 PyYAML>=6.0
