@@ -16,26 +16,6 @@ instance_name: "nos"                # Unique instance name (lowercase, no spaces
 # One clock for the estate: every service timezone below derives from it.
 nos_timezone: "Europe/Prague"       # IANA name, e.g. Europe/London, America/New_York
 
-# ── Domain composition (Track F decomposition, 2026-05) ──────────────────────
-# Three vars compose every nOS hostname. Defaults reproduce today's flat layout
-# (`<svc>.dev.local`, `<svc>.apps.dev.local`); set `host_alias` to slot a
-# per-host segment between the service name and the rest (lab/factory/branch).
-#
-#   Tier-1 service host:  <svc>[.<host_alias>].<tenant_domain>
-#   manifest app host:      <svc>[.<host_alias>].<apps_subdomain>.<tenant_domain>
-#
-# Examples (tenant_domain=dev.local, apps_subdomain=apps):
-#   host_alias=""    → bone.dev.local           |  documenso.apps.dev.local
-#   host_alias="lab" → bone.lab.dev.local       |  documenso.lab.apps.dev.local
-#
-# `instance_tld` is kept as a backwards-compat shim that resolves to
-# `tenant_domain`; existing consumers (179 occurrences across 69 files at the
-# Track-F kickoff) continue to work unchanged. Phase 3 of Track F migrates
-# them to the explicit segment layout. See docs/operator-domain-naming.md.
-tenant_domain: "dev.local"                # Primary TLD; all FQDNs resolve here
-host_alias: ""                            # Per-host segment ("" drops it; "lab" yields bone.lab.dev.local)
-apps_subdomain: "apps"                    # Subdomain segment for manifest apps (Coolify-imported et al.)
-
 # ── Filesystem doctrine (ssot/doctrine/filesystem.md) ─────────────────────────
 # Moved to the 05-filesystem layer of config.d (row config-d-filesystem). What stays here: the keys an upgrade
 # recipe names (the upgrade-vars reader reads this file literally) and the grafana sqlite plugin pins.
@@ -58,28 +38,6 @@ postgresql_data_dir: "{{ nos_data_root }}/platform/services/postgresql/data"
 redis_data_dir: "{{ nos_data_root }}/platform/services/redis/data"
 rustfs_data_dir: "{{ nos_data_root }}/platform/services/rustfs/data"
 uptime_kuma_data_dir: "{{ nos_data_root }}/platform/services/uptime_kuma/data"
-
-# Normalize host_alias by stripping leading/trailing dots. Operators may
-# accidentally type '.lab' or 'lab.' — both should produce a clean '.lab'
-# segment without double-dot artefacts in the rendered FQDN.
-#
-# STOCK-JINJA ONLY in this file's var values: the plugin loader is invoked with
-# `template_vars: "{{ vars }}"`, which makes ansible-core (2.20.6+ new engine)
-# eagerly resolve every play var during module-arg finalization — in a context
-# where ANSIBLE filter plugins (regex_replace, regex_search, bool, b64encode…)
-# are NOT loaded, so any of them throws "No filter named '<x>'" and aborts the
-# whole run on ubuntu CI. Keep these expressions to Jinja2 core builtins
-# (default, trim, length, .endswith(), operators). Do NOT reintroduce
-# regex_replace / | bool here. (hotfix 2026-06-06)
-_host_alias_normalized: "{{ host_alias | default('') | trim('.') }}"
-
-# Helper: ".<host_alias>" when host_alias is set, "" otherwise. Consumer
-# templates compose hostnames as: "<svc>{{ _host_alias_seg }}.{{ tenant_domain }}".
-_host_alias_seg: "{{ ('.' + _host_alias_normalized) if (_host_alias_normalized | length > 0) else '' }}"
-
-# Same normalization for apps_subdomain — operators may type 'apps.' or '.apps';
-# Tier-2 Jinja consumers (mkcert SANs, ACME domains list) should both render cleanly.
-_apps_subdomain_normalized: "{{ apps_subdomain | default('apps') | trim('.') }}"
 
 # Backwards-compat shim — Phase 3 will migrate consumers to tenant_domain
 # directly, then this can be removed in a follow-up cleanup commit.

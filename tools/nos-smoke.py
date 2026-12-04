@@ -1000,7 +1000,7 @@ def load_vars(host_alias: str | None = None, tenant_domain: str | None = None,
         vars_dict["apps_subdomain"] = apps_subdomain
 
     # ── Track F: pre-compute domain composition helpers ──────────────────────
-    # default.config.yml defines `_host_alias_seg`, `_host_alias_normalized`,
+    # The edge default layer defines `_host_alias_seg`, `_host_alias_normalized`,
     # and `_acme_zone` via Jinja expressions with conditionals + length filters
     # (e.g. `{{ '.' + x if (x | length > 0) else '' }}`) that the lightweight
     # resolver below cannot parse. If we leave them as raw Jinja strings, the

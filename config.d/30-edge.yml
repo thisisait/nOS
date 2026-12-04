@@ -8,9 +8,49 @@
 # variable is declared in exactly one of them. config.yml still overrides.
 # The install_* switches and the version/image pins stay in default.config.yml:
 # the upgrade path writes only that file (test_image_pins_stay_in_default_config).
-# tenant_domain, host_alias and the _host_alias_* helpers stay at the head of
-# default.config.yml for now, beside the naming examples they document.
 # ==============================================================================
+
+# ── Domain composition (Track F decomposition, 2026-05) ──────────────────────
+# Three vars compose every nOS hostname. Defaults reproduce today's flat layout
+# (`<svc>.dev.local`, `<svc>.apps.dev.local`); set `host_alias` to slot a
+# per-host segment between the service name and the rest (lab/factory/branch).
+#
+#   Tier-1 service host:  <svc>[.<host_alias>].<tenant_domain>
+#   manifest app host:      <svc>[.<host_alias>].<apps_subdomain>.<tenant_domain>
+#
+# Examples (tenant_domain=dev.local, apps_subdomain=apps):
+#   host_alias=""    → bone.dev.local           |  documenso.apps.dev.local
+#   host_alias="lab" → bone.lab.dev.local       |  documenso.lab.apps.dev.local
+#
+# `instance_tld` is kept as a backwards-compat shim that resolves to
+# `tenant_domain`; existing consumers (179 occurrences across 69 files at the
+# Track-F kickoff) continue to work unchanged. Phase 3 of Track F migrates
+# them to the explicit segment layout. See docs/operator-domain-naming.md.
+tenant_domain: "dev.local"                # Primary TLD; all FQDNs resolve here
+host_alias: ""                            # Per-host segment ("" drops it; "lab" yields bone.lab.dev.local)
+apps_subdomain: "apps"                    # Subdomain segment for manifest apps (Coolify-imported et al.)
+
+# Normalize host_alias by stripping leading/trailing dots. Operators may
+# accidentally type '.lab' or 'lab.' — both should produce a clean '.lab'
+# segment without double-dot artefacts in the rendered FQDN.
+#
+# STOCK-JINJA ONLY in this file's var values: the plugin loader is invoked with
+# `template_vars: "{{ vars }}"`, which makes ansible-core (2.20.6+ new engine)
+# eagerly resolve every play var during module-arg finalization — in a context
+# where ANSIBLE filter plugins (regex_replace, regex_search, bool, b64encode…)
+# are NOT loaded, so any of them throws "No filter named '<x>'" and aborts the
+# whole run on ubuntu CI. Keep these expressions to Jinja2 core builtins
+# (default, trim, length, .endswith(), operators). Do NOT reintroduce
+# regex_replace / | bool here. (hotfix 2026-06-06)
+_host_alias_normalized: "{{ host_alias | default('') | trim('.') }}"
+
+# Helper: ".<host_alias>" when host_alias is set, "" otherwise. Consumer
+# templates compose hostnames as: "<svc>{{ _host_alias_seg }}.{{ tenant_domain }}".
+_host_alias_seg: "{{ ('.' + _host_alias_normalized) if (_host_alias_normalized | length > 0) else '' }}"
+
+# Same normalization for apps_subdomain — operators may type 'apps.' or '.apps';
+# Tier-2 Jinja consumers (mkcert SANs, ACME domains list) should both render cleanly.
+_apps_subdomain_normalized: "{{ apps_subdomain | default('apps') | trim('.') }}"
 
 # ── TLD class detection (drives mkcert vs ACME, dnsmasq vs real DNS) ─────────
 # tenant_domain_is_local: true  → use mkcert + dnsmasq + /etc/resolver (dev mode)

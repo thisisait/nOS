@@ -186,7 +186,7 @@ fi
 # Fall back: derive from tenant_domain (works for the default
 # `git.<tld>` shape used in pazny.gitea/defaults/main.yml).
 if [ -z "$domain" ]; then
-	tenant=$(yaml_lookup tenant_domain "$REPO_DIR/config.yml")
+	tenant=$(. "$REPO_DIR/tools/lib/config-lookup.sh" && nos_config tenant_domain)
 	if [ -n "$tenant" ]; then
 		domain="git.$tenant"
 	fi

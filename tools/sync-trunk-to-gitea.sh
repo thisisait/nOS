@@ -22,6 +22,7 @@ set -eu
 EXIT_FINDINGS=10
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$REPO_ROOT/tools/lib/config-lookup.sh"   # nos_config: the layered reader (tenant_domain lives in config.d)
 cd "$REPO_ROOT"
 
 BRANCHES=("$@")
@@ -74,7 +75,7 @@ TOKEN="${GITEA_TOKEN:-}"
 DOMAIN="${GITEA_DOMAIN:-}"
 [ -n "$DOMAIN" ] || DOMAIN="$(yaml_lookup gitea_domain config.yml)"
 if [ -z "$DOMAIN" ]; then
-  TENANT="$(yaml_lookup tenant_domain config.yml default.config.yml)"
+  TENANT="$(nos_config tenant_domain)"
   [ -n "$TENANT" ] && DOMAIN="git.${TENANT}"
 fi
 OWNER="$(yaml_lookup gitea_nos_repo_owner config.yml default.config.yml roles/pazny.gitea/defaults/main.yml)"

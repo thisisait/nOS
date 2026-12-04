@@ -387,7 +387,7 @@ final class UsersPresenter extends BasePresenter
 		}
 		// Mailbox lives on the operator's configured mail domain (TENANT_DOMAIN
 		// in the launchd env, set by roles/pazny.wing/templates/wing.plist.j2
-		// from default.config.yml::tenant_domain). Defaults to dev.local so the
+		// from tenant_domain, the edge default layer). Defaults to dev.local so the
 		// presenter doesn't crash on a misconfigured install.
 		$mailboxDomain = strtolower(trim((string) (getenv('TENANT_DOMAIN') ?: 'dev.local')));
 

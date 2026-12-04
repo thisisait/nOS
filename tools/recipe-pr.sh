@@ -52,6 +52,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$REPO_ROOT/tools/lib/config-lookup.sh"   # nos_config: the layered reader (tenant_domain lives in config.d)
 cd "$REPO_ROOT"
 
 SERVICE=""
@@ -120,7 +121,7 @@ if [ "$INSTALL_GL" = "false" ]; then
 fi
 case "$FORGE" in gitlab|gitea) : ;; *) echo "[recipe-pr] unknown forge '$FORGE' (gitlab|gitea)"; exit 2 ;; esac
 
-TENANT="$(yaml_lookup tenant_domain config.yml default.config.yml)"
+TENANT="$(nos_config tenant_domain)"
 if [ "$FORGE" = "gitlab" ]; then
   TOKEN="${GITLAB_TOKEN:-}"
   [ -n "$TOKEN" ] || TOKEN="$(yaml_lookup gitlab_api_token credentials.yml config.yml "$HOME/.nos/secrets.yml")"
