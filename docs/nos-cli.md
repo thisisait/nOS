@@ -113,7 +113,9 @@ failed or not run. Any argument (`-k approval`) is a filtered run: pytest only, 
 The run header freezes what each runtime runs (`tools/nos_deployed.py`: Bone, Wing and the face answer
 `git_ref` on health, thalamus/cortex/pulse/receptor stamp `~/.nos/deployed/<name>`, the rest fall back to
 `converged.<tag>` in `~/.nos/state.yml`). A pass ships only when every runtime the test `runs` holds the
-commit; otherwise the row reads `not run` and names the `nos --tags` that is missing.
+commit; otherwise the row reads `not run` and names the `nos --tags` that is missing. A run that skipped
+tags (beyond `stacks`/`core` for the organ stamps) or started with `--start-at-task` stamps `unknown`, not
+its ref: what it skipped may be the part that moves the code.
 
 ## `nos worktrees` — the one door for removing worktrees
 
