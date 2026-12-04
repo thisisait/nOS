@@ -53,7 +53,6 @@ EXCEPTIONS = {
     # to `grafana/mcp-grafana`. Corrected 2026-08-13 to `1.1.0@sha256:f21a19ce…`
     # when CVE-2026-19516 (REM-196) made the difference a CRITICAL one. Both a
     # tag and a digest now: the tag says what was meant, the digest what is got.
-    ("pazny.mcp_gateway", "mcpo_version"): "ghcr.io/open-webui/mcpo publishes only main/latest — no semver tag exists",
 }
 
 

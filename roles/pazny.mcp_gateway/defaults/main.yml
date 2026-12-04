@@ -16,7 +16,9 @@
 #   - grafana     — Grafana dashboards/queries (SSE sibling container)
 # ==============================================================================
 
-mcpo_version: "main"          # upstream publishes only main/latest (no semver tags)
+# Upstream publishes only main/latest (no semver tags): the tag pinned to the index digest it carried on
+# 2026-12-04 (built 11-29, uid 1000), so a breaking push to main no longer reaches a converge unseen.
+mcpo_version: "main@sha256:ad9bb617e57476c0e78b37e0b83a657e70b0760f40ff53cb9eec1c864e565bd2"
 mcpo_domain: "mcp{{ _host_alias_seg | default('') }}.{{ tenant_domain | default('dev.local') }}"
 mcpo_port: 8765                                         # host port
 mcpo_api_key: "{{ nos_derived_secrets.mcpo }}"    # bearer token for OpenWebUI
