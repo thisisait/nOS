@@ -448,8 +448,7 @@ export async function boneVfsProbe(uid: string): Promise<{ ok: boolean; detail: 
 
 // The roadmap table predates id == slug: its UUID is keap_roadmap_table_id, rendered into the container
 // env (as the thalamus's table_id); every other config table resolves as itself.
-const tableId = (slug: string): string =>
-	(slug === 'roadmap' && env.NOS_ROADMAP_TABLE_ID) || slug;
+const tableId = (slug: string): string => (slug === 'roadmap' && env.NOS_ROADMAP_TABLE_ID) || slug;
 const tableUrl = (slug: string, tail = '') =>
 	new URL(`${KEAP_TABLES()}/${encodeURIComponent(tableId(slug))}${tail}`);
 
