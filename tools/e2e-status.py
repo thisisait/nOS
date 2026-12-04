@@ -15,8 +15,8 @@ passed only if every bound test passed there, every runtime it runs (its `runs`,
 roster) ran a ref that contains the row's commit (header `deployed`, tools/nos_deployed.py;
 operator 2026-12-03), and no later run failed one; one fail = failed; a skip, no line or a
 runtime on an older ref = not run, with the `nos --tags` that is missing.
-The commit: --contains <sha> (the integrator's batch head), else the newest commit that touched
-the journey's file at the run's ref.
+The commit: --contains <sha> (the integrator's batch head), else both the newest commit that touched
+the journey's file and the newest whose message names the row, at the run's ref.
 Beside it the newest run of any kind ("last"), so a later regression shows.
 
 Usage:
@@ -116,6 +116,12 @@ def _journey_commit(nodeid: str, ref: str) -> str | None:
     return out or None
 
 
+def _row_commit(slug: str, ref: str) -> str | None:
+    """The newest commit at the run's ref whose message names the row: its fix, when the journey is older."""
+    out = _git("log", "-1", "--format=%H", "--fixed-strings", f"--grep={slug}", ref, "--").stdout.strip()
+    return out or None
+
+
 def _stale(head: dict, lines: list[dict], contains: str | None) -> list[str]:
     """Why a pass does not ship: a runtime it ran is not on a ref holding the commit. [] = it ships."""
     dep = head.get("deployed")
@@ -123,18 +129,24 @@ def _stale(head: dict, lines: list[dict], contains: str | None) -> list[str]:
         return [f"run {head.get('run_id')} predates the deployed stamp: run `nos journeys` again"]
     why = []
     for ln in lines:
-        commit = contains or _journey_commit(ln["nodeid"], head.get("ref", ""))
-        if not commit:
+        journey = _journey_commit(ln["nodeid"], head.get("ref", ""))
+        if not (contains or journey):
             why.append(f"{ln['nodeid']}: no commit for it in this checkout")
             continue
+        # Without --contains, the journey's file AND each row's newest commit: a journey older than the fix
+        # it proves would otherwise ship on a runtime that never got the fix (review 2026-12-03).
+        commits = [contains] if contains else [journey] + [
+            c for c in (_row_commit(s, head.get("ref", "")) for s in ln.get("proves", [])) if c]
         for rt in ["(clone)"] + (ln["runs"] if "runs" in ln else list(nos_deployed.ROSTER)):
             ref = head.get("ref") if rt == "(clone)" else nos_deployed.ref_for(dep, rt)
             have = nos_deployed.commit_of(ref) if rt != "(clone)" else ref
             if not have:
                 why.append(f"{rt} reports no deployed ref ({ref or 'none'}): nos --tags {rt}")
-            elif not _is_ancestor(commit, have):
-                why.append(f"{rt} at {str(ref)[:24]} lacks {commit[:9]}"
-                           + (": nos update" if rt == "(clone)" else f": nos --tags {rt}"))
+                continue
+            for commit in commits:
+                if not _is_ancestor(commit, have):
+                    why.append(f"{rt} at {str(ref)[:24]} lacks {commit[:9]}"
+                               + (": nos update" if rt == "(clone)" else f": nos --tags {rt}"))
     return sorted(set(why))
 
 

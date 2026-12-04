@@ -116,16 +116,17 @@ def _reader():
     return mod
 
 
-@pytest.mark.parametrize("deployed, runs, ancestor, want", [
-    ({"face": "v1-3-gabc1234def00"}, ["face"], True, "passed"),
-    ({"face": "v1-3-gabc1234def00"}, ["face"], False, "not run"),     # face on a ref without it
-    ({"face": "unknown"}, ["face"], True, "not run"),                 # face reports nothing
-    ({"face": "v1-3-gabc1234def00-dirty"}, ["face"], True, "not run"),
-    ({"face": "v1-3-gabc1234def00", "bone": "unknown"}, None, True, "not run"),  # undeclared = roster
-    (None, ["face"], True, "not run"),                                # a header from before the stamp
-    ({}, None, True, "not run"),                                      # nos_deployed failed: roster is fixed
+@pytest.mark.parametrize("deployed, runs, ancestor, want, fix", [
+    ({"face": "v1-3-gabc1234def00"}, ["face"], True, "passed", None),
+    ({"face": "v1-3-gabc1234def00"}, ["face"], True, "not run", "fix5678"),  # the journey is older than the row's fix
+    ({"face": "v1-3-gabc1234def00"}, ["face"], False, "not run", None),     # face on a ref without it
+    ({"face": "unknown"}, ["face"], True, "not run", None),                 # face reports nothing
+    ({"face": "v1-3-gabc1234def00-dirty"}, ["face"], True, "not run", None),
+    ({"face": "v1-3-gabc1234def00", "bone": "unknown"}, None, True, "not run", None),  # undeclared = roster
+    (None, ["face"], True, "not run", None),                                # a header from before the stamp
+    ({}, None, True, "not run", None),                                      # nos_deployed failed: roster is fixed
 ])
-def test_a_row_ships_only_on_a_ref_its_runtimes_run(tmp_path, monkeypatch, deployed, runs, ancestor, want):
+def test_a_row_ships_only_on_a_ref_its_runtimes_run(tmp_path, monkeypatch, deployed, runs, ancestor, want, fix):
     head = {"run_id": "r", "type": "e2e_run", "trigger": "attended", "full": True, "ref": "f" * 40,
             "ref_since": "2026-12-01T00:00:00+00:00", "converged_at": "2026-12-02T00:00:00Z"}
     if deployed is not None:
@@ -139,7 +140,8 @@ def test_a_row_ships_only_on_a_ref_its_runtimes_run(tmp_path, monkeypatch, deplo
     monkeypatch.setenv("NOS_E2E_RESULTS", str(f))
     es = _reader()
     monkeypatch.setattr(es, "_journey_commit", lambda nodeid, ref: "abc1234")
-    monkeypatch.setattr(es, "_is_ancestor", lambda c, r: True if r == "f" * 40 else ancestor)
+    monkeypatch.setattr(es, "_row_commit", lambda slug, ref: fix)
+    monkeypatch.setattr(es, "_is_ancestor", lambda c, r: True if r == "f" * 40 else (c != "fix5678" and ancestor))
     row = es.rows_report()["rows"]["row-a"]
     assert row["verdict"] == want, row
     if want == "not run" and deployed and runs:
