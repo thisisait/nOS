@@ -105,11 +105,14 @@
 
 # Provenance (row deployed-ref-ship-rule): the ref this converge moved receptor's source from, read by
 # tools/nos_deployed.py. A build skipped on an unchanged hash still runs this ref's code. A run that skipped
-# more than stacks/core (the blast-radius skips) says unknown: the skipped part may be the build, and an
+# more than stacks/core (the blast-radius skips), or a --start-at-task (nos_partial_run), says unknown: the skipped part may be the build, and an
 # old stamp left standing could name a newer ref than the code (review 2026-12-04).
 - name: "[pazny.receptor] Stamp the deployed ref"
   ansible.builtin.copy:
     dest: "{{ ansible_facts['env']['HOME'] }}/.nos/deployed/receptor"
-    content: "{{ nos_deployed_ref | default('unknown') if ansible_skip_tags | default([]) | difference(['stacks', 'core']) | length == 0 else 'unknown' }}\n"
+    content: "{{ _stamp_ref }}\n"
     mode: '0644'
+  vars:
+    _stamp_ref: "{{ nos_deployed_ref | default('unknown') if ansible_skip_tags | default([]) | difference(['stacks', 'core']) | length == 0
+      and not (nos_partial_run | default(false) | bool) else 'unknown' }}"
   when: not ansible_check_mode

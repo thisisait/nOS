@@ -548,6 +548,11 @@ if [ -n "$REMOVE" ] && [ "$REMOVE" != "none" ]; then
   ARGS+=(-e "remove=${REMOVE}")          # none is the default: never emitted
 fi
 [ "$CONFIRM" -eq 1 ] && ARGS+=(-e confirm=true)
+# A run that starts mid-playbook skips every task before it, the deployed stamps included: they say
+# unknown, never the ref of code that may not have moved (review tail, row deployed-ref-ship-rule).
+for a in ${PASSTHRU[@]+"${PASSTHRU[@]}"}; do
+  case "$a" in --start-at-task|--start-at-task=*) ARGS+=(-e nos_partial_run=true); break ;; esac
+done
 if [ "$YES" -eq 1 ]; then
   ARGS+=(-e confirm=true -e assume_yes=true)
   # Empty sudo password (vars_prompt neutraliser) ONLY when the operator did

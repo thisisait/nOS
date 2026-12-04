@@ -45,7 +45,7 @@
 # tools/nos_deployed.py falls back to for a runtime with no stamp of its own, such as the rendered
 # config of a pulled stack (operator 2026-12-03, row deployed-ref-ship-rule: accepted although the
 # play grades itself). Post_tasks never run after a failure. A run that skipped tags (a render-only pass
-# recreates nothing) stamps unknown: leaving the old stamp could name a newer ref than what runs.
+# recreates nothing) or started mid-playbook (nos_partial_run) stamps unknown: leaving the old stamp could name a newer ref than what runs.
 - name: "[state-report] Stamp the ref each converged tag ran from"
   nos_state:
     action: write
@@ -54,6 +54,7 @@
     state:
       converged: "{{ dict(ansible_run_tags | default(['all']) | product([{'ref': _converged_ref, 'at': ansible_date_time.iso8601}])) }}"
   vars:
-    _converged_ref: "{{ nos_deployed_ref | default('unknown') if ansible_skip_tags | default([]) | length == 0 else 'unknown' }}"
+    _converged_ref: "{{ nos_deployed_ref | default('unknown') if ansible_skip_tags | default([]) | length == 0
+      and not (nos_partial_run | default(false) | bool) else 'unknown' }}"
   changed_when: false
   tags: ['always', 'state']
