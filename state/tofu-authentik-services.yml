@@ -178,11 +178,6 @@ tofu_authentik_services:
   mode: forward_auth
   enabled: '{{ install_mailpit | default(false) }}'
   external_host: https://{{ mailpit_domain }}
-- slug: mcp-gateway
-  name: MCP gateway
-  mode: forward_auth
-  enabled: '{{ install_mcp_gateway | default(false) }}'
-  external_host: https://{{ mcpo_domain }}
 - slug: metabase
   name: Metabase
   mode: forward_auth

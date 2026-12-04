@@ -17,7 +17,7 @@
     "law": 57,
     "reflex": 54,
     "heartbeat": 1,
-    "internal": 83,
+    "internal": 82,
     "edges": 464
   },
   "nodes": {
@@ -302,10 +302,6 @@
       "kind": "authentik"
     },
     "authentik:mailpit": {
-      "level": "internal",
-      "kind": "authentik"
-    },
-    "authentik:mcp-gateway": {
       "level": "internal",
       "kind": "authentik"
     },
