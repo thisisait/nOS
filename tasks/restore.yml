@@ -131,6 +131,7 @@
       influxdb: "{{ influxdb_data_dir | default(ansible_facts['env']['HOME'] + '/influxdb') }}"
       bluesky-pds: "{{ bluesky_pds_data_dir | default(ansible_facts['env']['HOME'] + '/bluesky-pds') }}"
       code-server-workspace: "{{ code_server_workspace_dir | default(ansible_facts['env']['HOME'] + '/code-server/workspace') }}"
+      snappymail: "{{ snappymail_data_dir | default(nos_data_root ~ '/platform/services/snappymail/data') }}"
 
 - name: "[Restore] Prepare AWS environment block"
   ansible.builtin.set_fact:

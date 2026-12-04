@@ -334,6 +334,8 @@ backup_dirs_to_dump:
   - { name: "influxdb", flag: install_influxdb, path: "{{ influxdb_data_dir | default(ansible_facts['env']['HOME'] + '/influxdb') }}" }
   - { name: "bluesky-pds", flag: install_bluesky_pds, path: "{{ bluesky_pds_data_dir | default(ansible_facts['env']['HOME'] + '/bluesky-pds') }}" }
   - { name: "code-server-workspace", flag: install_code_server, empty_ok: true, path: "{{ code_server_workspace_dir | default(ansible_facts['env']['HOME'] + '/code-server/workspace') }}" }
+  # Webmail settings and users' contacts, on the host dir since 2026-12-04 (operator: back it up).
+  - { name: "snappymail", flag: install_snappymail, empty_ok: true, path: "{{ snappymail_data_dir }}" }
 
 # Every `*_dir` var in this file that backup_dirs_to_dump does NOT cover, with
 # the class that says why — reconciled by tests/anatomy/test_backup_coverage_is_declared.py,
@@ -379,7 +381,6 @@ backup_coverage:
   onlyoffice_logs_dir:         { class: derived, why: "logs" }
   ntfy_data_dir:               { class: derived, why: "message cache + attachments with TTL" }
   portainer_data_dir:          { class: derived, why: "portainer.db — endpoints + OAuth re-registered by the converge" }
-  snappymail_data_dir:         { class: derived, why: "rendered config" }
   mcpo_data_dir:               { class: derived, why: "rendered config" }
   mailpit_data_dir:            { class: derived, why: "dev SMTP sink" }
   watchtower_data_dir:         { class: derived, why: "image-poll state" }

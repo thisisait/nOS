@@ -16,7 +16,7 @@
 | **Toggle** | `install_snappymail: true` (default `false`) |
 | **Image** | `djmaze/snappymail:v3.2.1` (`snappymail_image`) |
 | **Compose override** | `~/stacks/iiab/overrides/snappymail.yml` |
-| **Data** | `{{ nos_data_root }}/platform/services/snappymail/data` (default `~/nos/platform/services/snappymail/data`) → mounted at `/var/lib/snappymail` (the image's data dir) |
+| **Data** | `{{ nos_data_root }}/platform/services/snappymail/data` (default `~/nos/platform/services/snappymail/data`) → mounted at `/var/lib/snappymail` (the image's data dir); in the backup set (`backup_dirs_to_dump`, restore target `snappymail`) |
 
 ## Authentication
 
