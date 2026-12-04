@@ -33,7 +33,9 @@ ROSTER = tuple(HEALTH) + STAMPED          # a journey that declares no `runs` ne
 
 def _health(url: str) -> str:
     try:
-        with urllib.request.urlopen(url, timeout=4) as r:
+        # Wing's git_ref rides its hub/health, which probes every service: 2.7-6.3 s measured
+        # 2026-12-04 (a 4 s cut read wing=unknown and failed the deployed-ref journey).
+        with urllib.request.urlopen(url, timeout=15) as r:
             body = json.loads(r.read() or b"{}")
     except Exception:                                           # noqa: BLE001 — unreachable = unknown
         return "unknown"
