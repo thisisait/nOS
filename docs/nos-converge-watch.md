@@ -1,5 +1,7 @@
 # nos converge watch
 
+Recap numbers come from `tools/converge-status.py` (2026-12-04); the Recaps below are history.
+
 Living ledger. After every `nos`, append a **Recap** and revise the backlog.
 Latest green: **2026-09-15** `p=32933`. OpenClaw pin and apex D4 fail-fast
 held. Speed backlog (S1–S7) is unblocked.
@@ -9,7 +11,7 @@ This file is the measurements; the row is the claim.
 
 ## How to append
 
-1. PLAY RECAP line (ok / changed / failed / skipped / duration vs previous green).
+1. Run `tools/converge-status.py` (ok / changed / failed / skipped / duration vs previous green).
 2. The task that stopped the run, or `green`.
 3. New SLOW (≥20 s) vs the last green profile — only if the number moved.
 4. Tick or rewrite one backlog row. Do not grow a second list.

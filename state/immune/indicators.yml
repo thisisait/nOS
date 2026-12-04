@@ -101,6 +101,18 @@ indicators:
     tolerance: none (every running container is expected to drop it)
     verdicts: none
     definition: none
+  converge-status:
+    source: tools/converge-status.py
+    kind: sentinel
+    antigen: a converge that died or failed with nobody reading its PLAY RECAP
+    receptor: ~/.nos/ansible.log and its rotated siblings, the PLAY RECAP lines only (read only)
+    effector: report
+    signal: none (read on demand)
+    heartbeat: none (read on demand)
+    lifespan: none
+    tolerance: none
+    verdicts: none
+    definition: none
   host-patch-status:
     source: tools/host-patch-status.py
     kind: sentinel

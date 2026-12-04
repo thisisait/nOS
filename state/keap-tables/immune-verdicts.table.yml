@@ -27,7 +27,7 @@ schema:
     - { key: occurred_at, label: "Fired on",   kind: date,   role: dimension, required: true, concept: time.occurred_at }
     - { key: cell,        label: "Cell",       kind: select, role: dimension, required: true, concept: prov.source,
         options: ["undeclared-status", "crypto-status", "workload-digest-status", "santa-status", "session-trace-status",
-                  "symbiont-status", "advisory-status", "net-raw-status", "host-patch-status", "identity-status",
+                  "symbiont-status", "advisory-status", "net-raw-status", "host-patch-status", "converge-status", "identity-status",
                   "rbac-status", "septum-status", "openhuman-status", "tailscale-status", "clamav",
                   "advisory-patrol:nightly", "advisory-patrol:image-sbom", "authentik-tofu-drift:tofu-drift-plan",
                   "discovery:contradiction-scan", "gitleaks:nightly-scan", "npm-supply-chain:daily-ioc-scan",
