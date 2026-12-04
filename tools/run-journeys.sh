@@ -88,7 +88,7 @@ if sp.exists():
         print("echo " + shlex.quote(f"[journeys] could not read {sp}: {exc}") + " >&2")
 
 tenant = from_config("tenant_domain", "dev.local")
-# Every hostname is <svc>[.<host_alias>].<tenant> (the edge layer's _host_alias_seg): a second
+# Every hostname is <svc>[.<host_alias>].<tenant> (_host_alias_seg in the edge layer): a second
 # host (the Linux mini, 11-01, host_alias box) answers at auth.box.dev.local, never auth.dev.local.
 alias = from_config("host_alias", "").strip(".")
 hosts = f"{alias}.{tenant}" if alias else tenant

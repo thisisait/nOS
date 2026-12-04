@@ -49,6 +49,9 @@ files:
   IMPRINT.short.md:
     writer: tools/imprint-gen.py
     check: [tools/imprint-gen.py, --check]
+  llms.txt:
+    writer: tools/imprint-gen.py
+    check: [tools/imprint-gen.py, --check]
   AGENTS.md:
     writer: tools/task-types-render.py
     check: [tools/task-types-render.py, --check]
