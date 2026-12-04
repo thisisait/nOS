@@ -6,7 +6,7 @@
  * Open Iris, send a turn, see the answer; the stream is one SSE response from bff/iris/stream.
  * Not yet run live. The ledger half (session actor user:<uid>, peer.via face) is a reader's.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const FACE_URL = process.env.FACE_URL ?? `https://os.${process.env.NOS_HOST ?? 'dev.local'}/`;
 
@@ -22,6 +22,14 @@ async function openIris(page: Page): Promise<void> {
 	}
 	await dock.getByRole('button', { name: 'All apps' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: /Iris/ }).first().click();
+}
+
+// The thalamus keeps one conversation per person across runs: a test that talks to the model starts
+// from /clear, so an earlier test's stopped turn or half-done ask is not in its context (operator 2026-12-04).
+async function freshChat(box: Locator): Promise<void> {
+	await box.fill('/clear');
+	await box.press('Enter');
+	await expect(box).toHaveValue('', { timeout: 10_000 });
 }
 
 test.describe('Iris in the face', () => {
@@ -76,17 +84,23 @@ test.describe('Iris in the face', () => {
 		const win = page.locator('.win');
 		const box = win.locator('textarea').first();
 		await expect(box).toBeEnabled({ timeout: 20_000 });
+		await freshChat(box);
 		await box.fill('Count the rows of every table, one by one.');
 		await box.press('Enter');
 		await win.getByRole('button', { name: 'stop' }).click({ timeout: 20_000 });
 		await expect(win.getByText('Stopped.')).toBeVisible({ timeout: 10_000 });
 		await expect(win.getByRole('button', { name: 'stop' })).toHaveCount(0);
 
-		const tabs = page.getByRole('tab');
-		const before = await tabs.count();
+		// /branch adds a board, not a tab, and shows it: the current crumb is "<board> (branch)". GATE CHANGE,
+		// operator 2026-12-04 ("Počítat boardy"); the tab count it replaced never moved. The branch is deleted
+		// after, so a tester's boards do not pile up to MAX_SPACES.
+		const current = win.locator('nav[aria-label="workspace path"] [aria-current="page"]');
 		await box.fill('/branch');
 		await box.press('Enter');
-		await expect(tabs).toHaveCount(before + 1);
+		await expect(current).toContainText('(branch)', { timeout: 10_000 });
+		await win.getByRole('button', { name: 'delete board' }).click();
+		await win.locator('p.ask').getByRole('button', { name: 'delete', exact: true }).click();
+		await expect(current).not.toContainText('(branch)');
 
 		await box.fill('/clear');
 		await box.press('Enter');
@@ -100,6 +114,7 @@ test.describe('Iris in the face', () => {
 		await openIris(page);
 		const box = page.getByRole('dialog', { name: 'Iris' }).locator('textarea').first();
 		await expect(box).toBeEnabled({ timeout: 20_000 });
+		await freshChat(box);
 		await box.fill('Open my roadmap table.');
 		await box.press('Enter');
 		const tables = page.getByRole('dialog', { name: 'Tables' });
@@ -123,6 +138,7 @@ test.describe('Iris in the face', () => {
 			const iris = page.getByRole('dialog', { name: 'Iris' });
 			const box = iris.locator('textarea').first();
 			await expect(box).toBeEnabled({ timeout: 20_000 });
+			await freshChat(box);
 			await box.fill('Move documents/report.pdf to documents/archive.');
 			await box.press('Enter');
 			const card = iris.locator('[data-approval]');
