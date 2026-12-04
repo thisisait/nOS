@@ -25,8 +25,8 @@
   ansible.builtin.shell: |
     set -eu
     [ -z "$(ls -A {{ snappymail_data_dir | quote }})" ] || exit 0
-    c=$({{ docker_bin | quote }} ps -aq --filter label=com.docker.compose.project=iiab \
-          --filter label=com.docker.compose.service=snappymail | head -n 1)
+    c=$({{ docker_bin | quote }} ps -q --latest --filter label=com.docker.compose.project=iiab \
+          --filter label=com.docker.compose.service=snappymail)
     [ -n "$c" ] || exit 0
     {{ docker_bin | quote }} cp "$c:/var/lib/snappymail/." {{ snappymail_data_dir | quote }}/
     echo copied
