@@ -1148,8 +1148,9 @@ calibreweb_version: "0.6.27"   # lscr.io/linuxserver/calibre-web (REM-195: secur
 # IIAB – SNAPPYMAIL (webmail frontend)
 # ==============================================================================
 # (the rest of this section is a config.d layer)
-# Official image (Alpine, nginx + PHP-FPM 8.2). Pin a tag or digest.
-snappymail_image: "djmaze/snappymail:v2.38.2"
+# Official image (Alpine, nginx + PHP-FPM). Pin a tag or digest. Upstream deleted every v2 tag by 2026-12-04
+# (master's nightly CI: manifest unknown); v3 keeps the port, the entrypoint and /var/lib/snappymail.
+snappymail_image: "djmaze/snappymail:v3.2.1"
 
 # ==============================================================================
 # TAILSCALE – WireGuard mesh VPN

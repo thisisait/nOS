@@ -22,7 +22,9 @@ services:
       - "127.0.0.1:{{ snappymail_port }}:8888"
 {% endif %}
     volumes:
-      - {{ snappymail_data_dir }}:/snappymail/data
+      # The image's VOLUME and entrypoint use /var/lib/snappymail; /snappymail/data did not exist, so the
+      # data sat in an anonymous volume, outside the host dir and the backup (2026-12-04).
+      - {{ snappymail_data_dir }}:/var/lib/snappymail
     environment:
       # SnappyMail has no built-in env-var configuration for IMAP/SMTP
       # defaults. The admin panel at /?admin is the canonical config
