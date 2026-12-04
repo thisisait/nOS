@@ -19,7 +19,7 @@ impl Nerve {
             .ok_or("MEDULLA_WING_TOKEN is unset: --report needs the medulla's Wing bearer")?;
         let base = std::env::var("NOS_WING_URL").unwrap_or_else(|_| "http://127.0.0.1:9000".into());
         // No env proxy, no redirects: the bearer goes to Wing's loopback door and nowhere else.
-        let agent = ureq::Agent::config_builder().proxy(None).max_redirects(0).http_status_as_error(false)
+        let agent = ureq::Agent::config_builder().tls_config(thalamus::serve::tls()).proxy(None).max_redirects(0).http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(10))).build().into();
         Ok(Nerve { base: base.trim_end_matches('/').to_string(), token, agent })
     }

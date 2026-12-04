@@ -76,7 +76,7 @@ impl Trace {
         }
         let (url, body) = (format!("{}/v1/traces", self.endpoint), self.body());
         std::thread::spawn(move || {
-            let agent: ureq::Agent = ureq::Agent::config_builder()
+            let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(crate::serve::tls())
                 .proxy(None).max_redirects(0).http_status_as_error(false)
                 .timeout_global(Some(Duration::from_millis(200))).build().into();
             let _ = agent.post(&url).send_json(&body);

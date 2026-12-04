@@ -48,7 +48,7 @@ fn tick() -> ExitCode {
             return ExitCode::from(11);
         }
     };
-    let http: ureq::Agent = ureq::Agent::config_builder().proxy(None).max_redirects(0).http_status_as_error(false)
+    let http: ureq::Agent = ureq::Agent::config_builder().tls_config(thalamus::serve::tls()).proxy(None).max_redirects(0).http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(60))).build().into();
     let wing = env_url("NOS_WING_URL", "http://127.0.0.1:9000");
     let due = match get_json(&http, &format!("{wing}/api/v1/intents/due"), &wing_token) {

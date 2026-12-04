@@ -258,9 +258,18 @@ pub fn run(listener: UnixListener, srv: Arc<Server>) {
     }
 }
 
+/// Every outbound agent's TLS: rustls on aws-lc-rs, which offers the hybrid X25519MLKEM768 first, so a
+/// prompt sent to a model API today is not readable later by a quantum computer (row pqc-readiness).
+pub fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build()
+}
+
 pub(crate) fn agent(timeout: u64) -> ureq::Agent {
     // No env proxy, no redirects: the person's headers and the secret go to KEAP_URL only.
     ureq::Agent::config_builder()
+        .tls_config(tls())
         .proxy(None)
         .max_redirects(0)
         .http_status_as_error(false)
@@ -6584,9 +6593,18 @@ fn days_from_civil_matches_iso() {
 fn an_https_backend_gets_a_tls_handshake() {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("https://127.0.0.1:{}/", l.local_addr().unwrap().port());
-    std::thread::spawn(move || drop(l.accept()));
+    let hello = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        let mut buf = vec![0u8; 4096];
+        let n = c.read(&mut buf).unwrap();
+        buf.truncate(n);
+        buf
+    });
     let e = agent(5).get(&url).call().unwrap_err();
     assert!(!matches!(e, ureq::Error::TlsRequired), "{e}");
+    // A key share for X25519MLKEM768 (group 0x11EC, 1216 bytes): ring alone sends only X25519.
+    let hello = hello.join().unwrap();
+    assert!(hello.windows(4).any(|w| w == [0x11, 0xEC, 0x04, 0xC0]), "no hybrid ML-KEM key share offered");
 }
 
 #[test]
