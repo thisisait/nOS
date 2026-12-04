@@ -539,7 +539,13 @@ def medulla_scheduler() -> dict | None:
         return None
     import nos_host  # noqa: PLC0415
     st = nos_host.service_state(label)
-    return None if st is None else {"label": label, **{k: st[k] for k in ("loaded", "running", "detail")}}
+    if st is None:
+        return None
+    try:  # not loaded is calm only while nothing is declared for it (review 11-28b #4)
+        declared = len(nos_identity.resolved(["pulse_medulla_jobs"]).get("pulse_medulla_jobs") or [])
+    except Exception:  # noqa: BLE001 — unreadable: stay calm as before
+        declared = 0
+    return {"label": label, "declared": declared, **{k: st[k] for k in ("loaded", "running", "detail")}}
 
 
 def _queue_pending() -> dict[str, int] | None:
@@ -1517,13 +1523,15 @@ def reds(report: dict, ids: list[str] | None = None) -> list[str]:
     # A stuck job is overdue at ~25.5 h and silent at 26 h: one cause, one line (measured 2026-11-05).
     silent = [c for c in report.get("silent_cells") or [] if c["job"] not in {j["job"] for j in overdue}]
     med = report.get("medulla_pulse") or {}
-    if med.get("loaded") and not med.get("running"):
+    unloaded = med.get("loaded") is False and med.get("declared")
+    if (med.get("loaded") and not med.get("running")) or unloaded:
         # One cause, one line: the jobs it fired in 24 h fold in (after 24 h dead they list again, beside it).
         mine = set((report.get("schedulers") or {}).get("medulla") or [])
         folded = [j for j in overdue if j["job"] in mine]
         overdue = [j for j in overdue if j["job"] not in mine]
-        add("medulla-down", f"the medulla scheduler {med['label']}: {med['detail']} — {len(folded)} of its job(s) "
-                            "due and not fired; `nos --tags pulse` re-bootstraps it")
+        why = (f"not loaded while pulse_medulla_jobs declares {med['declared']} job(s)" if unloaded else med["detail"])
+        add("medulla-down", f"the medulla scheduler {med['label']}: {why} — {len(folded)} of its job(s) "
+                            "due and not fired; `nos --tags medulla,pulse` builds and re-bootstraps it")
     if pulse.get("running") is False and (overdue or silent):
         # One cause, one line; the per-job lines return once Pulse runs.
         add("pulse-down", f"Pulse is not running ({pulse['how']}) — {len(overdue)} job(s) due "
