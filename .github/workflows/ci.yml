@@ -206,6 +206,20 @@ jobs:
       - name: Install the cortex's JS lane.
         run: npm ci --ignore-scripts --prefix files/anatomy/cortex
 
+      # test_an_empty_ok_store_is_not_an_alarm evaluates the rule with promtool and ran nowhere
+      # (review 11-28b #6): the binary comes out of the estate's own pinned image, no new download.
+      - name: promtool from the pinned Prometheus image.
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^prometheus_version: "\([^"]*\)".*/\1/p' default.config.yml)
+          test -n "$v"
+          c=$(docker create "prom/prometheus:$v")
+          mkdir -p "$HOME/.local/bin"
+          docker cp "$c:/bin/promtool" "$HOME/.local/bin/promtool"
+          docker rm "$c" >/dev/null
+          "$HOME/.local/bin/promtool" --version
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       # fastapi: tests/bone_vfs mounts the Bone VFS router on a throwaway app to
       # exercise the containment + filename-hardening gates (nOS-face v0.2).
       # ansible-core comes from the FROZEN pin (tools/ci-freeze.env) rather
@@ -219,15 +233,6 @@ jobs:
       # palette that never showed and panes that read once and sat there. Both
       # import tools/cc/app.py at module level, so without this the estate's
       # only check on its operator surface is a collection error.
-      # test_an_empty_ok_store_is_not_an_alarm evaluates the rule with promtool and ran nowhere
-      # (review 11-28b #6): the binary comes out of the estate's own pinned image, no new download.
-      - name: promtool from the pinned Prometheus image.
-        run: |
-          v=$(sed -n 's/^prometheus_version: "\([^"]*\)".*/\1/p' default.config.yml)
-          c=$(docker create "prom/prometheus:$v") && mkdir -p "$HOME/.local/bin"
-          docker cp "$c:/bin/promtool" "$HOME/.local/bin/promtool" && docker rm "$c" >/dev/null
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
       - name: Install test dependencies.
         run: . tools/ci-freeze.env && pip3 install pytest pyyaml jsonschema httpx jinja2 requests markdown==3.10.2 fastapi textual "$NOS_ANSIBLE_CORE"
 

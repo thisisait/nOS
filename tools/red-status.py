@@ -552,7 +552,8 @@ def medulla_scheduler() -> dict | None:
 def _due_feed_refused(now: float | None = None) -> bool:
     """Wing answers 401 to the medulla's due feed NOW: the log's last line says so and it was written in the
     last 5 min (it ticks every 30 s; the lines carry no time). 2026-11-15..18: a stale token row after a
-    blank silenced its jobs for 3 days, seen only as overdue (row medulla-token-stale-after-blank)."""
+    blank silenced its jobs for 3 days, seen only as overdue (row medulla-token-stale-after-blank).
+    macOS only: the Linux unit logs to the journal, so there this reads calm (no file), never red."""
     log = pathlib.Path.home() / "pulse" / "log" / "medulla-pulse.err.log"   # pulse_log_dir = ~/pulse/log (pazny.pulse)
     try:
         age = (now or datetime.now().timestamp()) - log.stat().st_mtime
