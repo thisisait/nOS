@@ -41,12 +41,16 @@ function bff(u: URL): unknown {
 	throw new Error(`unexpected ${u}`);
 }
 
-/** Wait for what the person would see (the lazy component import takes real ticks). */
+/** Wait for what the person would see (the lazy component import takes real ticks; under the full
+ * parallel run it took over waitFor's 1 s default, review 11-28b #7). */
 const sees = (el: Element, sel: string, text: string) =>
-	vi.waitFor(() => {
-		flushSync();
-		expect(el.querySelector(sel)?.textContent).toContain(text);
-	});
+	vi.waitFor(
+		() => {
+			flushSync();
+			expect(el.querySelector(sel)?.textContent).toContain(text);
+		},
+		{ timeout: 5000 }
+	);
 const top = () => get(windows).reduce((a, b) => (b.z > a.z ? b : a)).app;
 const act = (app: string, action: string, params: Record<string, unknown>) =>
 	dispatch({ act: `a-${app}`, app, action, params });
