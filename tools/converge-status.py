@@ -42,13 +42,14 @@ def collect() -> dict:
     logs = _logs()
     if not logs:
         return {"unknown": "no ansible log (ANSIBLE_LOG_PATH or ~/.nos/ansible.log)", "runs": []}
-    runs, open_runs, in_recap = [], {}, {}
+    runs, open_runs, in_recap, matched = [], {}, {}, False
     try:
         for path in logs:
             for raw in _lines(path):
                 m = LINE.match(raw.rstrip("\n"))
                 if not m:
                     continue
+                matched = True
                 at, pid, msg = m[1], m[2], m[3]
                 run = open_runs.setdefault(pid, {"pid": int(pid), "started": at})
                 if msg.startswith(("PLAY [", "TASK [")):
@@ -68,6 +69,8 @@ def collect() -> dict:
                     open_runs.setdefault(pid, {"pid": int(pid), "started": at})
     except OSError as e:
         return {"unknown": f"cannot read the ansible log: {e.strerror}", "runs": []}
+    if not matched:  # a log in a shape this reader does not know is not "no converges"
+        return {"unknown": "no ansible line in the log matched `<date> p=<pid> u=<user> n=ansible LEVEL| …`", "runs": []}
     # with a recap (the log ended inside it) or none; a pid that ran no play (syntax-check, lint) is no converge
     runs += [r for r in open_runs.values() if r.get("played") or "ended" in r]
     for r in runs:
