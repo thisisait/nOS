@@ -18,7 +18,7 @@ Verdicts, worst first:
              3.3.6 and cannot see ML-KEM) — never green
 
 It reads: TLS handshakes to the estate's own names and ports, `ssh -G` (no connection),
-`tailscale version`, `docker ps`, the thalamus Cargo.lock. Exit 0 always.
+`tailscale version`, `docker ps`, the deployed thalamus binary. Exit 0 always.
 
     tools/crypto-status.py            # summary + every non-OK line
     tools/crypto-status.py --json
@@ -167,16 +167,17 @@ def host_checks() -> list[dict]:
             out.append({"subject": "tailscale", "verdict": "OK" if ok else "CLASSICAL",
                         "why": [f"{m[0]}: " + ("ML-KEM in the handshake when the peer is >= 1.106" if ok
                                                  else "WireGuard handshake without ML-KEM (needs >= 1.106)")]})
-    lock = REPO / "files/anatomy/thalamus/Cargo.lock"
+    # What runs: the organ's binary (pazny.thalamus, thalamus_home/bin/nos-thalamus). aws-lc leaves aws_lc_
+    # names even in a release build; ring alone does not (2026-12-04: the 11-28 binary 0, a fresh build 9).
+    binary = Path(os.environ.get("NOS_THALAMUS_BIN") or Path.home() / "thalamus/bin/nos-thalamus")
     try:
-        text = lock.read_text(encoding="utf-8")
-        if 'name = "rustls"' in text:
-            aws = 'name = "aws-lc-rs"' in text
-            out.append({"subject": "thalamus outbound TLS", "verdict": "OK" if aws else "CLASSICAL",
-                        "why": ["rustls with aws-lc-rs (hybrid ML-KEM)" if aws
-                                else "rustls with the ring provider only: no hybrid ML-KEM (static, Cargo.lock)"]})
+        aws = b"aws_lc_" in binary.read_bytes()
+        out.append({"subject": "thalamus outbound TLS", "verdict": "OK" if aws else "CLASSICAL",
+                    "why": [f"{binary}: " + ("rustls on aws-lc-rs (offers hybrid ML-KEM)" if aws
+                                            else "rustls on ring only: no hybrid ML-KEM; nos --tags thalamus,medulla")]})
     except OSError:
-        pass
+        out.append({"subject": "thalamus outbound TLS", "verdict": "UNKNOWN",
+                    "why": [f"{binary} unreadable (thalamus not installed here, or NOS_THALAMUS_BIN)"]})
     return out
 
 
