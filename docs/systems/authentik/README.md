@@ -49,7 +49,7 @@ external-storage override relocates it to `{{ external_storage_root }}/authentik
   (`roles/pazny.wing/templates/wing.env.j2`). This is what `tasks/tofu-authentik.yml`,
   `tasks/gdpr-export.yml` and `tasks/gdpr-forget.yml` authenticate with.
 - **Agent identities:** machine-to-machine agents get OAuth2 clients from
-  `authentik_agent_clients` (`default.config.yml`) — `nos-openclaw`, `nos-wing`,
+  `authentik_agent_clients` (`config.d/35-identity.yml`) — `nos-openclaw`, `nos-wing`,
   `nos-state-manager`, `nos-inspektor`, … each scoped by a `capabilities` list.
 - **No `openclaw-bot` service account exists.** The `openclaw-bot` /
   `~/agents/tokens/<system>.token` convention documented in `files/openclaw/AGENTS.md`
@@ -76,7 +76,7 @@ plus the Tier-2 `apps_runner` extension channel. The source of truth is the per-
 `authentik-base` aggregator into `inputs.clients` and rendered into the
 `10-oidc-apps.yaml` blueprint.
 
-Engine selection is `authentik_engine` (`default.config.yml`), default **`blueprint`**.
+Engine selection is `authentik_engine` (`config.d/35-identity.yml`), default **`blueprint`**.
 Setting it to `tofu` hands providers, applications and outpost attachments to OpenTofu
 (`docs/opentofu-authentik-cutover.md`); the other blueprints still apply imperatively.
 

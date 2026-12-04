@@ -23,7 +23,7 @@
 | **Coexistence** | supported (`state/manifest.yml`) |
 
 `nextcloud_domain`, `nextcloud_port`, `nextcloud_version`, `nextcloud_dir`,
-`nextcloud_data_dir` pin in `default.config.yml`; role defaults mirror them as
+`nextcloud_data_dir` lives in `config.d/05-filesystem.yml`; role defaults mirror them as
 fallbacks. The domain derives from `tenant_domain` + `host_alias`, not a hardcoded
 `dev.local`.
 

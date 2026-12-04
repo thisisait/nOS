@@ -21,7 +21,7 @@
 | **Networks** | `iiab_net` + the shared stacks network (`shared_net`) |
 
 `kiwix_domain`, `kiwix_port`, `kiwix_version`, `kiwix_data_dir`, `kiwix_init_zim_url` and
-`kiwix_zim_files` pin in `default.config.yml`; role defaults are fallbacks. `~/stacks/iiab/` still
+`kiwix_zim_files` lives in `config.d/80-apps.yml`; role defaults are fallbacks. `~/stacks/iiab/` still
 holds the compose files — only the data row moved to `nos_data_root`.
 
 ## Authentication

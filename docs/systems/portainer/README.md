@@ -19,10 +19,10 @@
 | **Memory limit** | `1g` (`portainer_mem_limit` → `docker_mem_limit_standard`) |
 | **Networks** | `infra_net` + the shared stacks network (`shared_net`) |
 
-`portainer_version`, `portainer_domain` and `portainer_port` are pinned in
-`default.config.yml` — that file **outranks** the role defaults. `portainer_data_dir`
+`portainer_version` is pinned in `default.config.yml`, `portainer_domain` and `portainer_port` live in
+`config.d/80-apps.yml`; both layers **outrank** the role defaults. `portainer_data_dir`
 has **no fallback** in `roles/pazny.portainer/templates/compose.yml.j2` (it is referenced
-bare), so `default.config.yml` is its sole definition; an external-storage override
+bare), so `config.d/05-filesystem.yml` is its sole definition; an external-storage override
 relocates it to `{{ external_storage_root }}/portainer` (`tasks/stacks/external-paths.yml`).
 `post_blank` in `files/anatomy/plugins/portainer-base/plugin.yml` removes that directory
 on a removal run.

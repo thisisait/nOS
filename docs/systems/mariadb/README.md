@@ -28,7 +28,7 @@
 - **Consumers** connect over Docker DNS as `mariadb:3306` on `infra_net` / `shared_net` / `gated_b2b_net`.
 - **Operator CLI:** `docker exec -it infra-mariadb-1 mariadb -uroot -p<password>`.
 - **Character set:** server default `utf8mb4` / `utf8mb4_unicode_ci`.
-- Seed databases and users are declared centrally in `default.config.yml` (`mariadb_databases`, `mariadb_users`), not in the role.
+- Seed databases and users are declared centrally in `config.d/40-data.yml` (`mariadb_databases`, `mariadb_users`), not in the role.
 
 ## Health Check
 

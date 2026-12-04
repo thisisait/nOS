@@ -21,7 +21,7 @@
 | **Networks** | `iiab_net` + `shared_net` (`stacks_shared_network`) |
 | **Timezone** | `Europe/Prague` (`n8n_timezone` → `GENERIC_TIMEZONE` + `TZ`) |
 
-`n8n_domain`, `n8n_port`, `n8n_version`, `n8n_data_dir` pin in `default.config.yml`; the
+`n8n_domain` and `n8n_port` live in `config.d/80-apps.yml`, `n8n_version` and `n8n_data_dir` in `default.config.yml`; the
 role defaults mirror them as fallbacks. The domain derives from `tenant_domain` +
 `host_alias`, not a hardcoded `dev.local`.
 

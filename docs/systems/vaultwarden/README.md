@@ -19,9 +19,9 @@
 | **Memory limit** | `512m` (`vaultwarden_mem_limit` → `docker_mem_limit_light`) |
 | **Networks** | `iiab_net` + the shared stacks network (`shared_net`) |
 
-`vaultwarden_version`, `vaultwarden_domain` and `vaultwarden_port` are pinned in
-`default.config.yml` — that file **outranks** the role defaults. `vaultwarden_data_dir` is
-defined only in `default.config.yml`; an external-storage override relocates it to
+`vaultwarden_version` is pinned in `default.config.yml`, `vaultwarden_domain` and `vaultwarden_port` live in
+`config.d/35-identity.yml`; both layers **outrank** the role defaults. `vaultwarden_data_dir` is
+defined only in `config.d/05-filesystem.yml`; an external-storage override relocates it to
 `{{ external_storage_root }}/vaultwarden` (`tasks/stacks/external-paths.yml`).
 
 **A removal run does NOT wipe this directory.** `files/anatomy/plugins/vaultwarden-base/plugin.yml`

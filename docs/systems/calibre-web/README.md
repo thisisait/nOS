@@ -21,7 +21,7 @@
 | **Memory limit** | `512m` (`docker_mem_limit_light`) |
 | **Networks** | `gated_net` **only** — Traefik-only, per SEC-02. Calibre-Web is kept off `iiab_net`/`shared_net` because its reverse-proxy header login trusts `X-authentik-username`, so no peer container may reach `:8083` |
 
-`calibreweb_domain`, `calibreweb_port`, `calibreweb_version` pin in `default.config.yml`;
+`calibreweb_domain` and `calibreweb_port` live in `config.d/80-apps.yml`, the `calibreweb_version` pin in `default.config.yml`;
 role defaults are fallbacks. The domain derives from `tenant_domain` + `host_alias`, not a
 hardcoded `dev.local`. `~/stacks/iiab/` still holds the compose files — only the persistent
 data rows moved to `nos_data_root`.

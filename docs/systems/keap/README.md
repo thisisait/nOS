@@ -16,12 +16,12 @@
 | **Node id** | `nos.iiab.keap` |
 | **Toggle** | `install_keap: true` |
 | **Image** | `nos/keap:{{ keap_version }}` (default tag `1.34.0`) — BUILT FROM SOURCE, cloned from `thisisait/nos-keap` at `keap_repo_ref` (`v1.34.0`) |
-| **Data** | `{{ nos_data_root }}/platform/services/keap/data` → `/data` (default `~/nos/platform/services/keap/data`, `default.config.yml:68`). **No external-storage override** — `keap_data_dir` is absent from `tasks/stacks/external-paths.yml`, so setting `external_storage_root` leaves `keap.db` (the taxonomy) on the internal disk |
+| **Data** | `{{ nos_data_root }}/platform/services/keap/data` → `/data` (default `~/nos/platform/services/keap/data`, `config.d/05-filesystem.yml`). **No external-storage override** — `keap_data_dir` is absent from `tasks/stacks/external-paths.yml`, so setting `external_storage_root` leaves `keap.db` (the taxonomy) on the internal disk |
 | **Memory limit** | `512m` (`docker_mem_limit_light`) |
 | **Network** | `gated_net` only (Traefik-only; SEC-02) |
 
-Operator pins live in `default.config.yml` (`keap_domain`, `keap_port`, `keap_version`,
-`keap_data_dir`, `keap_repo_ref`); role defaults are fallbacks. The domain derives from
+The `keap_version` pin lives in `default.config.yml`, `keap_domain` and `keap_port` in
+`config.d/60-agents.yml`, `keap_data_dir` in `config.d/05-filesystem.yml`, `keap_repo_ref` in the role defaults. The domain derives from
 `tenant_domain` + `host_alias`, NOT a hardcoded `dev.local`.
 
 > **Never pin `v1.19.0` or `v1.20.0`** — both are real released tags that silently drop

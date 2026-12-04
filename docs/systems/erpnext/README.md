@@ -15,7 +15,7 @@
 | **Data** | Docker **named volume** `erpnext_sites` (project-qualified `b2b_erpnext_sites`) — **no host bind mount** |
 | **Mem / CPU** | `erpnext_mem_limit` (default `1g`) / `erpnext_cpus` (default `1.0`), per container |
 
-**`erpnext_port` is `8087`, not the role default `8082`** — `default.config.yml` defines
+**`erpnext_port` is `8087`, not the role default `8082`** — `config.d/80-apps.yml` defines
 the var and `vars_files` outrank role defaults, so the role's `8082` never wins. (8082 is
 the Traefik dashboard.)
 
