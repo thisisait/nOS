@@ -609,6 +609,9 @@
 - slug: dependency-supply-genome
   parent: forge
   track: security
+- slug: deployed-ref-ship-rule
+  parent: e2e-proves-the-batch
+  track: platform
 - slug: device-channel-http
   parent: device-channels
   track: platform
@@ -2583,6 +2586,9 @@
 - slug: post-start-silent-green-sweep
   parent: spine-converge
   track: platform
+- slug: pqc-readiness
+  parent: ''
+  track: security
 - slug: pr-threat-review-agent
   parent: workload-allowlist
   track: security
