@@ -947,6 +947,19 @@ jobs:
           done
           exit 1
 
+      # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
+      # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.
+      - name: Read the Planetiler pin.
+        id: maps
+        run: |
+          echo "planetiler=$(sed -n 's/^maps_planetiler_version: *"\([^"]*\)".*/\1/p' default.config.yml)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the offline base map.
+        uses: actions/cache@v6
+        with:
+          path: ~/nos-cache/maps/planetiler/*.pmtiles
+          key: maps-${{ hashFiles('config.d/70-geo.yml') }}-planetiler-${{ steps.maps.outputs.planetiler }}
+
       # Core plus the stack's derived flags; thalamus is macOS-only (see integration-linux).
       - name: Converge core plus the stack.
         run: >-
@@ -1102,6 +1115,19 @@ jobs:
             sleep "${attempt}0"
           done
           exit 1
+
+      # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
+      # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.
+      - name: Read the Planetiler pin.
+        id: maps
+        run: |
+          echo "planetiler=$(sed -n 's/^maps_planetiler_version: *"\([^"]*\)".*/\1/p' default.config.yml)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the offline base map.
+        uses: actions/cache@v6
+        with:
+          path: ~/nos-cache/maps/planetiler/*.pmtiles
+          key: maps-${{ hashFiles('config.d/70-geo.yml') }}-planetiler-${{ steps.maps.outputs.planetiler }}
 
       # thalamus is macOS-only (see integration-linux).
       - name: Install every known-good service.
