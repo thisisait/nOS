@@ -1117,6 +1117,9 @@ snappymail_image: "djmaze/snappymail:v3.2.1"
 # Services then available via: http://mac-studio.<tailnet>.ts.net:<PORT>
 # ==============================================================================
 
+# ML-KEM in the WireGuard handshake needs >= 1.106 on both ends (tasks/tailscale.yml upgrades the cask).
+tailscale_min_version: "1.106"
+
 services_lan_access: false        # true = Docker services on 0.0.0.0 (access via Tailscale/LAN by ports)
 
 # Alternative hosts for service access (LAN IP, Tailscale hostname/IP)

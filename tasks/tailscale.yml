@@ -30,6 +30,49 @@
     _ts_lan: "{{ (nos_edge | default('cloudflare')) == 'lan_tailscale' and not (nos_lan_roaming | default(false) | bool) }}"
   tags: ['verify']
 
+# ML-KEM in the WireGuard handshake needs >= tailscale_min_version on both ends (row
+# pqc-readiness, slice 3; ruling 2026-12-05). brew skips auto-updating casks unless greedy,
+# and `tailscale update` is refused on macOS. The upgrade restarts tailscaled: a short drop.
+- name: "[Tailscale] Read the installed version"
+  ansible.builtin.command: "{{ _ts_bin }} version"
+  register: _ts_ver
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "[Tailscale] Is it the Homebrew cask (an App Store or pkg install is not ours to move)"
+  ansible.builtin.command: "{{ homebrew_prefix }}/bin/brew list --cask --versions tailscale-app"
+  register: _ts_cask
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: (_ts_ver.stdout_lines | default(['0'], true) | first) is version(tailscale_min_version | default('0'), '<')
+
+- name: "[Tailscale] Upgrade the cask (ML-KEM needs >= {{ tailscale_min_version }})"
+  community.general.homebrew_cask:
+    name: tailscale-app
+    state: latest
+    greedy: true
+  when: _ts_cask.rc | default(1) == 0
+
+- name: "[Tailscale] Re-read the version"
+  ansible.builtin.command: "{{ _ts_bin }} version"
+  register: _ts_ver2
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _ts_cask is not skipped
+
+- name: "[Tailscale] Still below the ML-KEM floor"
+  ansible.builtin.debug:
+    msg: >-
+      Tailscale is {{ _ts_ver2.stdout_lines | default(['unreadable'], true) | first }}, below
+      {{ tailscale_min_version }}: no ML-KEM in the WireGuard handshake. The Homebrew cask may lag
+      the vendor; re-run `nos --tags tailscale` later, or update from the Tailscale menu.
+  when:
+    - _ts_ver2 is not skipped
+    - (_ts_ver2.stdout_lines | default(['0'], true) | first) is version(tailscale_min_version | default('0'), '<')
+
 - name: "[Tailscale] Refuse a lan_tailscale edge without a LAN address"
   ansible.builtin.assert:
     that:
