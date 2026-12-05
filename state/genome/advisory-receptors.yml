@@ -40,6 +40,7 @@ receptors:
   nvm_git_version: {github: nvm-sh/nvm}
   python_version: {tech: python, product: "Python", floating: "a pyenv series (3.13); the installed patch is not in the pin"}
   santa_version: {github: northpolesec/santa}
+  tailscale_min_version: {github: tailscale/tailscale, floating: "a floor, not a pin: the cask upgrades to its newest"}
   ollama_version: {github: ollama/ollama}
   dnsmasq_version: {tech: dnsmasq, product: "dnsmasq"}
 

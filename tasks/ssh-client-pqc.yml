@@ -18,14 +18,14 @@
 
 - name: "[ssh] Drop-in directory"
   ansible.builtin.file:
-    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config.d"
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/nos.d"
     state: directory
     mode: "0700"
   when: _ssh_pq | length > 0
 
 - name: "[ssh] ML-KEM hybrid key exchange first"
   ansible.builtin.copy:
-    dest: "{{ ansible_facts['env']['HOME'] }}/.ssh/config.d/nos-pqc.conf"
+    dest: "{{ ansible_facts['env']['HOME'] }}/.ssh/nos.d/nos-pqc.conf"
     mode: "0600"
     content: |
       # Managed by nOS (tasks/ssh-client-pqc.yml): post-quantum hybrids first, classical after.
@@ -35,7 +35,7 @@
 - name: "[ssh] ~/.ssh/config includes the drop-ins (first line, so it is global)"
   ansible.builtin.lineinfile:
     path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config"
-    line: "Include config.d/*"
+    line: "Include nos.d/*"
     insertbefore: BOF
     create: true
     mode: "0600"
