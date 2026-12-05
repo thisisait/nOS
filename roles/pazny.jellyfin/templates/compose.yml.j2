@@ -26,6 +26,13 @@ services:
 {% for m in _jf_media_mounts %}
       - "{{ m.src }}:{{ m.dst }}:ro"
 {% endfor %}
+{% if install_authentik | default(false) and (tenant_domain_is_local | default(true) | bool) %}
+      # A local TLD: the SSO plugin's OIDC discovery must trust mkcert (.NET loads every file in
+      # /etc/ssl/certs) and reach Authentik at the host edge. Without both: "stuck at /sso/OID/start".
+      - {{ stacks_dir }}/shared-certs/rootCA.pem:/etc/ssl/certs/mkcert-ca.pem:ro
+    extra_hosts:
+      - "{{ authentik_domain | default('auth' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}:host-gateway"
+{% endif %}
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8096/health || exit 1"]
       interval: 15s
