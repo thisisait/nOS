@@ -1115,6 +1115,31 @@ jobs:
           ANSIBLE_FORCE_COLOR: '1'
           ANSIBLE_PYTHON_INTERPRETER: ${{ steps.python-setup.outputs.python-path }}
 
+      # Row all-on-install-red: the handler names a failed blueprint, never ak's output (an invalid
+      # entry is logged WITH its attrs, passwords included). --dry-run validates in a rolled-back
+      # transaction; each line keeps the event, the entry's model and identifiers, never attributes.
+      - name: Name the failing blueprint entries (no values).
+        if: failure()
+        run: |
+          for bp in 00-admin-groups 05-synthetic-identities 10-oidc-apps 20-rbac-policies 30-agent-clients; do
+            echo "== $bp"
+            docker compose -p infra exec -T -u root authentik-worker \
+              ak apply_blueprint --dry-run "/blueprints/custom/${bp}.yaml" 2>&1 | python3 -c '
+          import re, sys
+          for raw in sys.stdin:
+              line = raw.rstrip()
+              i = line.rfind(": {\x27entry\x27: ")
+              if i >= 0:
+                  tail = line[i:]
+                  m = re.search(r"model=\x27([^\x27]+)\x27", tail)
+                  ids = re.search(r"identifiers=(\{[^{}]*\})", tail)
+                  print(line[:i][:400], "| model", m and m[1], "| identifiers", ids and ids[1][:200])
+              elif line.startswith("\t"):
+                  print(line.split(": {\x27", 1)[0][:300])
+              elif line == "Blueprint invalid" or re.match(r"^[\w.]+(Error|Exception)\b", line):
+                  print(line[:300])' || true
+          done
+
       # The measurement the ruling waits on: fit on the runner, read with the step times.
       - name: Record runner fit.
         if: ${{ !cancelled() }}
