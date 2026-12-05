@@ -27,8 +27,27 @@
   loop:
     - "{{ gitlab_data_dir }}"
     - "{{ gitlab_config_dir }}"
+    - "{{ gitlab_config_dir }}/trusted-certs"
     - "{{ ansible_facts['env']['HOME'] }}/gitlab-logs"
     - "{{ ansible_facts['env']['HOME'] }}/agents/log"
+
+# GitLab 19's add_trusted_certs chmods each file in /etc/gitlab/trusted-certs: the old :ro mount was
+# EROFS and the container restarted for ever (All-on 2026-12-05). A copy in the config dir is writable.
+- name: "[pazny.gitlab] Is there an mkcert root CA (local TLD)"
+  ansible.builtin.stat:
+    path: "{{ stacks_dir }}/shared-certs/rootCA.pem"
+  register: _gitlab_mkcert_ca
+  when:
+    - install_authentik | default(false) | bool
+    - tenant_domain_is_local | default(true) | bool
+
+- name: "[pazny.gitlab] The mkcert root CA in trusted-certs (local TLD)"
+  ansible.builtin.copy:
+    src: "{{ stacks_dir }}/shared-certs/rootCA.pem"
+    dest: "{{ gitlab_config_dir }}/trusted-certs/mkcert-ca.crt"
+    remote_src: true
+    mode: '0644'
+  when: _gitlab_mkcert_ca.stat.exists | default(false)
 
 # ── Konfigurace (gitlab.rb) ──────────────────────────────────────────────────
 

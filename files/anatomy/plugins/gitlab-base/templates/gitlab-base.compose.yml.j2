@@ -2,7 +2,7 @@
 # gitlab-base — compose-extension fragment (D2 2026-05-05).
 #
 # Rendered into {{ stacks_dir }}/devops/overrides/gitlab-base.yml at
-# pre_compose. Carries: mkcert CA mount conditional + _NOS_PLUGIN marker +
+# pre_compose. Carries: _NOS_PLUGIN marker +
 # authentik:host-gateway extra_host.
 #
 # GITLAB_OMNIBUS_CONFIG is intentionally NOT in this plugin (D2 decision):
@@ -17,11 +17,7 @@
 
 services:
   gitlab:
-{% if install_authentik | default(false) and (tenant_domain_is_local | default(true) | bool) %}
-    # mkcert CA conditional — local TLDs only.
-    volumes:
-      - {{ stacks_dir }}/shared-certs/rootCA.pem:/etc/gitlab/trusted-certs/mkcert-ca.crt:ro
-{% endif %}
+    # The mkcert CA (local TLDs) is a copy in the config dir, not a mount: roles/pazny.gitlab/tasks/main.yml.
     environment:
       _NOS_PLUGIN: "gitlab-base"
 {% if install_authentik | default(false) %}
