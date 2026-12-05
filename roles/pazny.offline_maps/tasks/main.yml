@@ -39,6 +39,11 @@
       - "--languages={{ maps_languages }}"
       - "--output=/data/{{ maps_region }}.pmtiles"
     creates: "{{ maps_cache_dir }}/planetiler/{{ maps_region }}.pmtiles"
+  # Geofabrik's index refused two of three All-on runs on 2026-12-05 (ConnectException), then answered.
+  register: _maps_build
+  until: _maps_build.rc | default(0) == 0
+  retries: 3
+  delay: 60
 
 - name: "[pazny.offline_maps] Fetch OpenFreeMap glyphs archive (once)"
   ansible.builtin.get_url:
