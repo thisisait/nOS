@@ -27,6 +27,9 @@ acme_provider: "cloudflare"
 acme_email: "{{ default_admin_email | default('admin@' + tenant_domain) }}"
 acme_renewal_days: 60                     # Re-issue when cert expires within N days
 acme_staging: false                       # Use LE staging endpoint (testing)
+# Certificate key: ec-384 (P-384) is the interim floor until ML-DSA web certs exist (row
+# pqc-readiness, ruling 2026-12-05); acme.sh keeps an ec-* cert in <domain>_ecc/.
+acme_key_type: "ec-384"                   # ec-256 | ec-384 | 2048 | 3072 | 4096
 acme_cloudflare_api_token: ""             # SET IN credentials.yml
 
 # Where acme.sh lives + where it stores certs internally

@@ -96,7 +96,7 @@
     --issue
     {% for d in acme_domains %}-d {{ d }} {% endfor %}
     --dns {{ acme_dns_provider }}
-    --keylength 2048
+    --keylength {{ acme_key_type }}
     --server {{ 'letsencrypt_test' if (acme_staging | bool) else 'letsencrypt' }}
     --renew-hook "{{ ('/opt/homebrew/bin/brew services restart nginx' if (install_nginx | default(false)) else (docker_bin | default('/usr/local/bin/docker')) + ' compose -p infra restart traefik') }}"
   # acme.sh reads its provider's credentials from env (acme_dns_env, its own names).
@@ -131,9 +131,12 @@
 - name: "[ACME] Detect actual acme.sh cert directory (apex vs wildcard-first)"
   ansible.builtin.stat:
     path: "{{ item }}/fullchain.cer"
-  loop:
-    - "{{ acme_home }}/{{ acme_cert_zone }}"
-    - "{{ acme_home }}/*.{{ acme_cert_zone }}"
+  # An ec-* key lives in <domain>_ecc/; the directory matching acme_key_type is looked at first,
+  # so a host moving RSA -> P-384 installs the new cert, never the old one beside it.
+  loop: "{{ (_ecc + _rsa) if (acme_key_type | string).startswith('ec') else (_rsa + _ecc) }}"
+  vars:
+    _rsa: ["{{ acme_home }}/{{ acme_cert_zone }}", "{{ acme_home }}/*.{{ acme_cert_zone }}"]
+    _ecc: ["{{ acme_home }}/{{ acme_cert_zone }}_ecc", "{{ acme_home }}/*.{{ acme_cert_zone }}_ecc"]
   register: _acme_dir_probe
 
 - name: "[ACME] Resolve cert source dir (first existing match)"
