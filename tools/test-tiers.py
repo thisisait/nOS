@@ -64,6 +64,10 @@ def derive() -> dict:
             lane["flags"].add(r["install_flag"])
             if (REPO / "roles" / f"pazny.{r['id']}").is_dir():
                 lane["paths"].add(f"roles/pazny.{r['id']}/")
+    # core.yml pins providers off (install_mariadb: false) and -e beats main.yml's forced_by auto-enable, so a lane
+    # turns on the providers its flags force itself (b2b ERPNext: "Unknown server host 'mariadb'", 2026-12-05).
+    for lane in lanes.values():
+        lane["flags"] |= {r["install_flag"] for r in rows if set(r.get("forced_by") or []) & lane["flags"]}
     for plugin in sorted((REPO / "files/anatomy/plugins").glob("*/plugin.yml")):
         req = (yaml.safe_load(plugin.read_text(encoding="utf-8")) or {}).get("requires") or {}
         flag = req.get("feature_flag")
