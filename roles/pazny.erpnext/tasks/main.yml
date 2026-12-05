@@ -31,6 +31,59 @@
       See roles/pazny.erpnext/README.md for status.
   when: not (erpnext_experimental_override | default(false) | bool)
 
+# A new tag runs bench migrate, one way (Frappe 15 -> 16 above all); rollback is a restore.
+# The data is a named volume + a hashed DB in shared MariaDB, so the guard tars a bench backup
+# (DB dump, files, site_config) taken with the workers stopped and copied out to a host dir.
+- name: "[pazny.erpnext] Which tag runs now"
+  ansible.builtin.shell: >
+    {{ docker_bin }} ps -a --filter "label=com.docker.compose.project=b2b"
+    --filter "label=com.docker.compose.service=erpnext-backend" --format '{{ '{{' }}.Image{{ '}}' }}'
+  register: _erpnext_running
+  changed_when: false
+  check_mode: false
+
+- name: "[pazny.erpnext] Stage a bench backup for the one-way copy"
+  when:
+    - _erpnext_running.stdout | trim | length > 0
+    - (_erpnext_running.stdout | trim).splitlines()[0].split(':') | last != erpnext_version
+  ansible.builtin.shell: |
+    set -euo pipefail
+    d="{{ docker_bin }}"
+    ids() { "$d" ps -aq --filter label=com.docker.compose.project=b2b --filter "label=com.docker.compose.service=$1"; }
+    for s in erpnext-frontend erpnext-queue-short erpnext-queue-long erpnext-scheduler; do
+      for c in $(ids "$s"); do "$d" stop -t 60 "$c"; done
+    done
+    c=$(ids erpnext-backend | head -n 1)
+    "$d" start "$c" >/dev/null
+    out=/home/frappe/frappe-bench/sites/_one_way
+    stage="{{ one_way_upgrade_backup_dir }}/erpnext-stage"
+    mkdir -p "{{ one_way_upgrade_backup_dir }}" && chmod 700 "{{ one_way_upgrade_backup_dir }}"
+    rm -rf "$stage" && mkdir -m 700 "$stage"
+    if ! "$d" exec "$c" test -f "sites/{{ erpnext_site_name }}/site_config.json"; then
+      echo "no site {{ erpnext_site_name }}: nothing to migrate" > "$stage/NO-SITE"; "$d" stop -t 60 "$c"; exit 0
+    fi
+    "$d" exec "$c" bash -c "rm -rf $out && bench --site {{ erpnext_site_name }} backup --with-files --backup-path $out"
+    "$d" cp "$c:$out/." "$stage/"
+    "$d" exec "$c" rm -rf "$out"
+    "$d" stop -t 60 "$c"
+    ls "$stage"/*-database*.sql.gz "$stage"/*-site_config_backup*.json
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: "[pazny.erpnext] One-way upgrade guard"
+  ansible.builtin.import_tasks: ../../../tasks/one-way-upgrade-guard.yml  # relative: ansible-lint cannot evaluate playbook_dir
+  vars:
+    owg_name: erpnext
+    owg_service: erpnext-backend
+    owg_pin: "{{ erpnext_version }}"
+    owg_data_dir: "{{ one_way_upgrade_backup_dir }}/erpnext-stage"
+
+- name: "[pazny.erpnext] Drop the staged backup (the verified tar holds it)"
+  ansible.builtin.file:
+    path: "{{ one_way_upgrade_backup_dir }}/erpnext-stage"
+    state: absent
+
 - name: "[pazny.erpnext] Render compose override fragment"
   ansible.builtin.template:
     src: compose.yml.j2

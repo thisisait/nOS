@@ -79,7 +79,7 @@ ERPNext integrates with Authentik via **Frappe's built-in Social Login Key** (no
 | `access_token_url` | `/application/o/token/` |
 | `api_endpoint` | `/application/o/userinfo/` |
 | `redirect_url` | `/api/method/frappe.integrations.oauth2_logins.custom` (built-in Frappe callback) |
-| `client_id_field_name` | `preferred_username` (Authentik's OIDC claim for usernames) |
+| `user_id_property` | `preferred_username` (Authentik's OIDC claim for usernames) |
 | `auth_url_data` | `{"scope":"openid profile email"}` |
 | `sign_ups` | `Allow` (auto-provision new ERPNext users from Authentik) |
 
@@ -114,7 +114,7 @@ Blank reset wipes the volume via `docker compose down -v` + `docker volume prune
 
 | Variable | Default | Description |
 |---|---|---|
-| `erpnext_version` | `v15.98.1` | Pinned for CVE-2026-27471 (CVSS 9.3 unauth doc access) |
+| `erpnext_version` | see `default.config.yml` | Frappe 16 line; a tag change stages a cold copy (one-way-upgrade-guard) and post.yml migrates |
 | `erpnext_domain` | `erp.dev.local` | Public hostname |
 | `erpnext_port` | `8082` | Exposed on `127.0.0.1` only (or LAN if `services_lan_access`) |
 | `erpnext_site_name` | `erp.dev.local` | Frappe site key |

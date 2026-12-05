@@ -4,7 +4,7 @@ allow_shell: true   # upgrade recipes need exec.shell for backup/pg_dump/image b
 docs_url: "https://frappeframework.com/docs/user/en/bench/resources/bench-commands-cheatsheet"
 maintainers: ["pazny"]
 notes: |
-  ERPNext (Frappe v15) runs 6 linked containers in the b2b stack —
+  ERPNext (Frappe) runs 6 linked containers in the b2b stack —
   backend, frontend, queue-short, queue-long, scheduler, configurator —
   against a shared `erpnext_sites` named volume. Schema migrations and
   asset compilation happen via `bench migrate` and `bench build` inside
@@ -14,10 +14,19 @@ notes: |
   Frappe/ERPNext-owned patches between releases. Forward-only; rollback
   means image revert + DB restore.
 
+  ONE-WAY DATA. Stops: v15.x -> v15.127.0 (v15 head) -> v16.62.0. The site
+  DB is `_<hash>` (bench new-site), not the pre-created `erpnext` schema, so
+  `bench backup` is the copy that counts. A plain converge on the v16 pin
+  also crosses: the role stages a bench backup for one-way-upgrade-guard
+  (verified tar in one_way_upgrade_backup_dir) and post.yml runs migrate.
+  A PLAIN CONVERGE SKIPS THE v15.127 STOP and starts the workers before
+  migrate; hold erpnext_version at v15.127.0 in config.yml, or walk these
+  rungs, when the site is older. Restore globs assume plain (not -enc) backups.
+
 recipes:
   - id: "erpnext-patch-or-minor"
-    from_regex: "^v15\\."
-    to: "v15.127.0"   # == the pin (was v15.98.1, older than the pin)
+    from_regex: "^v15\\.(?!127\\.)"   # v15.127.x walks erpnext-15-to-16
+    to: "v15.127.0"   # v15 head: the stop before Frappe 16
     severity: security
     changelog_url: "https://github.com/frappe/erpnext/releases"
     notes: |
@@ -75,7 +84,8 @@ recipes:
       - id: bump_image_tag
         type: compose.set_image_tag
         stack: b2b
-        service: erpnext-backend       # every erpnext-* service uses the same image tag
+        override: erpnext              # the role renders overrides/erpnext.yml, one image for all six
+        service: erpnext-backend
         tag: "{{ recipe.to }}"
         wait: true
       - id: recreate_b2b
@@ -113,6 +123,7 @@ recipes:
       - id: revert_image_tag
         type: compose.set_image_tag
         stack: b2b
+        override: erpnext
         service: erpnext-backend
         tag: "{{ recipe.from_version_resolved }}"
         wait: true
@@ -124,3 +135,180 @@ recipes:
           restore
           /home/frappe/frappe-bench/sites/_backups/pre-{{ upgrade_id }}/database.sql.gz
         allow_shell: true
+
+  - id: "erpnext-15-to-16"
+    from_regex: "^v15\\.127\\."
+    to: "v16.62.0"   # == the pin
+    severity: breaking
+    changelog_url: "https://github.com/frappe/erpnext/releases/tag/v16.0.0"
+    notes: |
+      Frappe/ERPNext 15 -> 16 (image: Python 3.14, Node 24, frappe v16.63.1;
+      MariaDB 10.6-11.8 tested, the estate runs 11.8.x). bench migrate rewrites
+      the site DB one way; rollback restores the pre-hop bench backup under
+      the old tag before any worker starts. Upstream changes nOS meets: Desk
+      moves /app -> /desk; logout and upload_file are POST-only; print formats
+      render with Chromium (chromium_path set below); System Console is
+      Administrator-only; customisations of standard workspaces are lost on
+      migrate. Social Login Key keeps its fields and callback. apps.txt must
+      list erpnext or migrate skips it (the old configurator wrote `frappe`
+      only), so post rewrites it before migrate.
+    coexistence_supported: false   # 6-container topology + shared named volume
+
+    requires:
+      min_disk_free_gb: 10
+      service_healthy: true
+
+    reset:
+      scope: stack
+      estimated_sec: 1500
+      affected_services:
+        - erpnext-backend
+        - erpnext-frontend
+        - erpnext-queue-short
+        - erpnext-queue-long
+        - erpnext-scheduler
+        - erpnext-configurator
+      reason: >-
+        Every erpnext-* container is stopped for the cold backup and comes back
+        on the v16 image one by one after migrate; MariaDB and Redis keep
+        running (read by bench backup, written only by migrate).
+
+    pre:
+      - id: stop_workers
+        type: exec.shell
+        command: >-
+          docker stop -t 60 b2b-erpnext-frontend-1 b2b-erpnext-queue-short-1
+          b2b-erpnext-queue-long-1 b2b-erpnext-scheduler-1
+        allow_shell: true
+      - id: bench_backup
+        type: exec.shell
+        command: >-
+          docker exec b2b-erpnext-backend-1
+          bench --site {{ erpnext_site_name | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}
+          backup --with-files
+          --backup-path /home/frappe/frappe-bench/sites/_backups/pre-{{ upgrade_id }}
+        allow_shell: true
+        timeout_sec: 1800
+      - id: copy_backup_off_the_volume
+        type: exec.shell
+        command: >-
+          mkdir -p ~/.nos/backups/{{ upgrade_id }}/erpnext && chmod 700 ~/.nos/backups/{{ upgrade_id }}/erpnext &&
+          docker cp b2b-erpnext-backend-1:/home/frappe/frappe-bench/sites/_backups/pre-{{ upgrade_id }}/.
+          ~/.nos/backups/{{ upgrade_id }}/erpnext/ &&
+          ls ~/.nos/backups/{{ upgrade_id }}/erpnext/*-database.sql.gz
+        allow_shell: true
+      - id: stop_backend
+        type: exec.shell
+        command: "docker stop -t 60 b2b-erpnext-backend-1"
+        allow_shell: true
+
+    # Only the backend comes up on v16 (the configurator runs as its dependency);
+    # workers wait for migrate so nothing queues work against the v15 schema.
+    apply:
+      - id: bump_image_tag
+        type: compose.set_image_tag
+        stack: b2b
+        override: erpnext
+        service: erpnext-backend
+        tag: "{{ recipe.to }}"
+        wait: true
+
+    post:
+      - id: apps_txt_and_chromium
+        type: exec.shell
+        command: >-
+          docker exec b2b-erpnext-backend-1 bash -c
+          'ls -1 apps > sites/apps.txt && bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell'
+        allow_shell: true
+      - id: bench_migrate
+        type: exec.shell
+        command: >-
+          docker exec b2b-erpnext-backend-1
+          bench --site {{ erpnext_site_name | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }} migrate
+        allow_shell: true
+        timeout_sec: 3600
+      - id: bench_clear_cache
+        type: exec.shell
+        command: >-
+          docker exec b2b-erpnext-backend-1
+          bench --site {{ erpnext_site_name | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }} clear-cache
+        allow_shell: true
+      - id: restart_backend
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-backend
+      - id: up_frontend
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-frontend
+        action: up
+      - id: up_queue_short
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-queue-short
+        action: up
+      - id: up_queue_long
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-queue-long
+        action: up
+      - id: up_scheduler
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-scheduler
+        action: up
+      - id: wait_api
+        type: http.wait
+        url: "http://127.0.0.1:{{ erpnext_port | default(8082) }}/api/method/frappe.ping"
+        host_header: "{{ erpnext_site_name | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}"
+        expect_status: [200, 403, 417]
+        timeout_sec: 300
+        interval_sec: 5
+
+    # Stop everything, bring only the old-tag backend back, restore, then the rest:
+    # no v15 worker ever runs against the v16 schema.
+    rollback:
+      - id: stop_all
+        type: exec.shell
+        command: >-
+          for c in b2b-erpnext-frontend-1 b2b-erpnext-queue-short-1 b2b-erpnext-queue-long-1
+          b2b-erpnext-scheduler-1 b2b-erpnext-backend-1; do docker stop -t 60 "$c" || true; done
+        allow_shell: true
+      - id: revert_backend
+        type: compose.set_image_tag
+        stack: b2b
+        override: erpnext
+        service: erpnext-backend
+        tag: "{{ recipe.from_version_resolved }}"
+        wait: true
+      - id: bench_restore
+        type: exec.shell
+        command: >-
+          docker exec -e DBPW="{{ mariadb_root_password }}" b2b-erpnext-backend-1 bash -c
+          'set -e; p=/home/frappe/frappe-bench/sites/_backups/pre-{{ upgrade_id }};
+          pub=$(ls $p/*-files.tar | grep -v -- -private-files.tar);
+          bench --site {{ erpnext_site_name | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}
+          restore $p/*-database.sql.gz --with-public-files "$pub" --with-private-files $p/*-private-files.tar
+          --db-root-username root --db-root-password "$DBPW"'
+        allow_shell: true
+        timeout_sec: 3600
+      - id: up_frontend
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-frontend
+        action: up
+      - id: up_queue_short
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-queue-short
+        action: up
+      - id: up_queue_long
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-queue-long
+        action: up
+      - id: up_scheduler
+        type: compose.restart_service
+        stack: b2b
+        service: erpnext-scheduler
+        action: up
