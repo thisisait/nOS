@@ -1439,20 +1439,10 @@ rustfs_version: "1.0.6"                 # 1.0.4 CA distrust, 1.0.5 root-derived 
 # Requires: install_mariadb: true, redis_docker: true
 # ==============================================================================
 
-# REM-165. v15.119.0 is the TOP of the v15 line — v15.120.0 is 404 — and the
-# bump stays inside v15 deliberately: v16.31.1 exists and the pin scanner offers
-# it, but a Frappe major is a bench migration this estate already treats as
-# unreliable on a cold blank (ERPNext is excluded from profiles/all-on.yml).
-#
-# HONEST LIMIT: erpnext is NOT RUNNING on this host, so unlike every other bump
-# in this wave the result cannot be verified against `docker ps`. The tag and
-# its arm64 manifest are verified against the registry; that the service comes
-# up on it is not. First supervised `-e install_erpnext=true` run is the test.
-erpnext_version: "v15.127.0"              # v15 head (2026-11-25), notes name no breaking change. Prior v15.124.5: top of v15 (2026-11-04): GHSA-m668-9q43-8g29 + GHSA-x267-fgf5-54q9 fixed by 15.124.2 [advisory-status 2026-11-08]. Prior GHSA-v38v-9h2p-hr8v (critical) fixed by 15.121.3. REM-208: GHSA-6w83-8777-v93q SSTI (CVSS 9.9), floor 15.119.1 — pinned above it so the fourth overtake has margin
-# Bind-mount target for the ERPNext sites volume. The Docker named volume
-# `b2b_erpnext_sites` is the live storage; this var is referenced by
-# tasks/post.yml when reading site_config.json + bench migrate. Operators
-# pointing external storage at sites use this override.
+# Frappe 16 (Python 3.14, Node 24, MariaDB 10.6-11.8 tested). Majors migrate the site DB one way:
+# the role stages a bench backup for one-way-upgrade-guard, post.yml runs bench migrate. Walk
+# upgrades/erpnext.yml from v15.127.x. NOT RUNNING on this host: no boot on v16 was observed.
+erpnext_version: "v16.62.0"  # GHSA-cg5w-7g26-p3w9 critical (<16.9.1, no v15 fix) + 16.x advisories to 16.53.0; bakes frappe v16.63.1. Prior v15.127.0
 authentik_oidc_erpnext_client_id: "nos-erpnext"
 authentik_oidc_erpnext_client_secret: "{{ nos_derived_secrets.oidc_erpnext }}"
 
