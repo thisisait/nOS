@@ -20,8 +20,8 @@ indicators:
   crypto-status:
     source: tools/crypto-status.py
     kind: sentinel
-    antigen: a port published beyond loopback without TLS, or a classical key exchange (edge, ssh, tailscale, thalamus)
-    receptor: TLS handshakes to the estate's own names and published ports (OpenSSL >= 3.5), ssh -G, tailscale version, docker ps, Cargo.lock (read-only)
+    antigen: a port published beyond loopback without TLS, a classical key exchange (edge, ssh, tailscale, thalamus), or a renewed certificate the edge does not serve
+    receptor: TLS handshakes to the estate's own names and published ports (OpenSSL >= 3.5), ssh -G, tailscale version, docker ps, Cargo.lock, ~/.acme.sh/*/fullchain.cer (read-only)
     effector: report
     signal: tools/red-status.py
     heartbeat: none (read on every red-status run)

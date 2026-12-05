@@ -184,10 +184,8 @@
 # the cert file open errors before the listener emits anything).
 #
 # Fix: copy the actual cert + key bytes into the bind-mounted dir so the
-# container sees real files. acme.sh's renew-hook still triggers traefik
-# restart on rotation, so the next renewal will trigger this same task
-# (Ansible re-converges file content) — same idempotency, but with a
-# byte-stream rather than a symlink.
+# container sees real files. A renewal between converges is written by
+# acme.sh itself (--install-cert below), not by these tasks.
 #
 # Surfaced 2026-05-02 during 4th reconverge attempt for production
 # blank — Track G recovery.
@@ -216,6 +214,27 @@
   notify:
     - Restart nginx
     - Restart traefik
+
+# `acme.sh --cron` copies a renewed cert to these paths (`cat >`, the key keeps 0600) and THEN runs the
+# renew-hook that restarts Traefik (acme.sh 3.1.7 issue(): _installcert before _on_issue_success).
+# --install-cert installs at once, so only when the conf does not name the path yet.
+# Reader: tools/crypto-status.py "edge certificate renewal" (row acme-renewal-never-reaches-traefik).
+- name: "[ACME] Does acme.sh write renewals where Traefik reads"
+  ansible.builtin.command: >-
+    grep -qxF "Le_RealFullChainPath='{{ acme_cert_path }}'" "{{ _acme_actual_dir }}/{{ _acme_key_basename }}.conf"
+  register: _acme_install_known
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "[ACME] Renewals write the cert where Traefik reads"
+  ansible.builtin.command:
+    argv: "{{ [homebrew_prefix | default('/opt/homebrew') + '/bin/acme.sh', '--install-cert', '-d', _acme_key_basename]
+              + (['--ecc'] if _acme_actual_dir is search('_ecc$') else [])
+              + ['--fullchain-file', acme_cert_path, '--key-file', acme_cert_key] }}"
+  environment:
+    HOME: "{{ ansible_facts['env']['HOME'] }}"
+  when: _acme_install_known.rc != 0
 
 # ── 4. launchd renewal job ───────────────────────────────────────────────────
 - name: "[ACME] Render renewal launchd plist"

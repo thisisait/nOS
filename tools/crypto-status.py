@@ -11,6 +11,7 @@ first converge without anyone adding it here.
 Verdicts, worst first:
   CLEARTEXT  a port published beyond loopback that speaks no TLS (anyone on the LAN reads it)
   CLASSICAL  a key exchange a recorded session could be broken by later (harvest now, decrypt later)
+  STALE      acme.sh renewed a certificate the edge does not serve yet (an expiring one is served)
   WEAK       works, but below the advisory's interim floor: RSA < 3072 / EC < 384 certificates,
              TLS 1.2 still accepted beside 1.3
   OK         hybrid ML-KEM key exchange (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024)
@@ -18,7 +19,8 @@ Verdicts, worst first:
              3.3.6 and cannot see ML-KEM) — never green
 
 It reads: TLS handshakes to the estate's own names and ports, `ssh -G` (no connection),
-`tailscale version`, `docker ps`, the deployed thalamus binary, Authentik's public JWKS. Exit 0 always.
+`tailscale version`, `docker ps`, the deployed thalamus binary, Authentik's public JWKS,
+~/.acme.sh/*/fullchain.cer (public certificates). Exit 0 always.
 
     tools/crypto-status.py            # summary + every non-OK line
     tools/crypto-status.py --json
@@ -34,14 +36,16 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
 REPO = Path(__file__).resolve().parents[1]
-ORDER = ["CLEARTEXT", "CLASSICAL", "WEAK", "UNKNOWN", "OK"]
+ORDER = ["CLEARTEXT", "CLASSICAL", "STALE", "WEAK", "UNKNOWN", "OK"]
 PQ_GROUP = re.compile(r"MLKEM", re.I)
 STARTTLS = {25: "smtp", 587: "smtp", 143: "imap", 110: "pop3"}
+CURVE_BITS = {"prime256v1": 256, "secp384r1": 384, "secp521r1": 521}
 TAILSCALE_PQ = (1, 106)        # ML-KEM-768 in the WireGuard handshake, both peers (changelog 2026-12-02)
 
 
@@ -74,10 +78,13 @@ def handshake(openssl: str, host: str, port: int, sni: str | None, extra: list[s
     proto = re.search(r"^Protocol: (\S+)", out, re.M)
     cipher = re.search(r"Cipher is (\S+)", out)
     group = re.search(r"Negotiated TLS1\.3 group: (\S+)", out)
-    key = re.search(r"a:PKEY: (\w+), (\d+) \(bit\)", out)
+    # OpenSSL 3.5 prints RSA as "RSA, 4096 (bit)" but EC as "EC, (secp384r1)" (2026-12-05: EC went unjudged).
+    key = re.search(r"a:PKEY: (\w+), (?:(\d+) \(bit\)|\((\w+)\))", out)
+    bits = key and (key[2] or str(CURVE_BITS.get(key[3], 0)))
+    end = re.search(r"v:NotBefore: .*?; NotAfter: (.+? GMT)", out)
     return {"tls": bool(cipher and cipher[1] != "(NONE)"), "protocol": proto[1] if proto else None,
-            "group": group[1] if group else None,
-            "cert": f"{key[1]} {key[2]}" if key else None, "_raw": "" if out else "no answer"}
+            "group": group[1] if group else None, "cert": f"{key[1]} {bits}" if key else None,
+            "not_after": end[1] if end else None, "_raw": "" if out else "no answer"}
 
 
 def judge_tls(main: dict, tls12: dict | None) -> tuple[str, list[str]]:
@@ -215,6 +222,29 @@ def oidc_signing() -> dict:
                                        "OK": "; ML-DSA waits for Authentik >= 2026.11 and Bone off PyJWT"}[verdict]]}
 
 
+def _gmt(x: str) -> datetime:
+    return datetime.strptime(" ".join(x.split()), "%b %d %H:%M:%S %Y GMT")
+
+
+def cert_renewal(edge: list[dict]) -> dict | None:
+    """acme.sh renewed a certificate the edge does not serve yet (row acme-renewal-never-reaches-traefik).
+    Only lineages acme.sh still renews count: <dir>/<domain>.conf; a removed one is <domain>.conf.removed."""
+    home = Path(os.environ.get("NOS_ACME_HOME") or Path.home() / ".acme.sh")
+    renewing = [d / "fullchain.cer" for d in home.glob("*")
+                if (d / "fullchain.cer").exists() and (d / f"{d.name.removesuffix('_ecc')}.conf").exists()]
+    if not renewing:
+        return None
+    served = [_gmt(x["not_after"]) for x in edge if x.get("not_after")]
+    ends = [m[1] for c in renewing if (m := re.search(r"notAfter=(.+GMT)", _run(["openssl", "x509", "-enddate", "-noout", "-in", str(c)])))]
+    if not served or not ends:
+        return {"subject": "edge certificate renewal", "verdict": "UNKNOWN",
+                "why": ["no served certificate" if not served else "acme.sh certificate unreadable"]}
+    newest, oldest = max(map(_gmt, ends)), min(served)
+    ok = oldest >= newest
+    return {"subject": "edge certificate renewal", "verdict": "OK" if ok else "STALE",
+            "why": [f"served until {oldest:%Y-%m-%d}" + ("" if ok else f", acme.sh renewed to {newest:%Y-%m-%d}: nos --tags acme")]}
+
+
 def collect() -> dict:
     openssl, version = find_openssl()
     report: dict = {"sources_missing": [], "openssl": version}
@@ -231,7 +261,7 @@ def collect() -> dict:
         if not main["tls"]:
             return {"host": h, "verdict": "UNKNOWN", "why": ["unreachable or no TLS on :443"]}
         v, why = judge_tls(main, handshake(openssl, h, 443, h, ["-tls1_2"]))
-        return {"host": h, "group": main["group"], "cert": main["cert"], "verdict": v, "why": why}
+        return {"host": h, "group": main["group"], "cert": main["cert"], "not_after": main["not_after"], "verdict": v, "why": why}
 
     ports, perr = published_ports()
     if perr:
@@ -239,18 +269,18 @@ def collect() -> dict:
     with ThreadPoolExecutor(max_workers=16) as pool:
         report["edge"] = list(pool.map(edge, hosts))
         report["ports"] = list(pool.map(lambda p: probe_port(openssl, p), ports))
-    report["host"] = host_checks() + [oidc_signing()]
+    report["host"] = host_checks() + [oidc_signing()] + [r for r in [cert_renewal(report["edge"])] if r]
     every = report["edge"] + report["ports"] + report["host"]
     report["counts"] = {v: sum(1 for r in every if r["verdict"] == v) for v in ORDER}
     return report
 
 
 def summary(r: dict) -> list[str]:
-    """One red phrase per CLEARTEXT / CLASSICAL subject — red-status joins them. WEAK is not red:
+    """One red phrase per CLEARTEXT / CLASSICAL / STALE subject — red-status joins them. WEAK is not red:
     the interim certificate floor waits on the operator and on Let's Encrypt (no PQ certs before 2027)."""
     out = []
     for x in r["edge"] + r["ports"] + r["host"]:
-        if x["verdict"] in ("CLEARTEXT", "CLASSICAL"):
+        if x["verdict"] in ("CLEARTEXT", "CLASSICAL", "STALE"):
             who = x.get("host") or x.get("subject") or f"{x['container']}:{x['port']}"
             out.append(f"{x['verdict'].lower()}: {who} — {x['why'][0]} (tools/crypto-status.py)")
     return out
