@@ -1,0 +1,94 @@
+---
+service: n8n
+allow_shell: true   # the cold copy stops the container first (exec.shell)
+docs_url: "https://github.com/n8n-io/n8n-docs/blob/main/docs/changelog/v30-breaking-changes.md"
+maintainers: ["pazny"]
+notes: |
+  ONE-WAY DATA. Every n8n release migrates {{ n8n_data_dir }}/database.sqlite
+  forward on first boot; rollback is a cold copy of the data dir, not the old
+  tag. The converge protects the bump itself (tasks/one-way-upgrade-guard.yml:
+  stop, verified tar of n8n_data_dir to one_way_upgrade_backup_dir, then
+  recreate); this rung is the supervised path and stops n8n before its own
+  backup so that copy is cold too.
+
+  2.x -> 3.x (docs v30-breaking-changes; 3.x is stable from 3.4.1, 3.0.x-3.3.x
+  were betas and stay below the GHSA-w6f8 docker floor 3.4.0). READ FIRST, on
+  the 2.49.x instance: Settings > Migration Report (gone from 3.5.0). It lists
+  the workflows using removed nodes (Function, Function Item, Item Lists, Cron,
+  Interval, Read/Write Binary File, Read PDF, AI Agent v1, Edit Image v1/1.1,
+  ...) and the instance settings that change. Published workflows with a
+  removed node do not activate on 3.x. The nOS packs (files/anatomy/n8n) use
+  none of them: httpRequest 4.2, code 2, if 2, set 3.4, scheduleTrigger 1.2,
+  webhook 2, no $getPairedItem / $evaluateExpression.
+  Instance changes, none set by nOS: binaryData/ dir renamed to storage/ on
+  first start (n8n refuses to start if both exist); CSP enforced (host nginx
+  adds only frame-ancestors, no script injection); SSRF default block list
+  adds 100.64.0.0/10, ::/128, 2002::/16, 64:ff9b::/96 (host-gateway CIDRs in
+  n8n_host_gateway_cidr are outside them); unverified community packages off;
+  N8N_RUNNERS_TASK_TIMEOUT 300 -> 60 s; Compression node limits 256 MiB /
+  1000 entries; encryption-key rotation on (N8N_ENCRYPTION_KEY stays the
+  instance key); Chat hub off unless N8N_ENABLED_MODULES has chat-hub.
+  A PLAIN CONVERGE ON 2.x DATA RENDERS THE PIN AND SKIPS THE REPORT: hold
+  n8n_version at 2.49.9 in config.yml until the report reads clean.
+
+recipes:
+  - id: "n8n-2-to-3"
+    from_regex: "^2\\."
+    to: "3.4.4"            # == the pin
+    severity: breaking
+    changelog_url: "https://github.com/n8n-io/n8n-docs/blob/main/docs/changelog/v30-breaking-changes.md"
+    notes: |
+      Major bump. The pre phase stops n8n (webhooks and schedules pause) and
+      archives the data dir cold; rollback restores that archive under the
+      old tag. Workflows with removed nodes need the Migration Report on 2.x
+      first; this recipe cannot see them.
+    coexistence_supported: false
+    requires: { min_disk_free_gb: 2, service_healthy: true }
+    reset:
+      scope: container
+      estimated_sec: 180
+      affected_services: [n8n]
+      reason: >-
+        Single container on bundled SQLite (no shared infra DB); stopping it
+        for the cold copy pauses webhooks and scheduled workflows until the
+        new tag answers /healthz.
+    pre:
+      - id: stop_for_cold_copy
+        type: exec.shell
+        command: "docker stop -t 60 iiab-n8n-1"
+        allow_shell: true
+      - id: backup_data
+        type: backup.volume
+        src: "{{ n8n_data_dir }}"
+        label: "pre-{{ upgrade_id }}"
+    apply:
+      - id: bump_image_tag
+        type: compose.set_image_tag
+        stack: iiab
+        service: n8n
+        tag: "{{ recipe.to }}"
+        wait: true
+    post:
+      - id: wait_healthz
+        type: http.wait
+        url: "http://127.0.0.1:{{ n8n_port | default(5678) }}/healthz"
+        expect_status: 200
+        timeout_sec: 300
+        interval_sec: 5
+    # Restore under a stopped container, then boot the old tag on the old
+    # data: the old tag never sees the migrated database.
+    rollback:
+      - id: stop_for_restore
+        type: exec.shell
+        command: "docker stop -t 60 iiab-n8n-1"
+        allow_shell: true
+      - id: restore_data
+        type: backup.restore
+        dst: "{{ n8n_data_dir }}"
+        label: "pre-{{ upgrade_id }}"
+      - id: revert_image_tag
+        type: compose.set_image_tag
+        stack: iiab
+        service: n8n
+        tag: "{{ recipe.from_version_resolved }}"
+        wait: true

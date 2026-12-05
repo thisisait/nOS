@@ -56,8 +56,16 @@
     _verify_slugs: >-
       {{ (_verify_ak_apps.json.results | default([]))
          | map(attribute='slug') | map('replace', '_', '-') | list }}
+    # A gated lane `<router>-<lane>` (traefik_machine_lanes, gated: true) rides its router's
+    # Application — same host, same cookie (geolibre-tiles, Bonus iiab-gis 2026-12-05).
+    _verify_lane_router: >-
+      {%- set m = {} -%}
+      {%- for r, lanes in ((lookup('file', playbook_dir ~ '/roles/pazny.traefik/vars/main.yml') | from_yaml).traefik_machine_lanes | default({})).items() -%}
+      {%- for l in lanes if l.gated | default(false) -%}{%- set _ = m.update({r ~ '-' ~ l.name: r}) -%}{%- endfor -%}
+      {%- endfor -%}{{ m }}
     _verify_missing: >-
       {{ _verify_routes
+         | map('extract', dict(_verify_routes | zip(_verify_routes)) | combine(_verify_lane_router))
          | map('replace', 'app:', '') | map('replace', '_', '-')
          | difference(_verify_slugs) }}
   when:
