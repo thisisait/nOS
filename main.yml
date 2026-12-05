@@ -2473,6 +2473,12 @@
       when: configure_sudoers | default(false)
       tags: ['sudoers']
 
+    - import_tasks: tasks/ssh-client-pqc.yml
+      when:
+        - configure_ssh_client_pqc | default(true) | bool
+        - ansible_os_family == 'Darwin'   # Apple's crypto.conf puts P-256 first; Linux OpenSSH defaults are already PQ
+      tags: ['ssh-pqc', 'pqc']
+
     - import_tasks: tasks/terminal.yml
       when:
         - configure_terminal | default(false)

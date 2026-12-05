@@ -481,6 +481,7 @@ install_wing: true           # Wing Security Dashboard + Hub (Nette PHP + SQLite
 # The desktop switches (App Store, dotfiles, Finder/Dock defaults, Terminal,
 # Sublime, shell extras) live beside their values in the host-desktop layer of config.d/.
 configure_sudoers: false          # Custom sudoers rules
+configure_ssh_client_pqc: true    # ssh client offers ML-KEM hybrid kex first (tasks/ssh-client-pqc.yml)
 
 # ── System services (require sudo) ────────────────────────────────────────────
 enable_ssh: false                 # Remote Login / SSH server

@@ -1,0 +1,27 @@
+---
+# ssh client: the post-quantum hybrid key exchange first (row pqc-readiness, slice 2;
+# ruling 2026-12-05). Apple's /etc/ssh/crypto.conf heads the list with ecdh-sha2-nistp256;
+# ~/.ssh/config is read first, so a `^` list here wins and the classical rest stay as fallback.
+# Reader: tools/crypto-status.py ("ssh client").
+
+- name: "[ssh] Drop-in directory"
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config.d"
+    state: directory
+    mode: "0700"
+
+- name: "[ssh] ML-KEM hybrid key exchange first"
+  ansible.builtin.copy:
+    dest: "{{ ansible_facts['env']['HOME'] }}/.ssh/config.d/nos-pqc.conf"
+    mode: "0600"
+    content: |
+      # Managed by nOS (tasks/ssh-client-pqc.yml): post-quantum hybrids first, classical after.
+      KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512
+
+- name: "[ssh] ~/.ssh/config includes the drop-ins (first line, so it is global)"
+  ansible.builtin.lineinfile:
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config"
+    line: "Include config.d/*"
+    insertbefore: BOF
+    create: true
+    mode: "0600"
