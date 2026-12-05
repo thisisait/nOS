@@ -1,8 +1,6 @@
 ---
-# TRANSITIONAL (Phase 2 C5 shipped 2026-05-12): the plugin loader post_compose
-# runner is LIVE, so files/anatomy/plugins/erpnext-base authoritatively replays the
-# post-start wiring. This role file is NOT retired — still invoked every run, and
-# runs idempotently ALONGSIDE the hook during the dual-safe transition.
+# AUTHORITATIVE: the one owner of ERPNext's post-start bench sequence. erpnext-base
+# replays no hook (dropped 2026-12-05: the loader could not run its migrate).
 #
 # ==============================================================================
 # pazny.erpnext/tasks/post.yml

@@ -2,10 +2,10 @@
 # =============================================================================
 # erpnext-base — service plugin (Q2 OIDC API scaffold, U8, 2026-05-04)
 #
-# Status: LIVE (Phase 2 C5 shipped 2026-05-12). The plugin loader post_compose
-# runner executes this manifest's wiring. `roles/pazny.erpnext/tasks/post.yml`
-# (~213 LOC) is NOT retired — still invoked at stack-up and runs idempotently
-# ALONGSIDE the hook during the dual-safe transition.
+# Status: LIVE. `roles/pazny.erpnext/tasks/post.yml` is the ONE owner of the bench
+# sequence (configurator retry, migrate, admin password, Social Login Key). The
+# replayed hook was dropped 2026-12-05: its stat/compose runners do not exist in the
+# loader and docker_exec has no shell and a 120 s cap, too short for a migrate.
 #
 # NOTE on SSO mode (D1.0 corrected 2026-05-05): pre-D1.0 the U8 worker
 # followed CLAUDE.md "Proxy auth" list, but reality is native OIDC —
@@ -19,14 +19,10 @@
 name: erpnext-base
 version: 0.1.0
 description: |
-  Wiring layer for ERPNext (Frappe + Maria + Redis). Captures the bench-CLI
-  sequence: configurator retry on first-run failure, idempotent
-  `bench migrate` with stale-lock cleanup, frontend+backend restart, and
-  Administrator password reconverge via `bench set-admin-password`.
-
-  Role `pazny.erpnext` keeps install-only responsibilities; the 205-LOC
-  post.yml moves into this manifest's `lifecycle.post_compose` once the
-  loader's docker_exec runner ships (Phase 2 C5).
+  Wiring layer for ERPNext (Frappe + Maria + Redis): the Authentik client,
+  the health wait and the e2e probe. The bench-CLI sequence (configurator
+  retry, `bench migrate` with stale-lock cleanup, restart, Administrator
+  password, Social Login Key) lives in roles/pazny.erpnext/tasks/post.yml.
 upstream: https://erpnext.com/
 license: GPL-3.0
 
@@ -98,7 +94,6 @@ authentik:
 lifecycle:
   post_compose:
     - wait_health: "http://127.0.0.1:{{ erpnext_port | default(8001) }}/api/method/frappe.ping"
-    - replay_api_calls: hooks/post_compose.yml
 
   post_blank: []
 
