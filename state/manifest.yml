@@ -489,7 +489,7 @@ services:
     container_name: iiab-martin-1
     health_check:
       type: exec
-      command: docker exec iiab-martin-1 wget -q --spider http://127.0.0.1:3000/health
+      command: docker exec iiab-martin-1 /usr/local/bin/martin health
       expect_rc: 0
       timeout_sec: 10
 
