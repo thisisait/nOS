@@ -32,7 +32,7 @@
 
 # ML-KEM in the WireGuard handshake needs >= tailscale_min_version on both ends (row
 # pqc-readiness, slice 3; ruling 2026-12-05). brew skips auto-updating casks unless greedy,
-# and `tailscale update` is refused on macOS. The upgrade restarts tailscaled: a short drop.
+# and `tailscale update` is refused on macOS. The upgrade quits the app; it is reopened below.
 - name: "[Tailscale] Read the installed version"
   ansible.builtin.command: "{{ _ts_bin }} version"
   register: _ts_ver
@@ -49,12 +49,31 @@
   when: (_ts_ver.stdout_lines | default(['0'], true) | first) is version(tailscale_min_version | default('0'), '<')
 
 - name: "[Tailscale] Upgrade the cask (ML-KEM needs >= {{ tailscale_min_version }})"
+  # A pkg cask: brew needs sudo (the homebrew role's pattern), and quits the running app.
   community.general.homebrew_cask:
     name: tailscale-app
     state: latest
     greedy: true
     update_homebrew: true   # local cask metadata lags (1.104.7 seen while the API had 1.106.4)
-  when: _ts_cask.rc | default(1) == 0
+    sudo_password: "{{ nos_sudo_password }}"
+  register: _ts_upgrade
+  failed_when: false        # the version re-read below says what happened
+  no_log: true
+  when:
+    - _ts_cask.rc | default(1) == 0
+    - (nos_sudo_password | default('') | length) > 0
+
+# brew never relaunches an app it upgraded: open it and wait for the node before reading it below.
+- name: "[Tailscale] Reopen the app and wait for the node"
+  ansible.builtin.shell: |
+    open -ga Tailscale || true
+    for _ in $(seq 30); do
+      case "$({{ _ts_bin | quote }} status --json 2>/dev/null)" in *'"BackendState": "Running"'*) exit 0 ;; esac
+      sleep 2
+    done
+  changed_when: false
+  failed_when: false
+  when: _ts_upgrade is changed
 
 - name: "[Tailscale] Re-read the version"
   ansible.builtin.command: "{{ _ts_bin }} version"
@@ -69,7 +88,7 @@
     msg: >-
       Tailscale is {{ _ts_ver2.stdout_lines | default(['unreadable'], true) | first }}, below
       {{ tailscale_min_version }}: no ML-KEM in the WireGuard handshake. The Homebrew cask may lag
-      the vendor; re-run `nos --tags tailscale` later, or update from the Tailscale menu.
+      the vendor, or no sudo password was given; re-run `nos --tags tailscale` later, or update from the Tailscale menu.
   when:
     - _ts_ver2 is not skipped
     - (_ts_ver2.stdout_lines | default(['0'], true) | first) is version(tailscale_min_version | default('0'), '<')

@@ -1,12 +1,16 @@
 ---
 # ssh client: the post-quantum hybrid key exchange first (row pqc-readiness, slice 2;
 # ruling 2026-12-05). Apple's /etc/ssh/crypto.conf heads the list with ecdh-sha2-nistp256;
-# ~/.ssh/config is read first, so a `^` list here wins and the classical rest stay as fallback.
+# ~/.ssh/config is read before it, so a `^` list here wins and the classical rest stay as fallback.
+# A `Host *` block at the END: a user's own Host block above it keeps its KexAlgorithms (first wins).
 # Reader: tools/crypto-status.py ("ssh client").
 
-# An unknown KexAlgorithms name is fatal to every ssh call (rc 255): name only what this ssh lists.
+# An unknown KexAlgorithms name is fatal to every ssh call (rc 255): name only what BOTH the
+# system ssh and the PATH ssh list (a Homebrew ssh may know more than /usr/bin/ssh).
 - name: "[ssh] Key exchanges this client knows"
-  ansible.builtin.command: ssh -Q kex
+  ansible.builtin.shell: set -o pipefail; comm -12 <(/usr/bin/ssh -Q kex 2>/dev/null | sort -u) <(ssh -Q kex 2>/dev/null | sort -u)
+  args:
+    executable: /bin/bash
   register: _ssh_kex
   changed_when: false
   failed_when: false
@@ -16,27 +20,26 @@
   ansible.builtin.set_fact:
     _ssh_pq: "{{ ['mlkem768x25519-sha256', 'sntrup761x25519-sha512'] | select('in', _ssh_kex.stdout_lines | default([])) | list }}"
 
-- name: "[ssh] Drop-in directory"
+- name: "[ssh] Is there a ~/.ssh/config"
+  ansible.builtin.stat:
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config"
+  register: _ssh_cfg
+
+- name: "[ssh] ~/.ssh exists, private"
   ansible.builtin.file:
-    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/nos.d"
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh"
     state: directory
     mode: "0700"
   when: _ssh_pq | length > 0
 
-- name: "[ssh] ML-KEM hybrid key exchange first"
-  ansible.builtin.copy:
-    dest: "{{ ansible_facts['env']['HOME'] }}/.ssh/nos.d/nos-pqc.conf"
-    mode: "0600"
-    content: |
-      # Managed by nOS (tasks/ssh-client-pqc.yml): post-quantum hybrids first, classical after.
-      KexAlgorithms ^{{ _ssh_pq | join(',') }}
-  when: _ssh_pq | length > 0
-
-- name: "[ssh] ~/.ssh/config includes the drop-ins (first line, so it is global)"
-  ansible.builtin.lineinfile:
+- name: "[ssh] ML-KEM hybrid key exchange first (or no block, when this ssh knows none)"
+  ansible.builtin.blockinfile:
     path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config"
-    line: "Include nos.d/*"
-    insertbefore: BOF
-    create: true
+    marker: "# {mark} nOS post-quantum key exchange (tasks/ssh-client-pqc.yml)"
+    block: |
+      Host *
+        KexAlgorithms ^{{ _ssh_pq | join(',') }}
+    state: "{{ 'present' if _ssh_pq | length > 0 else 'absent' }}"
+    create: "{{ _ssh_pq | length > 0 }}"
     mode: "0600"
-  when: _ssh_pq | length > 0
+  when: _ssh_pq | length > 0 or _ssh_cfg.stat.exists
