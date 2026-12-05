@@ -14,6 +14,9 @@ services:
   woodpecker-server:
     image: woodpeckerci/woodpecker-server:{{ woodpecker_version }}
     restart: unless-stopped
+    # The image runs as uid 1000; on Linux the bind-mounted data dir is the operator's, so any other
+    # uid (CI runner 1001) got "unable to open database file" and the server never came up (All-on 12-05).
+    user: "{{ ansible_facts['user_uid'] }}:{{ ansible_facts['user_gid'] }}"
     ports:
       - "127.0.0.1:{{ woodpecker_port | default(8060) }}:8000"
       - "127.0.0.1:{{ woodpecker_grpc_port | default(9060) }}:9000"
