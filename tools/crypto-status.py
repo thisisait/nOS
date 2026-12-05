@@ -181,6 +181,36 @@ def host_checks() -> list[dict]:
     return out
 
 
+def oidc_signing() -> dict:
+    """The key Authentik signs OIDC tokens with, from the JWKS Bone verifies against (public)."""
+    subj = "OIDC signing key"
+    try:
+        sys.path.insert(0, str(REPO / "tools"))
+        import nos_identity as ni
+        dom = ni.resolved(["authentik_domain"])["authentik_domain"]
+        url = f"https://{dom}/application/o/nos-state-manager/jwks/"   # as roles/pazny.bone bone_jwks_url
+        import urllib.request
+        keys = json.loads(urllib.request.urlopen(url, timeout=8).read()).get("keys") or []
+    except Exception as exc:                                    # noqa: BLE001 — a reader reports, never raises
+        return {"subject": subj, "verdict": "UNKNOWN", "why": [f"JWKS unread ({exc.__class__.__name__}: {exc})"]}
+    if not keys:
+        return {"subject": subj, "verdict": "UNKNOWN", "why": [f"{url}: no keys"]}
+    seen, weak = [], False
+    for k in keys:
+        if k.get("kty") == "RSA":
+            bits = (len(k.get("n", "")) * 6) // 8 * 8          # base64url digits -> bits, whole bytes
+            seen.append(f"RSA {bits} ({k.get('alg', '?')})")
+            weak |= bits < 3072
+        elif k.get("kty") == "EC":
+            seen.append(f"EC {k.get('crv')} ({k.get('alg', '?')})")
+            weak |= k.get("crv") != "P-384"
+        else:
+            seen.append(f"{k.get('kty')} {k.get('alg', '?')}")
+    return {"subject": subj, "verdict": "WEAK" if weak else "OK",
+            "why": [", ".join(seen) + ("; interim floor RSA-3072 / P-384" if weak else
+                                       "; ML-DSA waits for Authentik >= 2026.11 and Bone off PyJWT")]}
+
+
 def collect() -> dict:
     openssl, version = find_openssl()
     report: dict = {"sources_missing": [], "openssl": version}
@@ -205,7 +235,7 @@ def collect() -> dict:
     with ThreadPoolExecutor(max_workers=16) as pool:
         report["edge"] = list(pool.map(edge, hosts))
         report["ports"] = list(pool.map(lambda p: probe_port(openssl, p), ports))
-    report["host"] = host_checks()
+    report["host"] = host_checks() + [oidc_signing()]
     every = report["edge"] + report["ports"] + report["host"]
     report["counts"] = {v: sum(1 for r in every if r["verdict"] == v) for v in ORDER}
     return report
