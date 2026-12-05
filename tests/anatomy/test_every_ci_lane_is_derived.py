@@ -70,6 +70,8 @@ def test_every_stack_outside_core_has_one_lane_and_its_paths() -> None:
     # Ruling 2026-12-05: a row that refuses a local TLD (CI runs dev.local) may have no lane, but only
     # when the manifest DECLARES it and the tool REPORTS it (ci-tier-status prints it as NOT-CI).
     declared = {r["id"] for r in rows if r.get("needs_public_tld")}
+    # The exemption is a list the operator ruled, not a key any row may set (review 2026-12-05).
+    assert declared == {"smtp_stalwart"}, f"needs_public_tld outside the ruled set: {sorted(declared)}"
     assert {u["id"] for u in t.derive().get("untestable", [])} == declared, "an untestable row the tool does not report"
     rows = [r for r in rows if r["id"] not in declared]
     want = {_lane(r) for r in rows if r.get("stack") and r.get("install_flag") not in core}

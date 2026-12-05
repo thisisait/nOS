@@ -51,7 +51,7 @@ def collect(now: datetime | None = None) -> dict:
     runs = _gh("run", "list", "--workflow", "ci.yml", "--created", f">={since}", "--limit", "200",
                "--json", "databaseId,headSha,createdAt")
     if runs is None:
-        return {"lanes": lanes}
+        return {"lanes": lanes, "not_ci": _derive().get("untestable", [])}
     blind = False
     for name in lanes:
         lanes[name] = {"status": "RED", "detail": f"no green Bonus ({name}) since {since}"}
@@ -69,7 +69,7 @@ def collect(now: datetime | None = None) -> dict:
     for v in lanes.values():
         if blind and v["status"] == "RED":
             v.update(status="UNKNOWN", detail=v["detail"] + "; some runs unreadable")
-    return {"lanes": lanes}
+    return {"lanes": lanes, "not_ci": _derive().get("untestable", [])}
 
 
 def main() -> int:
@@ -82,7 +82,7 @@ def main() -> int:
         for name, v in report["lanes"].items():
             print(f"{v['status']:8} {name:20} {v['detail']}")
         # Declared, not hidden: a service no Bonus lane can run (state/manifest.yml needs_public_tld).
-        for u in _derive().get("untestable", []):
+        for u in report.get("not_ci", []):
             print(f"{'NOT-CI':8} {u['id']:20} no Bonus lane: {u['why']} (CI runs dev.local)")
     return 0
 
