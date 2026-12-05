@@ -24,6 +24,17 @@ type:
   - service
   - ui-extension
 
+depends_on:
+  - upstream: "service:authentik"
+    kind: data
+    via: >-
+      the SSO-Auth plugin reads OIDC discovery at authentik_domain (a local TLD: extra_hosts
+      host-gateway + mkcert, roles/pazny.jellyfin/templates/compose.yml.j2)
+    measured: "2026-12-05"
+    unenforced: >-
+      install_jellyfin does not turn Authentik on: without it no provider is written
+      (post.yml skips the SSO block) and Jellyfin keeps its own login only.
+
 requires:
   role: pazny.jellyfin
   feature_flag: install_jellyfin

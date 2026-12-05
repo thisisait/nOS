@@ -18,7 +18,7 @@
     "reflex": 54,
     "heartbeat": 1,
     "internal": 83,
-    "edges": 464
+    "edges": 465
   },
   "nodes": {
     "agent:conductor": {
@@ -3493,6 +3493,11 @@
       "from": "service:authentik",
       "to": "organ_system:gatehouse",
       "kind": "part_of"
+    },
+    {
+      "from": "service:authentik",
+      "to": "service:jellyfin",
+      "kind": "data"
     },
     {
       "from": "service:backrest",

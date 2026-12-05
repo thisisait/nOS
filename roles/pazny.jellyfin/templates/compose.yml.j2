@@ -20,6 +20,10 @@ services:
 {% endif %}
     environment:
       JELLYFIN_PublishedServerUrl: "https://{{ jellyfin_domain | default('media' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}"
+{% if install_authentik | default(false) and (tenant_domain_is_local | default(true) | bool) %}
+      # .NET reads every file in SSL_CERT_DIR (no hash links): the system bundle and the mkcert CA below.
+      SSL_CERT_DIR: "/etc/ssl/certs"
+{% endif %}
     volumes:
       - {{ jellyfin_config_dir }}:/config
       - {{ jellyfin_cache_dir }}:/cache
