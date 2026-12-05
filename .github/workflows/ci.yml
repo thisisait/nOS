@@ -949,16 +949,18 @@ jobs:
 
       # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
       # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.
-      - name: Read the Planetiler pin.
+      - name: Read what the base map is built from.
         id: maps
+        # Through the layer helper (test_config_d_is_one_layer_set): region, languages and the pin make the map.
         run: |
-          echo "planetiler=$(sed -n 's/^maps_planetiler_version: *"\([^"]*\)".*/\1/p' default.config.yml)" >> "$GITHUB_OUTPUT"
+          pip3 install -q pyyaml
+          python3 -c "import sys; sys.path.insert(0, 'tools'); import nos_identity as n; d = n.default_config(); print('key=' + '-'.join(str(d[k]) for k in ('maps_region', 'maps_languages', 'maps_planetiler_version')).replace(',', '.'))" >> "$GITHUB_OUTPUT"
 
       - name: Restore the offline base map.
         uses: actions/cache@v6
         with:
           path: ~/nos-cache/maps/planetiler/*.pmtiles
-          key: maps-${{ hashFiles('config.d/70-geo.yml') }}-planetiler-${{ steps.maps.outputs.planetiler }}
+          key: maps-${{ steps.maps.outputs.key }}
 
       # Core plus the stack's derived flags; thalamus is macOS-only (see integration-linux).
       - name: Converge core plus the stack.
@@ -1130,16 +1132,18 @@ jobs:
 
       # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
       # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.
-      - name: Read the Planetiler pin.
+      - name: Read what the base map is built from.
         id: maps
+        # Through the layer helper (test_config_d_is_one_layer_set): region, languages and the pin make the map.
         run: |
-          echo "planetiler=$(sed -n 's/^maps_planetiler_version: *"\([^"]*\)".*/\1/p' default.config.yml)" >> "$GITHUB_OUTPUT"
+          pip3 install -q pyyaml
+          python3 -c "import sys; sys.path.insert(0, 'tools'); import nos_identity as n; d = n.default_config(); print('key=' + '-'.join(str(d[k]) for k in ('maps_region', 'maps_languages', 'maps_planetiler_version')).replace(',', '.'))" >> "$GITHUB_OUTPUT"
 
       - name: Restore the offline base map.
         uses: actions/cache@v6
         with:
           path: ~/nos-cache/maps/planetiler/*.pmtiles
-          key: maps-${{ hashFiles('config.d/70-geo.yml') }}-planetiler-${{ steps.maps.outputs.planetiler }}
+          key: maps-${{ steps.maps.outputs.key }}
 
       # thalamus is macOS-only (see integration-linux).
       - name: Install every known-good service.
