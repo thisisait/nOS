@@ -53,6 +53,7 @@
     name: tailscale-app
     state: latest
     greedy: true
+    update_homebrew: true   # local cask metadata lags (1.104.7 seen while the API had 1.106.4)
   when: _ts_cask.rc | default(1) == 0
 
 - name: "[Tailscale] Re-read the version"

@@ -4,11 +4,24 @@
 # ~/.ssh/config is read first, so a `^` list here wins and the classical rest stay as fallback.
 # Reader: tools/crypto-status.py ("ssh client").
 
+# An unknown KexAlgorithms name is fatal to every ssh call (rc 255): name only what this ssh lists.
+- name: "[ssh] Key exchanges this client knows"
+  ansible.builtin.command: ssh -Q kex
+  register: _ssh_kex
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "[ssh] The hybrids to put first"
+  ansible.builtin.set_fact:
+    _ssh_pq: "{{ ['mlkem768x25519-sha256', 'sntrup761x25519-sha512'] | select('in', _ssh_kex.stdout_lines | default([])) | list }}"
+
 - name: "[ssh] Drop-in directory"
   ansible.builtin.file:
     path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config.d"
     state: directory
     mode: "0700"
+  when: _ssh_pq | length > 0
 
 - name: "[ssh] ML-KEM hybrid key exchange first"
   ansible.builtin.copy:
@@ -16,7 +29,8 @@
     mode: "0600"
     content: |
       # Managed by nOS (tasks/ssh-client-pqc.yml): post-quantum hybrids first, classical after.
-      KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512
+      KexAlgorithms ^{{ _ssh_pq | join(',') }}
+  when: _ssh_pq | length > 0
 
 - name: "[ssh] ~/.ssh/config includes the drop-ins (first line, so it is global)"
   ansible.builtin.lineinfile:
@@ -25,3 +39,4 @@
     insertbefore: BOF
     create: true
     mode: "0600"
+  when: _ssh_pq | length > 0
