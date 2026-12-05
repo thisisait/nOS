@@ -1602,11 +1602,10 @@ landing_version: "{{ apex_version }}"   # the same pinned nginx (tag + digest)
 landing_title: "nOS — {{ tenant_domain | default('dev.local') }}"
 landing_host_note: ""                   # one host-specific paragraph (config.yml)
 landing_contact: ""                     # who to ask, as text (config.yml)
-# nginx stable-alpine. The tag says what we meant, the digest says what we get
-# (mcp_gateway precedent). Digest is the multi-arch INDEX (arm64 + amd64).
-# Asked at the source registry (Docker Hub library/nginx), 2026-11-21: 1.30.7 fixes the six HIGH
-# advisories against 1.30.6 (CVE-2026-113425, -118899, -121810, -123007, -123633, -123634; advisory-status).
-apex_version: "1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3"
+# nginx MAINLINE-alpine (1.31, operator ruling 2026-12-05). The tag says what we meant, the digest
+# what we get; digest is the multi-arch INDEX (arm64 + amd64), Docker Hub library/nginx 2026-12-05.
+# 1.31.10 = 1.31 head, fixes CVE-2026-132779 (ssl_early_data; 1.30.7 lacks it). nginx -t green.
+apex_version: "1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
 
 # ==============================================================================
 # KEAP – Knowledge Explorer and Preserver (where nOS keeps its memory)
