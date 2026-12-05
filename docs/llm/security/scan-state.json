@@ -1,9 +1,9 @@
 {
   "initialized_at": "2026-04-08T12:00:00Z",
-  "last_full_scan": "2026-11-26T02:26:50Z",
-  "last_advisory_check": "2026-11-26T03:14:32+01:00",
+  "last_full_scan": "2026-12-05T02:36:50Z",
+  "last_advisory_check": "2026-12-01T03:10:42+01:00",
   "last_remediation_applied": "2026-04-09T12:00:00Z",
-  "scan_cycle": 117,
+  "scan_cycle": 125,
   "scanner_version": "2.0.0",
   "config": {
     "batch_size": 5,
@@ -17,14 +17,14 @@
   },
   "components": {
     "traefik": {
-      "last_checked": "2026-11-24T03:11:06+01:00",
-      "last_cve_scan": "2026-11-24T03:11:06+01:00",
+      "last_checked": "2026-12-05T03:13:04+01:00",
+      "last_cve_scan": "2026-12-05T03:13:04+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-24T03:11:06+01:00",
-      "findings_count": 22,
+      "last_attack_probe": "2026-12-05T03:13:04+01:00",
+      "findings_count": 24,
       "status": "scanned",
-      "notes": "Cycle-114 (default_credentials_test). Live v3.7.19. No published advisory lists 3.7.19 as affected (newest batch 2026-11-12, fixed 3.7.18). +REM-376 MEDIUM: Brotli writer memory, fixed in 3.7.20 (2026-11-23), no advisory. PROBE: MITIGATED: no basicAuth or digestAuth middleware in the role templates, api.insecure false, GET 127.0.0.1:8082/api/rawdata returns 404. The opt-in dashboard route was not exercised. REM-162/238/339/341 not re-measured.",
-      "last_scan_attempt": "2026-11-19T03:10:55+01:00"
+      "notes": "Cycle-124 (docker_escape_paths). +REM-406 LOW. CVE: v3.7.20 (2026-11-23, Docker Hub 2026-11-24) is still the newest 3.7 patch (v3.7.21 returns 404; v3.8.0 is a new minor); the newest repo GHSAs are still the three of 2026-11-24 (REM-376 carries GHSA-3rh5-223h-cpwr). cve.now CVE-2026-137478 to 137482 (published 2026-11-26; NTLM bypass, zstd memory, sanitizePath, BasicAuth, Ingress NGINX header trust) are fixed in 3.7.18: N/A at 3.7.19. OSV for v3.7.19 returned 0 although GHSA-3rh5 lists 3.7.19, so OSV is not clearance. PROBE: measured uid 0, CapEff 00000000a80425fb, NoNewPrivs 0, writable rootfs, four networks (gated_b2b_net, gated_net, infra_infra_net, shared_net), ip_unprivileged_port_start 0; rw bind /var/log/traefik is vestigial (host dir empty; logs go to stdout since 2026-08-31). Docker provider endpoint is the infra proxy (v0.5.0; ACL CONTAINERS, IMAGES, VOLUMES, NETWORKS, INFO, EVENTS, SERVICES, TASKS, VERSION, PING = 1; POST, BUILD, EXEC = 0), so REM-318's secret-harvest reach stands (membership and ACL re-read, endpoint not called). THEORETICAL, REM-406. The other proxy (iiab-watchtower-socket-proxy-1, POST=1) is alone with watchtower on iiab_watchtower_sock; watchtower has no HTTP API variable: MITIGATED. Restart: container created 2026-11-21 but StartedAt 2026-12-04T18:09:17Z, RestartCount 0, OOMKilled false; docker events returned nothing for 48 h; cause NOT established. Traefik plugins and experimental blocks: none found in traefik.yml.j2 by grep. || PREVIOUS: Cycle-119 (supply_chain_freshness). Live v3.7.19. THREE advisories published 2026-11-24T08:47Z, after the cycle-114 run, list 3.7.19; all fixed in 3.7.20 (on Docker Hub; v3.7.21 returns 404; v3.8.0 is a new minor). (1) GHSA-3rh5-223h-cpwr HIGH, Brotli memory exhaustion: this IS REM-376: not duplicated; amended this cycle to HIGH with the GHSA. Live middlewares.yml still has compress: {}; EXPLOITABLE by inference (cycle-114 saw br served anonymously), no load test. https://github.com/traefik/traefik/security/advisories/GHSA-3rh5-223h-cpwr (2) GHSA-9657-c2gv-wjpj MEDIUM, trailing-dot TLS-option bypass: MITIGATED/N/A, no clientAuth in live dynamic config; becomes relevant if traefik_origin_pull_enabled is turned on before the bump. https://github.com/traefik/traefik/security/advisories/GHSA-9657-c2gv-wjpj (3) GHSA-42x2-976f-ph52 MEDIUM, unredacted provider secrets: N/A, log INFO, sendAnonymousUsage false, no docker password or http provider. https://github.com/traefik/traefik/security/advisories/GHSA-42x2-976f-ph52 CVE-2026-121966 is fixed in 3.7.16. PROBE: Docker Official Image, tag without digest (REM-207); local digest equals the current v3.7.19 index digest; image 15 days old; go1.27.4. Alpine 3.24.4 OSV: openssl 3.5.9-r0 (5 ids, fixed 3.5.9-r1) and zlib 1.3.2-r1 (ALPINE-CVE-2026-4738; fix field not usable); the v3.7.20 SBOM has the same two versions. THEORETICAL, low reach by inference (Go binary; healthcheck is plain http). +REM-391 MEDIUM (socket proxy). nginx traefik.conf vhost is legacy and not served (MITIGATED).",
+      "last_scan_attempt": "2026-12-04T03:04:15+01:00"
     },
     "nginx": {
       "last_checked": "2026-10-14T04:15:22+02:00",
@@ -37,23 +37,23 @@
       "last_scan_attempt": "2026-10-14T04:19:32+02:00"
     },
     "authentik": {
-      "last_checked": "2026-11-25T03:14:49+01:00",
-      "last_cve_scan": "2026-11-25T03:14:49+01:00",
+      "last_checked": "2026-11-30T03:00:44+01:00",
+      "last_cve_scan": "2026-11-30T03:00:44+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-25T03:14:49+01:00",
-      "findings_count": 12,
+      "last_attack_probe": "2026-11-30T03:00:44+01:00",
+      "findings_count": 13,
       "status": "scanned",
-      "notes": "Cycle-115 (ssrf_vector_analysis). +REM-377 HIGH (DRF 3.17.1 Accept-header CPU DoS; THEORETICAL, not reproduced), +REM-380 LOW (certifi, emSign G3; vendor CRITICAL). Newer: 2026.8.6 (2026-11-20, dependency updates, no GHSA); repo advisories still top out at the 2026-09-09 wave. OSV over the 171 container distributions has many more dependency hits; only DRF, PyJWT, anyio (CRITICAL CVE-2026-63374, N/A: httpx only in the unused Entra provider, non-ASCII hosts) and certifi were traced; the other HIGH hits were not. SSRF MITIGATED: 1 source (built-in), 0 OAuth sources, notification transports local+email with no webhook URL, 0 SCIM and 0 SAML providers, 0 OAuth2 logout URIs; password-policy and SMS/captcha sinks need admin configuration; avatar mode 'gravatar,initials' issues a HEAD to a fixed host.",
+      "notes": "Cycle-120. Live 2026.5.9 (server, worker). CVE: the 2026-11-25 wave (11 GHSAs: 3 critical GHSA-jw8g-8f5p-9pwm, GHSA-hp5v-fgcf-jhrh, GHSA-55mc-jpww-xm3p; 7 high; 1 medium) lists 2026.5.9 as fixed, so no row; no queue row had recorded it. Current containers were created 2026-11-26T20:18Z; logs were NOT reviewed for the time between publication and upgrade (GHSA-hp5v affects all deployments, session takeover). cve.now: nothing since 2026-11-24. Source: https://github.com/goauthentik/authentik/security/advisories . For the resolver: REM-377 floor looks satisfied (DRF 3.18.3; interim edge limits not checked); REM-380 certifi 2026.10.19 in both (system store not checked). +REM-395. PROBE at edge, MITIGATED: admin API reads tried 403, userinfo 401, initial-setup access denied, default enrollment and recovery flows 404, source-enrollment, password-change and user-settings denied. Public: /api/v3/schema/ (states 2026.5.9, extra channel for REM-331; 0.08-0.15 s, 2 samples), root/config, brands/current, health, authentication flow. The 7 flow-executor GETs may have left anonymous sessions (see REM-343, not re-measured).",
       "last_scan_attempt": "2026-11-20T03:23:19+01:00"
     },
     "grafana": {
-      "last_checked": "2026-11-25T03:14:49+01:00",
-      "last_cve_scan": "2026-11-25T03:14:49+01:00",
+      "last_checked": "2026-11-30T03:00:44+01:00",
+      "last_cve_scan": "2026-11-30T03:00:44+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-25T03:14:49+01:00",
+      "last_attack_probe": "2026-11-30T03:00:44+01:00",
       "findings_count": 17,
       "status": "scanned",
-      "notes": "Cycle-115 (ssrf_vector_analysis). +REM-378 MEDIUM provisional (12.4.16). SSRF: REM-355 relay path re-measured as present (Loki and Tempo still access=proxy, both /ready reachable, no COOKIE_SAMESITE env in the container); no shutdown fired. CVE-2026-106472 (Prometheus resource API SSRF) applies to 12.4.14 and is fixed from 12.4.15: THEORETICAL, all 5 org users are Admin. frser-sqlite is the only SQL plugin; no service accounts. CVE-2026-10084, -87956, -110337 N/A (Enterprise SAML, plugins not installed).",
+      "notes": "Cycle-120. Live 12.4.16 = pin. CVE: no newer 12.4 release in the GitHub list; no grafana/grafana repo advisory since 2026-11-15; cve.now since 2026-11-24 shows only CVE-2026-10084 (Enterprise SAML, N/A); web search showed no November advisory; Two IDs from the web search were checked, neither applies to 12.4.16: CVE-2026-103506 (vendor page: 13.2 only, with the experimental kubernetesSsoSettingsApi toggle; https://grafana.com/security/security-advisories/cve-2026-103506) and CVE-2026-33379 (CNA record: 12.4.0 up to the 12.4.4 fix; https://cve.now/CVE-2026-33379; the grafana.com URL tried returned 404). The vendor advisory index was not read in full. For the resolver: REM-356 and REM-378 version legs look satisfied. PROBE: no new row. Anonymous edge API reads tried (org, search, datasources, plugins, snapshots, home dashboard, live/ws, /apis, featuremgmt, settings, user, alerting, rules) 401; pprof, render, ofrep, openapi/v2 and v3 redirect to login; a random public-dashboard token 404 (existing public dashboards not enumerated). Still open: /api/health (REM-301) and /metrics with build_info 12.4.16 and user and dashboard totals (REM-330 stands). Also 200: /public/openapi3.json (API spec, 218 paths; only info and path count read), /swagger, /signup and /invite pages, signup/options; GF_USERS_ALLOW_SIGN_UP=false, no signup POST sent. REM-355 and REM-369 not re-measured.",
       "last_scan_attempt": "2026-11-20T03:23:19+01:00"
     },
     "portainer": {
@@ -77,13 +77,13 @@
       "last_scan_attempt": "2026-10-12T04:06:40+02:00"
     },
     "gitea": {
-      "last_checked": "2026-11-23T03:09:38+01:00",
-      "last_cve_scan": "2026-11-23T03:09:38+01:00",
+      "last_checked": "2026-12-03T03:00:40+01:00",
+      "last_cve_scan": "2026-12-03T03:00:40+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-23T03:09:38+01:00",
+      "last_attack_probe": "2026-12-03T03:00:40+01:00",
       "findings_count": 15,
       "status": "scanned",
-      "notes": "Cycle-113 (version_header_leakage). Vendor list CLEAN at live 28.4.0: no release or advisory after 2026-11-15, and every listed range ends at 28.3.0 or lower. NEW from the embedded modules: REM-374 (klauspost/compress 1.20.0, CVE-2026-116591). OSV package-level hits GO-2025-4261, GO-2026-6080 and GO-2026-6433 (CVE-2026-60004, KEV) are noise: open-ended ranges on the old module path, fixed at or below 1.27.x. Alpine 3.24.4 layer: openssl 3.5.9-r0 (five CVEs, fixed r1: QUIC, CMS, AES-GCM-SIV), gnutls 3.8.13-r0 (three, 2026-11-19, only gnupg-dirmngr uses it) and libxml2 2.13.9-r2 (gettext only). None is on a path gitea, sshd or git uses, so not filed. KEV OpenSSH CVE-2026-123158 is at its REM-363 floor (10.3_p1-r2), and all REM-363 floors are met, owner to re-verify. PROBE: REM-352 unchanged, EXPLOITABLE as disclosure: footer and /api/v1/version give 28.4.0 anonymously through Cloudflare, swagger is open. /metrics 401 (MITIGATED), /api/healthz has no version, /v2/ 401 gives only the registry protocol version, no X-Powered-By.",
+      "notes": "Cycle-123 (ssrf_vector_analysis). CVE: live 28.4.0 is the latest release (v28.4.0, 2026-11-15) and no advisory was published after 2026-11-15 (gh api). The 2026-11-01 and 2026-11-15 waves (about 40 GHSAs: e.g. GHSA-6m4f-m9vc-7946 / CVE-2026-125423 HIGH auto-init hook overwrite; GHSA-frjx-8pcw-8c9q / CVE-2026-123006 HIGH password-hash exposure via /repo/search; GHSA-5mx6-8rwm-52wf / CVE-2026-123002 HIGH TOTP brute force; GHSA-qcgm-ggp8-22qc / CVE-2026-116289 CRITICAL runner registration with a public-only token) are patched in 28.3.0 or 28.4.0 per the advisories' patched_versions: NOT AFFECTED at live, no row. CVE-2026-34966 and CVE-2026-22874 (SSRF allow-list bypasses) are N/A at 28.4.0. OSV Go gitea.dev 28.4.0: 0. VECTORS (source read at v28.4.0, modules/egress): webhooks (any repo owner; SSO accounts auto-create because ALLOW_ONLY_EXTERNAL_REGISTRATION=true), migrations and pull mirrors (DISABLE_MIGRATIONS unset; whether any mirror exists was not checked), OAuth2 discovery (admin-set) and avatars (OFFLINE_MODE=true). All go through a lax-mode egress policy with a dial-time check on the resolved IP (DNS rebinding and redirects covered), reserved ranges denied, and private/loopback/ULA targets denied unless an IP or CIDR allow entry matches: SSRF to private targets = MITIGATED, fail-closed. UNRESOLVED, NOT FILED: ALLOWED_HOST_LIST=ci.pazny.eu,auth.pazny.eu is hostname-only; both resolve in-container to restricted addresses (192.168.1.64 and fdc4:f303:9324::254), and WithLocalNeedsIPAllow makes a hostname match insufficient (policy.go allowCheck), so by source the Woodpecker hook and the Authentik OIDC fetch are denied, which contradicts the compose comment. Live evidence disagrees with that reading: no denial string in 7 days of Warn logs, and Authentik recorded authorize_application events for Gitea on 11-29 (5) and 12-02 (4) after the 11-27 start; nothing was exercised, so confidence is low. Either way it is the safe direction. TRAP for whoever fixes it: in lax mode a portless allow entry covers ports 0-65535 (defaultPorts), so adding the LAN IP or a CIDR would open every host-gateway port to webhooks, whose delivery history shows the response (REM-358 and REM-214 class); use host:port entries such as 192.168.1.64:443. Observation, not investigated: slow-SQL warnings up to 12m11s on CountUsers in the 7-day log. REM-180/316/352/363/374 stand. LIKELY LIVE-SATISFIED on the version leg, owner to re-verify (status untouched): REM-244, REM-294, REM-303.",
       "last_scan_attempt": "2026-11-18T03:25:56+01:00"
     },
     "nextcloud": {
@@ -97,23 +97,23 @@
       "last_scan_attempt": "2026-10-09T04:07:04+02:00"
     },
     "wordpress": {
-      "last_checked": "2026-11-22T03:00:27+01:00",
-      "last_cve_scan": "2026-11-22T03:00:27+01:00",
+      "last_checked": "2026-12-02T03:09:51+01:00",
+      "last_cve_scan": "2026-12-02T03:09:51+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-22T03:00:27+01:00",
-      "findings_count": 10,
+      "last_attack_probe": "2026-12-02T03:09:51+01:00",
+      "findings_count": 11,
       "status": "scanned",
-      "notes": "Cycle-112 (unauthenticated_endpoint_scan). CVE: the WordPress 7.1.5 security release (2026-11-18; 20 fixes including an unauthenticated Template Part privesc to RCE, unauthenticated stored XSS via comment shortcodes, an unauthenticated XML-RPC pingback DoS and unauthenticated private-term disclosure; no CVE IDs at publication) is LIVE. Core version.php reads 7.1.5 with mtime 2026-11-18T17:59:42Z, 51 min after the 17:08Z release (confirmed: site option auto_core_update_notified = success 7.1.5 at 2026-11-18T17:59:43Z, and the image copy /usr/src/wordpress is dated 16:07Z, since the image tag only reached 7.1.5 at the 2026-11-21 18:00Z container recreate). The exposure window was about 51 min. Not a compromise review: logs were not read. PHP 8.3.37 (built 2026-11-19) covers PHP2Shell CVE-2026-109618/109619 (fixed 8.3.36) and the 2026-11-19 wave (CVE-2026-129289 FPM smuggling, CVE-2026-115560 session serializer and others). Not checked this cycle: Apache 2.4.71 advisories, and plugin and theme CVEs (akismet, openid-connect-generic, secure-custom-fields, generatepress). REM-302 dispositioned resolved by the owner on 2026-11-21. PROBE through the public edge: xmlrpc inert, ?author=N redirects to home, users sitemap lists IDs only, install.php \"Already Installed\", uploads and wp-includes listings 403, /.env, /.git and debug.log not served. templates, global-styles, abilities, settings, menus and widgets all answer 401 to anonymous callers. +REM-373 LOW: the REM-114 user-enum filter is bypassed by ?rest_route=/wp/v2/USERS (core matches routes case-insensitively) and by posts&_embed=author, disclosing admin and nos-devlog-bot. wp-login.php still offers the local password form next to OIDC. REM-311 still live (generator 7.1.5, X-Powered-By PHP/8.3.37, Server Apache/2.4.71). REM-326/336 stand.",
-      "last_scan_attempt": "2026-11-17T03:14:38+01:00"
+      "notes": "Cycle-122 (default_credentials_test). LIVE core 7.1.5 = latest (api.wordpress.org version-check offers 7.1.5; 7.0.9 and 6.9.12 are the maintenance branches). +REM-402 MEDIUM, latent: plugin daggerhart-openid-connect-generic 3.11.3 is affected by GHSA-j5hg-4fgw-54f9 (vendor HIGH 7.4, link-by-email or by user name) and GHSA-3c72-wh2r-58jv (MEDIUM 4.2, login CSRF); 3.11.6 (2026-12-01) is current, 3.11.4 and 3.11.5 are GHSA-wf5x-4hv8-m3hw. The live settings have Link Existing Users and Identify with User Name on, and 'admin' (id 1) and nos-devlog-bot are not IdP-linked; Authentik 2026.5.9 (docker ps) has the tenant default set to forbid user-name and email edits (per-user and per-group overrides not checked) and has no user named admin or nos-devlog-bot, so it is not exploitable today. OSV Packagist returns 0 for the plugin at 3.11.3 and cve.now has no match (no CVE IDs exist). Not checked: advisories for akismet 5.7.2 (current on wordpress.org) and secure-custom-fields 6.9.9 (6.9.10 was published 2026-11-20), Apache 2.4.71, and delegated Authentik roles. PROBE (passwords) MITIGATED. All 9 wp_users hold $wp$ bcrypt hashes and none matches the defaults list (admin, password, wordpress, changeme, admin123, 12345678, letmein, Password1, wp-admin, root, test, plus the login and login+123); no hash was printed. The default login NAME 'admin' remains (wordpress_admin_user default; administrator); administrators are admin, akadmin, pazny and nos-tester; users_can_register=0, default_role=subscriber. wp-login.php is public through Cloudflare (curl --resolve to 188.114.96.9: 200, server: cloudflare, cf-cache-status DYNAMIC, cf-ray ...-VIE; local form plus OpenID button). On the loopback origin, two failed POSTs (a made-up name, then admin with a wrong password) showed the login-error oracle: 'The username ... is not registered on this site' versus 'The password you entered for the username admin is incorrect'. nos-hardening.php has no login_errors filter, and no limiter plugin is installed. This extends REM-373 (public names, local form, no throttle; see REM-326) and was not refiled. Controls requested by hostname from the host (the Cloudflare path was measured only for wp-login.php) still hold: xmlrpc.php 405, ?author=1 301 to the home page; REST /wp-json/wp/v2/users answers 301 to the trailing-slash form (the follow-up was not measured). REM-311/326/336/373 stand.",
+      "last_scan_attempt": "2026-12-02T03:23:01+01:00"
     },
     "n8n": {
-      "last_checked": "2026-11-26T03:14:32+01:00",
-      "last_cve_scan": "2026-11-26T03:14:32+01:00",
+      "last_checked": "2026-12-01T03:10:42+01:00",
+      "last_cve_scan": "2026-12-01T03:10:42+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-26T03:14:32+01:00",
-      "findings_count": 13,
+      "last_attack_probe": "2026-12-01T03:10:42+01:00",
+      "findings_count": 14,
       "status": "scanned",
-      "notes": "Cycle-116 (docker_escape_paths). CVE CLEAN AT LIVE n8nio/n8n:2.47.7. The newest repo GHSAs are the 2026-11-13 wave; their CVE ids (CVE-2026-130166 = GHSA-m7qq, CVE-2026-130167 = GHSA-q8rc) were assigned 11-23, both fixed by 2.47.6. CVE-2026-126384 (GraphicsMagick in Edit Image) is fixed in 2.45.5. OSV npm n8n@2.47.7 returns 0. Malicious npm package n8n-nodes-social-tiktok (MAL-2026-20343, 11-23): N/A, ~/n8n/nodes/package.json has no dependencies. Upstream stable is now 2.49.6 (2026-11-25); the bi-weekly disclosure is expected around 11-27. PROBE re-measured: uid 1000, pid 1 CapEff=0, no setuid binaries, no socket, docker-socket-proxy NXDOMAIN, single rw bind ~/n8n. REM-358 STILL PRESENT: N8N_SSRF_ALLOWED_IP_RANGES=192.168.65.254/32,fdc4:f303:9324::254/128, with extra_hosts keap+auth to host-gateway. No new row. REM-202/253/310/324/349/358 stand; REM-349's floor is met (owner to close).",
+      "notes": "Cycle-121 (version_header_leakage). +REM-398 HIGH: 2.48.8 affected by GHSA-w6f8 (vm isolate engine active), also GHSA-p3cc; fix 2.49.9. PROBE, not filed: anonymous GET / carries meta n8n:config:sentry, base64 JSON with release n8n@2.48.8, on loopback and from a peer: EXPLOITABLE as disclosure. Edge / and /rest/settings 302 to Authentik: MITIGATED. Anonymous /rest/settings (settingsMode public) showed no version field; /metrics 404; /healthz status only. No row because in-container dist/commands/start.js generateConfigTags writes the tag unconditionally (no off switch seen there); the controls are the edge gate, peer network reach and patch currency. N8N_SSRF_ALLOWED_IP_RANGES env key still present (value not re-read; REM-358).",
       "last_scan_attempt": "2026-11-26T03:14:32+01:00"
     },
     "openwebui": {
@@ -137,13 +137,13 @@
       "last_scan_attempt": "2026-10-13T04:03:41+02:00"
     },
     "vaultwarden": {
-      "last_checked": "2026-11-23T03:09:38+01:00",
-      "last_cve_scan": "2026-11-23T03:09:38+01:00",
+      "last_checked": "2026-12-03T03:00:40+01:00",
+      "last_cve_scan": "2026-12-03T03:00:40+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-23T03:09:38+01:00",
-      "findings_count": 12,
+      "last_attack_probe": "2026-12-03T03:00:40+01:00",
+      "findings_count": 13,
       "status": "scanned",
-      "notes": "Cycle-113 (version_header_leakage). CVE: nothing new. Live 1.37.5 is the newest release, so REM-353's close condition is met (REM-261/291/338 are resolved in dispositions). Cargo.lock 1.37.5 via OSV (656 crates): url 2.5.8 RUSTSEC-2026-0592 (2026-11-20, process-abort stack overflow in Url::origin) is NOT reachable: the only user-controlled caller is webauthn-rs-core 0.5.5 origins_match, which rejects a scheme other than https before calling origin(). lettre 0.11.23 (six, SMTP) N/A, no SMTP env is set. libsqlite3-sys CVE-2026-119375 is local-file only. rsa, crypto-bigint, ref-swap and the unmaintained notices are low. Debian 13.7 layer: zlib DSA-6613-1 is missing, openssl has 12 CVEs with no Debian fix, plus libpq, krb5 and mariadb client CVEs. The client libraries are loaded but idle (SQLite backend), and the openssl set (CMS, QUIC, DTLS, DANE, Suite B, AES-GCM-SIV, PEM stack) was judged off the TLS-client path by description, not by tracing. Not filed. Not checked: severities of the 48 libpq and 28 mariadb records. PROBE: REM-353 unchanged, EXPLOITABLE as disclosure: /api/version 1.37.5, /api/config gitHash, /vw-version.json web vault 2026.10.1. Server: Rocket without a version on the LAN edge, masked by Cloudflare. Signup check: /api/config says disableUserRegistration=false because mail is off and invitations are allowed, but SIGNUPS_ALLOWED=false is live with no config.json override, and accounts.rs refuses uninvited addresses (MITIGATED; residual THEORETICAL: with mail off, whoever knows a pending invited address can claim it; the invitations table was not read). SCANNER NOTE: the OIDC client secret was printed into the session transcript by a too-broad env grep; rotate it. REM-210/293 stand.",
+      "notes": "Cycle-123 (ssrf_vector_analysis). CVE: nothing new. 1.37.5 (2026-11-01) is still the latest; the newest repo GHSAs (2026-10-28) are fixed in 1.37.4; CVE-2026-47160 (icon SSRF numeric-IP bypass, fixed 1.36.0) and CVE-2026-116678 (icon SSRF second-stage IP-literal bypass, fixed 1.37.0) are N/A at 1.37.5. OSV crate query for 1.37.5: 0. VECTORS: (1) icon fetch /icons/{domain}/icon.png is ANONYMOUS at the edge (traefik_auth_modes.vaultwarden=oidc, so no forward-auth: /icons/ answers 404 from the app, not a 302); default internal icon service, no ICON_* or DISABLE_ICON_DOWNLOAD in the env, no config.json override, no icon_cache directory yet. Two SSRF bypass rounds shipped back to back, both included in 1.37.5: MITIGATED by version; not exercised, because a live fetch writes to /data/icon_cache. The hardening lever (DISABLE_ICON_DOWNLOAD or ICON_SERVICE) is already in REM-338, so no new row. (2) SSO discovery, SSO_AUTHORITY=https://auth.pazny.eu/application/o/vaultwarden/ is an operator-set fixed target: THEORETICAL. (3) The admin panel (reachable at the edge, REM-210) can change SMTP settings and send a test mail, an arbitrary TCP-connect primitive after an ADMIN_TOKEN compromise: THEORETICAL, bounded by REM-210. (4) No SMTP_*, PUSH_* or proxy variables are set, so no mail or push egress. Signups are off (SIGNUPS_ALLOWED=false); SSO_ONLY=false. Container runs on iiab_net and shared_net. REM-210/293/353/387 stand. LIKELY LIVE-SATISFIED on the version leg, owner to re-verify (status untouched): REM-261, REM-291, REM-338, REM-353 (live 1.37.5). CARRIED OVER from cycle-113: the OIDC client secret was printed into that session transcript; rotate it if not yet done.",
       "last_scan_attempt": "2026-11-18T03:25:56+01:00"
     },
     "freepbx": {
@@ -157,43 +157,43 @@
       "last_scan_attempt": "2026-10-12T04:06:40+02:00"
     },
     "mariadb": {
-      "last_checked": "2026-11-24T03:11:06+01:00",
-      "last_cve_scan": "2026-11-24T03:11:06+01:00",
+      "last_checked": "2026-12-05T03:13:04+01:00",
+      "last_cve_scan": "2026-12-05T03:13:04+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-24T03:11:06+01:00",
+      "last_attack_probe": "2026-12-05T03:13:04+01:00",
       "findings_count": 9,
       "status": "scanned",
-      "notes": "Cycle-114 (default_credentials_test). Live 11.8.9. REM-368 stands: mariadb:11.8.10 is still 404 on Docker Hub (2026-11-24). CVE-2026-107814, 107815, 107818, 107821, 107822 and 107823 are fixed at 11.8.9 per cve.org. No newer MariaDB Server CVE in cve.now since 2026-11-10. PROBE: MITIGATED in the templates: the root password and the app and mysqld_exporter passwords defined in default.credentials.yml are HKDF-derived; live mariadb_root_password is 43 chars and not _pw_-shaped. Live accounts were not read this cycle. REM-217 and REM-306 not re-measured.",
-      "last_scan_attempt": "2026-11-19T03:10:55+01:00"
+      "notes": "Cycle-124 (docker_escape_paths). CVE: live 11.8.9. cve.now CVE-2026-144663 (WSREP key serialization stack overflow, HIGH 7.7, fixed 11.8.6), CVE-2026-144664 (Spider, MEDIUM 6.0, fixed 11.8.6) and CVE-2026-144662 (CONNECT OEM table, MEDIUM 5.9, fixed 11.8.7), all published 2026-12-04: fixed below 11.8.9, N/A by version; whether Galera, Spider or CONNECT are present was not checked. The MariaDB/server repo list is unchanged (newest 2026-11-13). mariadb:11.8.10 on Docker Hub was re-pushed 2026-12-02T08:36Z, digest sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24; REM-368 records sha256:73c35e84...a18088 from 2026-11-28, so its digest is stale (status untouched, not amended); the 11.8 tag was not compared. PROBE: pid 1 is mariadbd as uid 999, CapPrm=CapEff=0, CapBnd 00000000a80425fb, NoNewPrivs 0, seccomp 2. This DIFFERS from REM-274's text for mariadb ('uid 0, full caps'): the root-with-caps processes in the container are exec helpers and 55 defunct [mariadb] children (root, state Z, oldest 6 d 22 h). Cause of the zombies is INFERRED: healthcheck.sh children of timed-out probes are reparented to pid 1, which does not reap them, and the fragment has no init: true; the failing probes were not investigated. Rate: about 7 a day against a PidsLimit that is unset (REM-241); not filed. If REM-274 is applied to mariadb: cap_drop ALL would likely break the entrypoint's root phase (chown, gosu), so no-new-privileges is the safe first step; untested. Escape routes: not privileged, no socket, named volume (no host path), certs bound ro; /usr/lib/mysql/plugin is root:root 755, so the FILE-privilege UDF route cannot drop a plugin as mysql: MITIGATED. Networks gated_b2b_net, infra_infra_net, shared_net; MARIADB_ROOT_HOST is '%', 127.0.0.1:3306 published; the root password sits in the container Env, readable through the REM-318 reach. || PREVIOUS: Cycle-119 (supply_chain_freshness). Live 11.8.9. REM-368 IS UNBLOCKED: mariadb:11.8.10 is on Docker Hub (index sha256:73c35e8483b56390cc98f8d6d9840244bd03c929aea7109490641b9389a18088, pushed 2026-11-28; the 11.8 tag points to the same digest). REM-368 fix_version amended and rechecked_at set; ready to bump. Vendor notes list 13 CVEs for 11.8.10 https://mariadb.com/docs/release-notes/community-server/11.8/11.8.10 ; no newer server CVE seen (cve.now after 2026-11-23 had only an unrelated package; newest MariaDB/server GHSA is 2026-11-13, fixed 11.8.7). PROBE: Docker Official Image, tag without digest; image 73 days old (built 2026-09-16). Local digest sha256:79d59758...ef68 no longer equals the 11.8.9 tag (sha256:e1d5495f...41fc, pushed 2026-11-20): REM-188 facet. OSV Ubuntu 24.04: 12 installed source packages have USN fixes (apt, ca-certificates, elfutils, glibc, krb5, libdbi-perl, openssl, pcre2, perl, sqlite3, xz-utils, zlib). The 11.8.10 SBOM carries fixed versions for 11; glibc stays 2.39-0ubuntu8.9 (USN-9065-1 fixes 8.12). mariadbd links libssl, libcrypto, libpcre2-8, libz, libc. THEORETICAL: PCRE2 sees user REGEXP patterns, but MariaDB use of the affected JIT/DFA APIs was not checked (Ubuntu rates those medium); zlib gz_write use not checked. Port is published on 127.0.0.1 only; container networks remain a path. No nginx vhost. Verify after the bump with mariadbd --version.",
+      "last_scan_attempt": "2026-12-04T03:04:15+01:00"
     },
     "postgresql": {
-      "last_checked": "2026-11-26T03:14:32+01:00",
-      "last_cve_scan": "2026-11-26T03:14:32+01:00",
+      "last_checked": "2026-12-01T03:10:42+01:00",
+      "last_cve_scan": "2026-12-01T03:10:42+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-26T03:14:32+01:00",
-      "findings_count": 11,
+      "last_attack_probe": "2026-12-01T03:10:42+01:00",
+      "findings_count": 12,
       "status": "scanned",
-      "notes": "Cycle-116 (docker_escape_paths). CVE CLEAN AT LIVE: postgres --version = 16.16, and the postgresql.org security table's newest cohort is fixed in 16.16/18.7/17.12/15.20. REM-357's floor is met live (pin default.config.yml:839 is 16.16-alpine); owner to re-verify and close. cve.now 'postgresql' hits in the last 7 d are client drivers (pgjdbc CVE-2026-1348xx, psqlODBC CVE-2026-1365xx) and EDB PEM. N/A to the server; no pgjdbc jar or psqlodbc .so was found in any running container that has sh. PROBE: pid 1 is uid 70 with CapEff=0 and the image has no setuid binaries, so COPY ... TO PROGRAM lands as uid 70 with no caps (docker exec defaults to root because Config.User is empty; that is operator-only). Not privileged, seccomp=2, certs ro. The infra socket proxy still answers _ping from here: REM-318/357 chain stands, POST=0. REM-350 RECURRED again: running image 000077c14198 (container created 2026-11-21) is absent from the local store. No new row.",
+      "notes": "Cycle-121 (version_header_leakage). +REM-401 LOW (CVE-2026-90775, latent). SERVER CVE LEG CLEAN at live 16.16: the postgresql.org security table's newest rows are fixed in 16.16 and versions.json latestMinor for 16 is 16. cve.now HIGH/CRITICAL text hits for the last 8 days (first 20 returned, no next cursor): pgjdbc and psqlODBC client drivers, plus mysql_fdw (not available in this server), Coder and metasfresh; the client-driver jar/so search was not repeated (cycle-116 found none). PROBE: two credential-free startup packets on loopback (protocol 1.0 and 4.0). No version string; the 4.0 error gives 'server supports 3.0 to 3.0' and postmaster.c line 2167, a possible build fingerprint: THEORETICAL (no line-to-release mapping built; protocol behaviour, not filed). Exporter: REM-248 STILL PRESENT and wider in detail: from loopback and a peer, /metrics gives pg_static with full 'PostgreSQL 16.16 ... musl, gcc (Alpine 15.2.0)' and postgres_exporter_build_info 0.21.1/go1.27.4: EXPLOITABLE. REM-383 STILL PRESENT on v0.21.1: /debug/pprof/ and /cmdline 200 on loopback (peer not re-tested). REM-370 version leg looks live-satisfied (owner to verify). REM-350: container image still shows as bare id 000077c14198.",
       "last_scan_attempt": "2026-11-26T03:14:32+01:00"
     },
     "redis": {
-      "last_checked": "2026-11-22T03:00:27+01:00",
-      "last_cve_scan": "2026-11-22T03:00:27+01:00",
+      "last_checked": "2026-12-02T03:09:51+01:00",
+      "last_cve_scan": "2026-12-02T03:09:51+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-22T03:00:27+01:00",
+      "last_attack_probe": "2026-12-02T03:09:51+01:00",
       "findings_count": 7,
       "status": "scanned",
-      "notes": "Cycle-112 (unauthenticated_endpoint_scan). CVE: no new advisory. Live redis:8.10.3 = latest GA (8.10.3/8.8.4/8.6.8 on 2026-10-26; 8.12 is RC3, 2026-11-12). The repository GHSA list tops out at the 2026-05-05 wave, so it is NOT clean evidence (it omits GHSA-32xw-c2hw-m34g, which the queue already tracks). OSV redis_exporter@1.98.0 returns 0 (go1.27.4). and cve.now's 30 d \"redis\" hits are all third-party products (rConfig, ArcadeDB, Vert.x and others), N/A. REM-272 dispositioned resolved by the owner on 2026-11-21. PROBE: Redis itself is MITIGATED pre-auth (NOAUTH only, REM-248 unchanged). +REM-371 MEDIUM EXPLOITABLE: the sidecar redis_exporter v1.98.0 /scrape?target= endpoint, anonymous from any shared_net peer, connects to the caller's host and sends AUTH with the real Redis password. This was proven with a throwaway fake-Redis listener on shared_net (43-byte argument whose SHA-256 prefix matched the live secret; nothing recorded). Alloy scrapes /metrics only, so REDIS_EXPORTER_DISABLE_SCRAPE_ENDPOINT=true is safe. Rotate afterwards. Measured context: 0 keys and 1 client (the exporter), and every Redis-consumer role is install=false. REM-217/297/248 stand.",
-      "last_scan_attempt": "2026-11-17T03:14:38+01:00"
+      "notes": "Cycle-122 (default_credentials_test). LIVE redis:8.10.3 (docker ps). CVE CLEAN for the live line: 8.10.3 is still the newest 8.10 patch and 8.12.0 GA (2026-11-22) is the newest release; the repo GHSA list still tops out at 2026-05-05. cve.now lists CVE-2026-92925 (cluster-bus out-of-bounds read, CVSS 7.1 HIGH, published 2026-09-17, modified 2026-11-24, https://cve.now/CVE-2026-92925): N/A, CONFIG GET cluster-enabled is no; its fixed version was not read and it is not in the queue. PROBE MITIGATED. An unauthenticated PING returns NOAUTH, both in the container and on host loopback 127.0.0.1:6379. Eight common passwords (redis, foobared, password, admin, default, changeme, redis123, 123456) and the default user with an empty password all returned WRONGPASS. requirepass is 43 characters with no '_pw_' marker (values not printed). ACL USERS is 'default' only (REM-297 stands); protected-mode is no and bind is *, so requirepass is the only gate (REM-217/371 stand). THIS PROBE MADE 9 FAILED AUTH ATTEMPTS against infra-redis-1, which will show in ACL LOG and acl_access_denied_auth: they are not an intrusion. No new row.",
+      "last_scan_attempt": "2026-12-02T03:23:01+01:00"
     },
     "ollama": {
-      "last_checked": "2026-11-24T03:11:06+01:00",
-      "last_cve_scan": "2026-11-24T03:11:06+01:00",
+      "last_checked": "2026-11-30T03:00:44+01:00",
+      "last_cve_scan": "2026-11-30T03:00:44+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-24T03:11:06+01:00",
-      "findings_count": 6,
+      "last_attack_probe": "2026-11-30T03:00:44+01:00",
+      "findings_count": 7,
       "status": "scanned",
-      "notes": "Cycle-114 (default_credentials_test). CVE CLEAN at live 0.40.6: the ollama/ollama repo lists no advisory since 2026-10-20, cve.now lists no Ollama-server entry since 2026-11-10, and the web search found no November 2026 advisory. Newest stable 0.40.17 (2026-11-10): lag is REM-346. PROBE: N/A, no credential surface by design; GET /api/tags answers 200 from host loopback without auth. Container reach is REM-292 (not re-measured). REM-126 unchanged.",
+      "notes": "Cycle-120 (unauthenticated_endpoint_scan), live 0.40.6. CVE: +REM-396 (CVE-2026-15685, older, never recorded; applicability unverified). No ollama/ollama repo advisory since 2026-11-15; cve.now hits since 2026-11-20 are third-party apps; web search showed no November Ollama CVE. CVE-2026-102697 N/A (fixed 0.31.2). 0.40.18 and 0.40.19 release notes name no security item; lag stays REM-346. PROBE: listener 127.0.0.1:11434 only, LAN connect failed (MITIGATED), no Traefik router or service seen for 11434; anonymous /api/tags, /api/ps, /v1/models 200 on loopback by design; Host attacker.example 403 and foreign Origin 403 (rebinding MITIGATED); *.internal and *.local Host values accepted. REM-292 stands: /api/version 200 from observability-grafana-1. REM-126 not rechecked.",
       "last_scan_attempt": "2026-11-18T03:25:56+01:00"
     },
     "bluesky_pds": {
@@ -266,13 +266,13 @@
       "last_scan_attempt": "2026-10-08T04:12:47+02:00"
     },
     "jellyfin": {
-      "last_checked": "2026-11-25T03:14:49+01:00",
-      "last_cve_scan": "2026-11-25T03:14:49+01:00",
+      "last_checked": "2026-12-01T03:10:42+01:00",
+      "last_cve_scan": "2026-12-01T03:10:42+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-25T03:14:49+01:00",
+      "last_attack_probe": "2026-12-01T03:10:42+01:00",
       "findings_count": 9,
       "status": "scanned",
-      "notes": "Cycle-115 (ssrf_vector_analysis). +REM-379 MEDIUM (reach from shared_net measured; CVE-2026-119549 still unfixed, not exercised). CVE: no release after v12.4 and no repo GHSA after 2026-09-22. CVE-2026-126499 (before 12.0) fixed live. REM-351 stands. REM-360 and REM-279 version legs look live-satisfied at 12.4. Rest of the SSRF surface MITIGATED: see REM-379.",
+      "notes": "Cycle-121 (version_header_leakage). No new row. CVE delta: no release after v12.4 and the repo advisories API shows none published since 2026-10-01. cve.now since 11-20 returned one text hit, CVE-2026-136180, which is Movary, not Jellyfin. CVE-2026-119549 record unmodified since 10-30 (through 12.4); REM-351 stands. PROBE: REM-147 STILL PRESENT at live 12.4. Anonymous /System/Info/Public gives Version 12.4.0, ServerName and server Id through the local Traefik router, from a peer (n8n to jellyfin:8096) and on the host's own LAN address :8096 (not tested from a second device): EXPLOITABLE as disclosure. Server: Kestrel (no version) also passes the edge; x-response-time-ms is not a version.",
       "last_scan_attempt": "2026-11-19T03:10:55+01:00"
     },
     "homeassistant": {
@@ -286,93 +286,93 @@
       "last_scan_attempt": "2026-10-13T04:03:41+02:00"
     },
     "uptime_kuma": {
-      "last_checked": "2026-11-25T03:14:49+01:00",
-      "last_cve_scan": "2026-11-25T03:14:49+01:00",
+      "last_checked": "2026-12-01T03:10:42+01:00",
+      "last_cve_scan": "2026-12-01T03:10:42+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-25T03:14:49+01:00",
-      "findings_count": 11,
+      "last_attack_probe": "2026-12-01T03:10:42+01:00",
+      "findings_count": 12,
       "status": "scanned",
-      "notes": "Cycle-115 (ssrf_vector_analysis). No new row. Live 2.5.12 with jsonata-sandbox.js present, so REM-361/REM-367 version legs look satisfied. REM-335 re-read: disableAuth=true, 1 user, 0 API keys, 29 http + 3 port monitors; uptime-kuma:3001 answers a peer (from jellyfin, 302). Monitor SSRF: EXPLOITABLE from a peer container (REM-335, and REM-044 premise), edge anonymous MITIGATED (302 to Authentik). CVE-2026-136135 (VulDB, MEDIUM, API-key IDOR, public PoC; GHSA-qj5w-7r6x-6hfx not published): affected commit e7420f8 diverges from 2.5.12, no fix named; needs a second user's keys and there is 1 user, so no boundary to cross. CVE-2026-119552 (through 2.5.8) and GHSA-86ch-2247-gr56 (<= 2.5.8) fixed live. GHSA-437w-j82f-9vjh still 404.",
+      "notes": "Cycle-121 (version_header_leakage). +REM-400 LOW: anonymous /metrics (app 2.5.12, Node v22.23.5, 32 monitors) from loopback and peer: EXPLOITABLE; edge /, /metrics, /api/entry-page all 302 to Authentik: MITIGATED. Loopback / and /api/entry-page headers carry no version or Server. CVE delta: live 2.5.12 is the newest stable (3.0.0 is beta); no repo advisory published after 2026-11-02; GHSA-437w-j82f-9vjh still 404. CVE-2026-136135 (MEDIUM) already assessed in cycle-115. REM-335 stands (disableAuth not re-read).",
       "last_scan_attempt": "2026-11-19T03:10:55+01:00"
     },
     "calibreweb": {
-      "last_checked": "2026-11-26T03:14:32+01:00",
-      "last_cve_scan": "2026-11-26T03:14:32+01:00",
+      "last_checked": "2026-12-02T03:09:51+01:00",
+      "last_cve_scan": "2026-12-02T03:09:51+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-26T03:14:32+01:00",
+      "last_attack_probe": "2026-12-02T03:09:51+01:00",
       "findings_count": 5,
       "status": "scanned",
-      "notes": "Cycle-116 (docker_escape_paths). CVE CLEAN: 0.6.27 is still the latest release (2026-08-08). The janeczku/calibre-web GHSA endpoint is empty, OSV PyPI calibreweb@0.6.27 returns 0, and cve.now has nothing in 30 d. PROBE: +REM-382 LOW. The unused universal-calibre DOCKER_MOD is downloaded from lscr.io (floating tag) and installed as root on every recreate. Vectors: socket/proxy MITIGATED (gated_net only; docker-socket-proxy does not resolve). Escalation MITIGATED: cps.py runs as uid 501 with CapEff 0, root and abc are password-locked, and the setuid su needs pam_rootok. pid 1 (s6) is root with default caps and NNP=0 (REM-274 class). Binds /books and /config are rw and no other container mounts them. host.docker.internal=192.168.65.254 is reachable (REM-292). REM-364 stands; its trusted-IPs premise was not re-measured.",
-      "last_scan_attempt": "2026-11-26T03:14:32+01:00"
+      "notes": "Cycle-122 (default_credentials_test). CVE CLEAN: 0.6.27 (2026-08-08) is still the latest release; the janeczku/calibre-web advisory endpoint is empty; OSV PyPI calibreweb and calibre-web 0.6.27 return 0; the web search shows only CVE-2026-7709 (<= 0.6.26, already REM-120). PROBE MITIGATED. Inside the container, app.db opened read-only: users akadmin (id 1, role 479) and Guest (id 2, role 32) match none of 8 candidate defaults (admin123, admin, password, calibre, calibre-web, calibreweb, changeme, 12345678) by werkzeug check_password_hash (booleans only, no hash printed). No user named admin exists, so the 'admin/admin123' leg in post.yml can never succeed (harmless). Settings re-read: reverse-proxy header login 1, config_trustedhosts '' (REM-364 premise re-measured and still true), anonbrowse 0, public_reg 0, remote_login 0, login_type 0. post.yml's UPDATE ... WHERE role & 32 = 32 OR id=1 also stamps the Guest row with the admin hash; cps/web.py:1412, 1429 and 1441 refuse the name Guest, so there is no login path (not filed). No login request was sent. No new row. REM-364 and REM-382 stand.",
+      "last_scan_attempt": "2026-12-02T03:23:01+01:00"
     },
     "kiwix": {
-      "last_checked": "2026-11-21T03:12:41+01:00",
-      "last_cve_scan": "2026-11-21T03:12:41+01:00",
+      "last_checked": "2026-12-03T03:00:40+01:00",
+      "last_cve_scan": "2026-12-03T03:00:40+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-21T03:12:41+01:00",
+      "last_attack_probe": "2026-12-03T03:00:40+01:00",
       "findings_count": 1,
       "status": "scanned",
-      "notes": "Cycle-111 (supply_chain_freshness). CVE CLEAN: kiwix-tools 3.8.2 (2026-03-02) is still the latest release. No GHSA exists on kiwix-tools/libkiwix/libzim, and cve.now 'kiwix' returns only CVE-2015-1032 (XSS, <0.9.1), and 'libzim' returns only fuzzy libzip/libz hits. A web search for kiwix-serve/libkiwix/libzim 2026 CVEs returns nothing. PROBE: the image is MITIGATED, with BUNDLED-LIB LAG noted. The registry digest for ghcr kiwix-serve:3.8.2 is sha256:e478554a…, equal to local, so there is no tag drift. The static binary reports libkiwix 14.2.0 (upstream 14.2.1), libzim 9.5.0 (upstream 9.8.2; the 9.6-9.8 notes read for 9.8.x show no security fixes), libcurl 8.4.0 (2023), libmicrohttpd 0.9.76, xapian 1.4.23 and icu 73.2. libmicrohttpd CVE-2025-59777 and CVE-2025-62689 (both CNA 7.5) are N/A: JVN#76719218 places both in libmicrohttpd_ws.so (--enable-experimental only), and the binary contains neither the RFC6455 GUID nor 'Sec-WebSocket'. (Zero MHD_ symbol counts prove nothing, because the binary is stripped.) libcurl 8.4.0 was NOT assessed per CVE: kiwix-serve makes no outbound fetches in this deployment, but that is inferred, not traced. ZIM CONTENT CHAIN: the live library is alpinelinux.zim (3,208,151 B). Its sha256 730ffb68…fff5 matches upstream alpinelinux_en_all_maxi_2026-10.zim.sha256. That proves only mirror-consistency, because the .sha256 comes from the same origin. The init download (roles/pazny.kiwix/tasks/main.yml:28-33) uses an unversioned alias URL with no checksum, redirecting via lb.download.kiwix.org to a third-party mirror (all hops HTTPS). download-zim.sh is plain curl -L with no checksum. kiwix_zim_files does support checksum. THEORETICAL (needs a compromised mirror or CA), not filed. REM-228 stands.",
-      "last_scan_attempt": "2026-11-21T03:26:05+01:00"
+      "notes": "Cycle-123 (ssrf_vector_analysis). CVE CLEAN: kiwix-tools 3.8.2 (2026-03-02) and libkiwix 14.2.1 (2026-05-11) are still the latest releases and neither repo has a security advisory published after 2026-11-15 (the gh api query was filtered to that date, so older ones were not listed); cve.now 'kiwix' returns only CVE-2015-1032 (XSS before 0.9.1) and 'libkiwix' only CVE-2022-27920 (XSS, fixed in 10.1.0), both outside the 12-month window; 'libzim' returns no libzim entry (fuzzy zlib and libzip hits only; the zlib gzwrite overflow CVE-2026-85091 is a base-image library issue, not assessed here). OSV NOT queried (no package ecosystem). PROBE: kiwix-serve is not an HTTP client. Live cmdline is `kiwix-serve --port=8080 /data/alpinelinux.zim` (one ZIM, no --library, no --contentServerURL), so there is no server-side fetch path: SSRF SOURCE = MITIGATED by design (high confidence, read from /proc/1/cmdline and --help). As an SSRF TARGET: unauthenticated on iiab_net and shared_net :8080 (172.22.0.12, 172.30.0.8) and on host 127.0.0.1:8888 (REM-228); it serves one public Alpine ZIM, so the disclosure value of reaching it from another container's SSRF is nil. Edge: kiwix.pazny.eu answers 302 to Authentik (measured). No new row. REM-228 stands.",
+      "last_scan_attempt": "2026-11-27T03:11:19+01:00"
     },
     "paperclip": {
-      "last_checked": "2026-11-21T03:12:41+01:00",
-      "last_cve_scan": "2026-11-21T03:12:41+01:00",
+      "last_checked": "2026-12-03T03:00:40+01:00",
+      "last_cve_scan": "2026-12-03T03:00:40+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-21T03:12:41+01:00",
-      "findings_count": 5,
+      "last_attack_probe": "2026-12-03T03:00:40+01:00",
+      "findings_count": 7,
       "status": "scanned",
-      "notes": "Cycle-111 (supply_chain_freshness). CVE: no new repo advisory; the newest is still GHSA-x8hx (2026-07-22). New stable v2026.1117.0 (2026-11-18, 1,586 commits); its release commit c0f13289 is published on ghcr as sha-c0f1328 (manifest 200). Live sha-d554c47 = v2026.916.1 is now 6 stable releases and about 2 months behind (1001, 1005, 1012, 1023, 1106, 1117). Registry digest sha256:a02ac35a… equals local, so there is no tag drift. The release notes contain no security advisory. Upgrade-relevant items: migrations 0334-0423+, 0423 grants company-wide agents:read to active standard agents, and a new PUBLIC GET/HEAD /api/ready (edge is behind authentik@file, so it is reachable only by shared_net/devops_net peers). cve.now 'paperclip' since 07-01: CVE-2026-119713 (8.7, 2026-10-30, workspace cleanupCommand RCE, fixed 2026.416.0) is FIXED LIVE. The MAL-2026-* npm/PyPI typosquats (paperclip-host-utils, paperclip-adapter-helpers, vps-maintenance-paperclip-adapter, boxy-fixture-paperclip, paperclip-ai) are N/A, because the estate installs no adapter packages. The web-search hit 'CVE-2026-63077' is actually JetBrains TeamCity (N/A). The compose template has no build block, and the role tasks run only the image's own pnpm paperclipai CLI (post.yml), not an npm install. sha-<commit> tags are mutable by registry design and not digest-pinned (REM-207 scope). REM-143 stands: its recorded fields (sha-b9a80dc -> v2026.722.0) are stale; the current target is sha-c0f1328. REM-219/337 stand.",
-      "last_scan_attempt": "2026-11-21T03:26:05+01:00"
+      "notes": "Cycle-123 (ssrf_vector_analysis). +REM-403 LOW (bundled better-auth 1.7.2, advisories N/A by config) and +REM-404 LOW (app sign-up open behind the gate). CVE: live is v2026.916.1 (sha-d554c47); the latest tag is v2026.1202.0 (2026-12-03), seven tagged releases ahead (1001, 1005, 1012, 1023, 1106, 1117, 1202); REM-143 stands. No repo GHSA since GHSA-x8hx-rhr2-9rf7 (2026-07-22). CVE-2026-77087 (= that GHSA, fixed 0.3.1) and CVE-2026-119713 (2026.403.0 up to 2026.416.0) are N/A by range. OSV: npm paperclipai, @paperclipai/server and @paperclipai/shared return 0; npm better-auth 1.7.2 returns 3 records (see REM-403). PROBE VECTORS: (1) HTTP adapter and remote-MCP URL fetch = MITIGATED: remote-http-endpoint-guard.ts at the live tag denies private/reserved targets unless the origin is in PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST (unset live), always denies link-local, pins DNS (PAP-17098); other fetchers added after the live tag were not enumerated. (2) DNS rebinding / Host abuse (the GHSA-x8hx class) = MITIGATED, measured on 127.0.0.1:3006: Host attacker.example 403, paperclip.pazny.eu 200, localhost 200; allowedHostnames=[paperclip.pazny.eu]. (3) Agent execution = EXPLOITABLE by design for anyone who can run an agent (10 claude_local, 1 cursor in the DB; container on devops_net 172.24.0.2 and shared_net 172.30.0.16, auth.pazny.eu mapped to host-gateway, /paperclip and /workspaces rw); not exercised; bounded by REM-214 class, REM-337, REM-219, and by who may run agents (REM-404). (4) PAPERCLIP_OPENCLAW_URL=http://host.docker.internal:18789 is an operator-set fixed target = THEORETICAL. Edge: forward-auth 302 (measured). REM-143/219/337 stand.",
+      "last_scan_attempt": "2026-11-27T03:11:19+01:00"
     },
     "rustfs": {
-      "last_checked": "2026-11-26T03:14:32+01:00",
-      "last_cve_scan": "2026-11-26T03:14:32+01:00",
+      "last_checked": "2026-12-02T03:09:51+01:00",
+      "last_cve_scan": "2026-12-02T03:09:51+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-26T03:14:32+01:00",
+      "last_attack_probe": "2026-12-02T03:09:51+01:00",
       "findings_count": 14,
       "status": "scanned",
-      "notes": "Cycle-116 (docker_escape_paths). LIVE IS NOW rustfs/rustfs:1.0.6 (container created 2026-11-21, pin default.config.yml:1474). The cycle-110 note said 1.0.3. CVE CLEAN at 1.0.6: the newest repo GHSAs are still the 2026-10-18 batch (fixed <= 1.0.2), OSV crates.io rustfs@1.0.6 returns 0, and cve.now has nothing in 14 d. Upstream 1.0.7-preview.1/.2 (2026-11-25) carry only an STS inline-policy Id backport, with no security wording. REM-276 and REM-307 floors (1.0.2) are met live; owner to re-verify and close. PROBE MITIGATED: uid 10001, pid 1 CapEff=0, no setuid binaries, seccomp=2, not privileged, single rw bind /data. docker-socket-proxy does not resolve (NXDOMAIN), so no proxy reach. host.docker.internal is reachable (REM-292 class). No new row. REM-190/249/323 stand (REM-323 still lists 1.0.3 as current_version).",
-      "last_scan_attempt": "2026-11-26T03:14:32+01:00"
+      "notes": "Cycle-122 (default_credentials_test). LIVE rustfs/rustfs:1.0.6 (pin default.config.yml:1477). CVE CLEAN at 1.0.6: repo advisories still top out at the 2026-10-18 batch, OSV crates.io rustfs 1.0.6 and 1.0.7 return 0. NEW UPSTREAM: 1.0.7 (stable, 2026-11-26): its 32 PRs are scanner, heal, STS, KMS and SSE backports with no security wording; #9604/#9605 reject root keys shorter than 3 and 8 bytes at startup (the estate's are 43). The KMS/SSE backport #9613 was not read. PROBE MITIGATED. Loopback :9010: anonymous GET / is 403; SigV4 with rustfsadmin:rustfsadmin and with minioadmin:minioadmin are both 403 InvalidAccessKeyId. Container env RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY are 43 characters each, differ from each other, match no upstream default and contain no '_pw_' (booleans only; values not printed). That contradicts REM-249's premise (scheme-v1 '{prefix}_pw_rustfs_*', length 30), so the secret scheme appears to have moved on since 2026-09: owner to re-verify and close. The CVE-2026-45039 RPC-secret fallback to 'rustfsadmin' is fixed in beta.2 and would be N/A anyway, since the S3 secret is set. /health still returns the exact version anonymously on loopback ({\"version\":\"1.0.6\"}); the public edge was not re-measured this cycle (REM-190 stands). REM-323 still lists 1.0.3 as current. No new row.",
+      "last_scan_attempt": "2026-12-02T03:23:01+01:00"
     },
     "tileserver": {
-      "last_checked": "2026-11-22T03:00:27+01:00",
-      "last_cve_scan": "2026-11-22T03:00:27+01:00",
+      "last_checked": "2026-12-05T03:13:04+01:00",
+      "last_cve_scan": "2026-12-05T03:13:04+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-22T03:00:27+01:00",
-      "findings_count": 4,
+      "last_attack_probe": "2026-12-05T03:13:04+01:00",
+      "findings_count": 6,
       "status": "scanned",
-      "notes": "Cycle-112 (unauthenticated_endpoint_scan). CVE: no GHSA for maptiler/tileserver-gl, OSV npm tileserver-gl@5.7.0 returns 0, and cve.now has nothing in 30 d. Live is maptiler/tileserver-gl:v5.7.0 (package.json 5.7.0, Ubuntu 24.04.5, dpkg status dated 2026-10-23) = latest release. REM-327 dispositioned resolved by the owner on 2026-11-21. REM-312 (exact-version disclosure; now 5.7.0 = latest) and REM-223 (stale OS layer; the base is now the 2026-10-23 rebuild) LOOK LIVE-SATISFIED or reduced, owner to re-verify. PROBE through the public edge (maps.pazny.eu, intentionally anonymous): /, /health, index.json, styles.json, data.json, rendered.json, fonts.json and the /files/ stub return 200 (read-only by design). /metrics is 404 (v5.7.0 opt-in metrics off, the REM-312 advice holds), and /config.json is 404. Static rendering is enabled: /styles/liberty/static/... renders anonymously (256px about 2.5 s, 1024x1024@2x 1.6 MB about 2.3 s). Oversize 4096@3x was refused 400 (maxSize 2048). A remote marker icon URL was ignored (allowRemoteMarkerIcons unset), so the SSRF is MITIGATED. Container limits are 512 MiB and 0.5 CPU, and usage read 459 MiB right after the renders. That is one reading, so no DoS row is filed. If load ever matters, serveStaticMaps:false in config.json.j2 removes the anonymous render path (no consumer found in the offline_maps role; the estate-wide grep was partial). No credential surface. REM-223/312 stand pending owner re-check.",
-      "last_scan_attempt": "2026-11-16T10:41:08+01:00"
+      "notes": "Cycle-124 (docker_escape_paths). CVE: v5.7.0 is still the latest release; repo advisory list empty; OSV npm tileserver-gl 5.7.0 = 0. LOCKFILE re-queried (776 packages from /usr/src/app/package-lock.json in the live container, OSV querybatch): 11 packages with records. body-parser 2.3.0 GHSA-27r3-jxmh-p828 HIGH = REM-385. node-tar: tar 6.2.1 and tar 7.5.22 (both flagged prod in the lockfile) carry about 25 HIGH and 1 CRITICAL records, a wave published 2026-12-01/02 hitting both versions. Judged N/A at runtime on the cycle-118 reasoning, re-checked: tar is required only by node-gyp, cacache, sqlite3 (build chain) and @acalcutt/node-pre-gyp (install tooling); a grep in a scratch container from the same image (require, from or import of 'tar' in single, double or back quotes; src and node_modules; js, mjs, cjs, ts) finds 0 files under src and 5 under node_modules: @acalcutt/node-pre-gyp lib/install.js, lib/testpackage.js and lib/package.js, node-gyp lib/install.js and sqlite3/deps/extract.js, i.e. install, packaging and build tooling; cacache is not matched by the pattern; whether the running server ever loads any of those files was NOT traced; dynamic import and other file types were not searched, so N/A is by that grep, medium confidence. Not filed. cross-spawn 6.0.6 (prod) and 7.0.6 (dev): GHSA-ghv9-86vm-4v8m CRITICAL and GHSA-m6qr-m48x-3xhh HIGH, Windows-only by the advisory titles, N/A in this Linux container. fast-uri, glob, serialize-javascript: dev-only, LOW or MODERATE. minimatch, qs: MODERATE; @tootallnate/once: LOW. Snyk results from the web search are Wolfi/Chainguard package builds, not the maptiler image: not used. PROBE: tileserver runs as node (uid 999), measured CapEff 0, CapBnd full, NoNewPrivs 0, seccomp 2; not privileged, no cap_add, no socket; networks iiab_iiab_net and shared_net; 127.0.0.1:8081. /data is bound rw from /Volumes/SSD1TB/nOS/data/tenants/pazny/shared/maps/data, which holds only config.json and styles/ (fonts, sprites and the pmtiles come from /cache, ro). Whether :ro would work was NOT tested (needs a scratch container, not the live one); worst case today is persistence in its own config and styles, healed at the next converge. THEORETICAL, not filed. No docker-socket-proxy shares a network with it. DO NOT send render load to the live tileserver in later cycles (cycle-118 OOM incident, REM-386); use a scratch container. QUERY THE LOCKFILE, not only the npm package tileserver-gl (cycle 118 lesson). || PREVIOUS: Cycle-118 (resource_exhaustion_vectors). !! SCANNER INCIDENT: 4 sequential 1024x1024@2x static renders on loopback OOM-killed the LIVE iiab-tileserver-1 (exit 137, 03:05:43+01:00), unresponsive up to about 66 s, two edge requests got 502; Docker restarted it, healthy afterwards, no manual action. DO NOT send render load to the live tileserver in later cycles; use a scratch container. CVE: +REM-385 HIGH (body-parser 2.3.0, CVE-2026-111181; EXPLOITABLE by source, not triggered). Earlier cycles missed it by querying only the npm package tileserver-gl; query the lockfile. Lockfile OSV also: tar 6.2.1, 12 records incl CVE-2026-59873, judged N/A at runtime (src and root package.json do not import or declare it; exact imports are only in node-pre-gyp, node-gyp and sqlite3/deps/extract.js, install or build tooling; no maplibre, sqlite3, canvas or sharp runtime JS referencing node-pre-gyp was found), minimatch and qs MODERATE, @tootallnate/once LOW; not filed. v5.7.0 still latest; no upstream GHSA since 11-20; cve.now 0 in 30 d. VECTORS: renderer/memory OOM EXPLOITABLE (REM-386); compressed-POST crash EXPLOITABLE by source (REM-385); oversize render MITIGATED (maxSize 2048); container logs MITIGATED (10m x 3). Edge caching of renders NOT measured (both checks got 502). All five: mem and CPU limits live (host blast radius MITIGATED; memory-swap 2x mem); PidsLimit unset (REM-241 stands); no rateLimit, inFlightReq or buffering in live services.yml or middlewares.yml (REM-169/240 stand); sanction-* ipAllowList is open. templates/nginx vhosts are legacy (install_nginx false), so their client_max_body_size and maps proxy_cache are NOT live controls. No cAdvisor container metrics in Prometheus. REM-223/312 stand pending owner re-check.",
+      "last_scan_attempt": "2026-12-04T03:04:15+01:00"
     },
     "loki": {
-      "last_checked": "2026-11-22T03:00:27+01:00",
-      "last_cve_scan": "2026-11-22T03:00:27+01:00",
+      "last_checked": "2026-12-05T03:13:04+01:00",
+      "last_cve_scan": "2026-12-05T03:13:04+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-22T03:00:27+01:00",
-      "findings_count": 4,
-      "status": "scanned",
-      "notes": "Cycle-112 (unauthenticated_endpoint_scan). CVE: live grafana/loki:3.7.10 = newest 3.7 (2026-11-13). REM-285/314 dispositioned resolved by the owner on 2026-11-21. The 3.7.10 [SECURITY] x/net 0.62.0 and x/crypto 0.59.0 bumps are in the live build. v3.6.22 (2026-11-17) carries a MEDIUM go.opentelemetry.io/otel/sdk/log bump on the 3.6 line only (N/A at 3.7.10; not checked whether 3.7.10 already includes it). The repository has no GHSA, OSV loki/v3@3.7.10 returns 0, Go stdlib 1.26.10 has only GO-2026-6859 (MaxBytesReader race, theoretical), and cve.now has nothing in 30 d. v4.0.0 is at rc.4. PROBE from a throwaway shared_net peer, GET only: /config (94 KB, no credentials by grep), /services, /debug/pprof/ and /loki/api/v1/status/buildinfo are all 200 unauthenticated (REM-231 facets, not re-filed). +REM-372 MEDIUM: GET /loki/api/v1/delete returns 200 [], which under v3.7.10's deletion.TenantMiddleware (403 when disabled) proves the delete API is enabled (deletion_mode filter-and-delete, the upstream default, not set in loki-base local-config.yaml.j2). Any peer can queue erasure of the corpus, executed after the 24h cancel period. POST not fired. Fix: limits_config.deletion_mode: disabled. Ingester shutdown via the Grafana proxy stays REM-355. Host publish 127.0.0.1:3100, no router. REM-231/355 stand.",
-      "last_scan_attempt": "2026-11-16T10:41:08+01:00"
-    },
-    "tempo": {
-      "last_checked": "2026-11-22T03:00:27+01:00",
-      "last_cve_scan": "2026-11-22T03:00:27+01:00",
-      "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-22T03:00:27+01:00",
+      "last_attack_probe": "2026-12-05T03:13:04+01:00",
       "findings_count": 5,
       "status": "scanned",
-      "notes": "Cycle-112 (unauthenticated_endpoint_scan). CVE: no release since v2.10.10/3.0.5/3.1.1 (2026-10-21), and the repository GHSA list holds only the 2024 tempo-distributed memcached item. cve.now has nothing in 30 d. Live grafana/tempo:2.10.8. REM-232 dispositioned resolved by the owner on 2026-11-21. REM-286/313 (grpc and Go drift, 2.10.10 target) stand. PROBE from a throwaway shared_net peer, GET only: /status/config (48 KB, no credentials by grep), /status/services and /debug/pprof/ answer 200 unauthenticated. /api/overrides is 404 (user-configurable overrides off). /status/buildinfo gave no clean answer (curl 000), and /api/status/buildinfo answers on host loopback. OSV: the tempo Go-module hits (GO-2026-5359/5528) are pseudo-version noise already in REM-232/286, and Go stdlib 1.26.5 has 23 open records, which REM-313's 2.10.10 (go1.26.10) clears except GO-2026-6859. These are REM-201 facets (unauthenticated read and ingest from the fabric), and /shutdown via the Grafana datasource proxy is REM-355, so nothing new is filed. /shutdown and /flush were not requested. Ports 3200/4327/4328 are loopback-published, and there is no Traefik router (the only Traefik reference is its own OTLP exporter to observability-tempo-1:4328). REM-201/286/313/355 stand.",
-      "last_scan_attempt": "2026-11-16T10:41:08+01:00"
+      "notes": "Cycle-124 (docker_escape_paths). CVE: v3.7.11 (2026-11-27) is the newest stable (4.0.0-rc.5 and rc.6 are pre-releases); the repo advisory list is empty; OSV loki/v3 3.7.10 = 0; cve.now 0 since 2026-11-24. The web-search hit CVE-2026-10601 concerns the Grafana Tempo and Loki DATA SOURCE plugins (fixed from Grafana 12.4.4; live Grafana is 12.4.16), not these servers. PROBE: runs as user 10001 (Config.User); the image has no shell, so effective capabilities were NOT read, inferred from inspect only. Not privileged, no cap_add, no socket, runc, seccomp default; /loki is bound rw from /Volumes/SSD1TB/nOS/data/platform/services/loki/storage (config ro); networks observability_net and shared_net; 127.0.0.1:3100. Host-side readers of the rw binds: backup.sh tars directories from an alpine container with the path mounted :ro and no dereference flag, and Alloy has no file_match on this directory, so a symlink-plant chain is not present. MITIGATED. No docker-socket-proxy shares a network with it. || PREVIOUS: Cycle-118 (resource_exhaustion_vectors). CVE: OSV loki/v3@3.7.10 0; no repo GHSA since 11-20; cve.now 0 in 8 d; CVE-2026-21729 is fixed from 3.7.0. NEW release v3.7.11 (2026-11-27), tagged [SECURITY/HIGH] for containerd 2.2.10 (GHSA-vwhp-8p66-mq4f, CVE-2026-95839, daemon crash on image pull): judged N/A to the Loki binary from the advisory text (call path not traced), not filed; routine bump. Unfiltered go.mod OSV list: containerd GHSA-vwhp-8p66-mq4f/GO-2026-7007 (above) and two old aws-sdk-go S3 crypto records (LOW, MODERATE). VECTORS: push decompression 5000 MiB vs 1 GiB THEORETICAL (+REM-388); sustained ingest MITIGATED (4 MB/s, burst 8; about 1.42M samples rate_limited in 7 d; 5000 streams; 256KB lines); peer query bomb THEORETICAL, a REM-231 facet, not filed (query_timeout 1m, max_concurrent 4, max_querier_bytes_read 150GB, max_query_bytes_read 0). 7-day RSS peak 571 MiB; GOMEMLIMIT unset. All five: mem and CPU limits live (host blast radius MITIGATED; memory-swap 2x mem); PidsLimit unset (REM-241 stands); no rateLimit, inFlightReq or buffering in live services.yml or middlewares.yml (REM-169/240 stand); sanction-* ipAllowList is open. templates/nginx vhosts are legacy (install_nginx false), so their client_max_body_size and maps proxy_cache are NOT live controls. No cAdvisor container metrics in Prometheus. REM-231/355/372 stand.",
+      "last_scan_attempt": "2026-12-04T03:04:15+01:00"
+    },
+    "tempo": {
+      "last_checked": "2026-12-05T03:13:04+01:00",
+      "last_cve_scan": "2026-12-05T03:13:04+01:00",
+      "last_misconfig_scan": null,
+      "last_attack_probe": "2026-12-05T03:13:04+01:00",
+      "findings_count": 6,
+      "status": "scanned",
+      "notes": "Cycle-124 (docker_escape_paths). CVE: live and pin are 2.10.10 (container created 2026-11-28); no release after v2.10.10, 3.0.5 and 3.1.1; repo advisory list has only the 2024 tempo-distributed record; OSV 2.10.10 = 0; cve.now 0 since 2026-11-24. PROBE: user 10001:10001, distroless (no shell), effective capabilities NOT read, inferred from inspect only. Not privileged, no cap_add, no socket; /var/lib/tempo is bound rw from /Volumes/SSD1TB/nOS/data/platform/services/tempo/storage; networks observability_net and shared_net; published on 127.0.0.1 (3200, 4327, 4328). Same host-reader result as loki. MITIGATED. No docker-socket-proxy shares a network with it. || PREVIOUS: Cycle-118 (resource_exhaustion_vectors). CVE: no release after v2.10.10/3.0.5/3.1.1; no repo GHSA since 11-20; OSV module query at 2.10.8 0; CVE-2026-21728 and CVE-2026-27878 are fixed in 2.10.2. go.mod OSV newly published: CVE-2026-128085 and CVE-2026-128086 (opentelemetry-go, MODERATE, below threshold, not filed). VECTORS: uncapped metrics-generator series THEORETICAL (+REM-389); trace and result size MITIGATED (max_bytes_per_trace 5MB, 10000 traces, max_result_limit 262144); 15 MB/s ingest against 512 MiB THEORETICAL, headroom untested, REM-201 facet (7-day peak 5-minute rate about 11 KB/s); gRPC OOM stays REM-286/313. 7-day RSS peak 368 MiB, one cgroup reading 332 MiB; healthcheck disabled; GOMEMLIMIT unset. All five: mem and CPU limits live (host blast radius MITIGATED; memory-swap 2x mem); PidsLimit unset (REM-241 stands); no rateLimit, inFlightReq or buffering in live services.yml or middlewares.yml (REM-169/240 stand); sanction-* ipAllowList is open. templates/nginx vhosts are legacy (install_nginx false), so their client_max_body_size and maps proxy_cache are NOT live controls. No cAdvisor container metrics in Prometheus. REM-201/286/313/355 stand.",
+      "last_scan_attempt": "2026-12-04T03:04:15+01:00"
     },
     "alloy": {
-      "last_checked": "2026-11-23T03:09:38+01:00",
-      "last_cve_scan": "2026-11-23T03:09:38+01:00",
+      "last_checked": "2026-11-29T03:14:32+01:00",
+      "last_cve_scan": "2026-11-29T03:14:32+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-23T03:09:38+01:00",
+      "last_attack_probe": "2026-11-29T03:14:32+01:00",
       "findings_count": 4,
       "status": "scanned",
-      "notes": "Cycle-113 (version_header_leakage). CVE CLEAN: 1.22.0 (2026-11-13) is the newest release and is the running binary (alloy_build_info v1.22.0, go1.27.4, pid started 2026-11-18). The repo has no advisory published after 2026-11-10. OSV over every module in the binary plus Go stdlib 1.27.4: only aws-sdk-go v1 GO-2022-0635/0646, the loki/v3 pseudo-version GO-2026-5115 (version-comparison noise: pseudo-version is dated 2026-09-15) and x/crypto/openpgp GO-2026-5932. No HIGH/CRITICAL applies. PROBE: /metrics on 12345 gives exact version and go version to any container through host.docker.internal (measured from a shared_net peer). EXPLOITABLE as disclosure, a facet of REM-328, not filed again. No Server or X-Powered-By header. MITIGATED at the public edge: /metrics and three other paths on alloy.pazny.eu return Traefik's plain-text 404 (LAN edge and Cloudflare), and no live /etc/traefik router names port 12345. REM-328/344 stand; REM-236 looks live-satisfied, owner to re-verify.",
+      "notes": "Cycle-119 (supply_chain_freshness). CVE CLEAN: 1.22.0 (2026-11-13) is still the newest release; the grafana/alloy repo advisory API returned none; cve.now had no grafana alloy entry after 2026-11-22. OSV over 1017 modules plus stdlib go1.27.4 (newest Go 1.27) returns only the cycle-113 set: aws-sdk-go GO-2022-0635/0646, loki pseudo-version GO-2026-5115 / GHSA-497x-rrr9-68jp, x/crypto openpgp GO-2026-5932. No new HIGH/CRITICAL. PROBE: image age n/a (host binary, keg 2026-11-13, 16 days). Running v1.22.0 matches the keg and the process started 2026-11-18, after the install: REM-236 symptom absent now, restart mechanism not re-tested. Registry trust: homebrew/core bottle, ad-hoc signature, runs as the operator user (MITIGATED for root). THEORETICAL, not filed: no version pin (state: present, not brew-pinned); tasks/observability.yml adds the grafana/grafana tap although alloy comes from homebrew/core and `brew list --full-name` showed no formula from that tap, so the tap task looks removable. No compose template or nginx vhost applies.",
       "last_scan_attempt": "2026-11-17T03:14:38+01:00"
     },
     "qgis_server": {
@@ -386,43 +386,43 @@
       "last_scan_attempt": "2026-10-09T04:07:04+02:00"
     },
     "dnsmasq": {
-      "last_checked": "2026-11-23T03:09:38+01:00",
-      "last_cve_scan": "2026-11-23T03:09:38+01:00",
+      "last_checked": "2026-11-29T03:14:32+01:00",
+      "last_cve_scan": "2026-11-29T03:14:32+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-23T03:09:38+01:00",
-      "findings_count": 4,
+      "last_attack_probe": "2026-11-29T03:14:32+01:00",
+      "findings_count": 5,
       "status": "scanned",
-      "notes": "Cycle-113 (version_header_leakage). CVE: no HIGH/CRITICAL applies. 2.93 is still the newest tarball. NEW since cycle-107: CVE-2026-133730 (MEDIUM 5.9, DHCPv6 relay use-after-free crash, 2026-11-20, no fixed version listed) is N/A, because the config has no dhcp-relay and no dhcp-range. The CVE-2026-93006..93011 set is unchanged (93007 = REM-345; the others need TFTP, DHCPv6, leasequery, split-DNS or DNSSEC, none configured). The CRITICAL hits that mention dnsmasq are router-firmware bugs (Oray, Cudy), not dnsmasq. PROBE: REM-287 unchanged and still EXPLOITABLE on the LAN: version.bind on 192.168.1.64 returns dnsmasq-2.93, authors.bind and cachesize.bind answer too, no-ident is still unset. stop-dns-rebind is live (REM-154 looks satisfied, owner to re-verify).",
+      "notes": "Cycle-119 (supply_chain_freshness). CVE: 2.93 (tarball 2026-06-04, 178 days) is still the newest upstream, no newer rc. CVE-2026-133730 is now CVSS 7.5 HIGH from the CNA (cycle-113 recorded 5.9), affects 2.87-2.93 with no fixed version: N/A, no dhcp-relay, dhcp-range, conf-file or conf-dir line in dnsmasq.conf and no *.conf in dnsmasq.d. CVE-2026-115844 is LXD, N/A. https://cve.now/CVE-2026-133730 PROBE: +REM-390 HIGH (root LaunchDaemon, user-writable binary; EXPLOITABLE post-compromise by inference, not exercised; `sudo -n true` exited 1). Registry trust: homebrew/core bottle, ad-hoc signature, links libSystem only. THEORETICAL, not filed: dnsmasq_version 2.93 is declarative only (a repo grep found only a test reading it; install is state: present, not brew-pinned). REM-287 (no no-ident) and REM-345 (no max-tcp-connections) config unchanged; no network probe re-run. No compose template or nginx vhost applies.",
       "last_scan_attempt": "2026-11-17T03:14:38+01:00"
     },
     "bone": {
-      "last_checked": "2026-11-23T03:09:38+01:00",
-      "last_cve_scan": "2026-11-23T03:09:38+01:00",
+      "last_checked": "2026-11-29T03:14:32+01:00",
+      "last_cve_scan": "2026-11-29T03:14:32+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-23T03:09:38+01:00",
-      "findings_count": 8,
+      "last_attack_probe": "2026-11-29T03:14:32+01:00",
+      "findings_count": 9,
       "status": "scanned",
-      "notes": "Cycle-113 (version_header_leakage). CVE: no new HIGH/CRITICAL. OSV over the live venv (28 packages) is unchanged: certifi 2026.7.22 (REM-315 still open; PyPI newest 2026.11.20), opentelemetry-api 1.45.0 (two MEDIUM 5.3; both are traceparent/baggage parse issues and bone/otel.py ignores inbound traceparent; bump to 1.45.2), pip 26.0.1 (REM-157). cryptography 50.0.2 is above the REM-235 floor (owner to re-verify). CISA KEV CVE-2026-48710 (starlette): OSV reports no hit for the live starlette 1.7.0. PROBE: REM-329 unchanged. From a shared_net peer, /api/health returns version 0.2.0 plus the exact git_ref v0.19-beta-24-ge8d2a527d8c3 (EXPLOITABLE as disclosure from the fabric); Server: uvicorn is sent without a version; /docs and /openapi.json are open. MITIGATED at the edge: /api/health, /openapi.json, /docs and /metrics on api.pazny.eu and bone.pazny.eu all return Traefik's plain-text 404 (LAN edge and Cloudflare; Bone itself answers JSON), and no live /etc/traefik router names bone or port 8099.",
+      "notes": "Cycle-119 (supply_chain_freshness). CVE: OSV over the live venv (28 packages) has no new HIGH: certifi 2026.7.22 GHSA-6q48-6c7w-9gw2 (OSV CRITICAL, REM-315 still open, rated MEDIUM in context), opentelemetry-api 1.45.0 CVE-2026-126360 and CVE-2026-114603 (Moderate, fix 1.45.2, noted since cycle-113), pip 26.0.1 (REM-157; fix >= 26.2 covers the ids returned, GHSA-qwm4-qh6w-59xr being an alias of PYSEC-2026-3721). PROBE: +REM-392 MEDIUM (CPython 3.13.13 while 3.13.18 is installed; venv never rebuilt; no lock or hashes). THEORETICAL. The live path is the host venv on 127.0.0.1:8099; files/anatomy/bone/Dockerfile (python:3.13-slim, no digest) was read but no running container was checked. templates/nginx/sites-available/bone.conf is legacy: install_nginx false and no nginx process (MITIGATED, not served). REM-329 not re-measured.",
       "last_scan_attempt": "2026-11-17T03:14:38+01:00"
     },
     "wing": {
-      "last_checked": "2026-11-24T03:11:06+01:00",
-      "last_cve_scan": "2026-11-24T03:11:06+01:00",
+      "last_checked": "2026-11-30T03:00:44+01:00",
+      "last_cve_scan": "2026-11-30T03:00:44+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-24T03:11:06+01:00",
-      "findings_count": 8,
+      "last_attack_probe": "2026-11-30T03:00:44+01:00",
+      "findings_count": 10,
       "status": "scanned",
-      "notes": "Cycle-114 (default_credentials_test). +REM-375 HIGH: live FrankenPHP v1.13.5 embeds PHP 8.5.12; PHP 8.5.13 (2026-11-19) fixes six CRITICAL advisories; fix is FrankenPHP 1.13.6. Upload-progress path mitigated in the Caddyfile. OSV over the 35 locked composer packages returns nothing; REM-347 still needs the owner re-check. PROBE: MITIGATED: wing_api_token, wing_edge_token, wing_halt_token and wing_answer_token in ~/.nos/secrets.yml are each 64 chars, not _pw_-shaped and not default-like (length and shape only, never printed). wing_intents_token was not present in that file; where it is stored was not checked. No token or login was tried. REM-359 and REM-365 unchanged and not re-measured.",
+      "notes": "Cycle-120. +REM-393, +REM-394. CVE: OSV over 35 composer packages: no hit; no repo advisory since 2026-11-15 for php/frankenphp, caddyserver/caddy, nette/application, nette/http. REM-375 STANDS: live FrankenPHP 1.13.5 / PHP 8.5.12. The 2026-11-19 php-src list also has HIGH CVE-2026-128090 and CVE-2026-127960, not in REM-375; the same 8.5.13 bump covers them. A secondary source (corgea.com) reports CVE IDs for older FrankenPHP fixes up to 1.13.4: not verified. For the resolver: REM-233, REM-289, REM-317 version legs look satisfied by 1.13.5. REM-347: lock still symfony/yaml v7.4.22; OSV shows no hit and the GitHub global advisory API returned 404 for GHSA-hwfg-qwvh-2wfx (repo-level advisory not checked), so re-verify the ID. PROBE mitigated: edge 302 for the paths tried; UI paths 403 on :9000 without the edge token; other anonymous API reads tried 401; LAN connect failed; DeployTrigger HMAC refuses an empty secret (code read). Side observation, cause not investigated: dashboard/summary reports scan_cycle 60, last_scan 2026-10-05, 196 pending, so Wing's security data lags this queue.",
       "last_scan_attempt": "2026-11-18T03:25:56+01:00"
     },
     "pulse": {
-      "last_checked": "2026-11-24T03:11:06+01:00",
-      "last_cve_scan": "2026-11-24T03:11:06+01:00",
+      "last_checked": "2026-11-30T03:00:44+01:00",
+      "last_cve_scan": "2026-11-30T03:00:44+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-24T03:11:06+01:00",
-      "findings_count": 2,
+      "last_attack_probe": "2026-11-30T03:00:44+01:00",
+      "findings_count": 3,
       "status": "scanned",
-      "notes": "Cycle-114 (default_credentials_test). CVE: OSV over the 10 venv packages flags only certifi 2026.7.22 (GHSA-6q48-6c7w-9gw2, PYSEC-2026-4320), which is REM-348. PROBE: N/A, no listener and no login surface. REM-234 not re-measured.",
+      "notes": "Cycle-120. +REM-397. CVE: OSV over 10 venv packages flags only certifi 2026.7.22 (REM-348 stands). PROBE: N/A. No TCP listener or UDP socket and no unix socket listed for pulse (pid 52915) or medulla-pulse nos-pulse (pid 98213); each held an outbound loopback connection to Wing :9000. Wing pulse_jobs and pulse_runs answer 401 anonymously; job ids and states are visible through Wing metrics (REM-394). REM-234 not re-measured.",
       "last_scan_attempt": "2026-11-18T03:25:56+01:00"
     },
     "miniflux": {
@@ -486,13 +486,13 @@
       "last_scan_attempt": "2026-10-16T04:10:28+02:00"
     },
     "ntfy": {
-      "last_checked": "2026-11-25T03:14:49+01:00",
-      "last_cve_scan": "2026-11-25T03:14:49+01:00",
+      "last_checked": "2026-12-01T03:10:42+01:00",
+      "last_cve_scan": "2026-12-01T03:10:42+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-25T03:14:49+01:00",
-      "findings_count": 7,
+      "last_attack_probe": "2026-12-01T03:10:42+01:00",
+      "findings_count": 8,
       "status": "scanned",
-      "notes": "Cycle-115 (ssrf_vector_analysis). No new row. v2.38.2 (2026-11-24, security release): go-smtp GO-2026-7029 N/A (no SMTP listener configured), reservation fixes N/A (enable_reservations=false), X-Forwarded-For multi-line spoof: not expected here because Traefik forwards one appended header line (code knowledge, not tested; medium). REM-362 target should read v2.38.2. No repo GHSA. SSRF MITIGATED: live /v1/config has web push, calls, emails, payments off; server.yml sets no upstream-base-url, web-push, SMTP, Twilio or Firebase; attach and icon URLs are fetched by clients. CVE-2026-39087 (web-push regex) fixed in 2.22.0.",
+      "notes": "Cycle-121 (version_header_leakage). +REM-399 LOW: /docs/install/ prints v2.28.0 anonymously at loopback, peer and the local Traefik router: EXPLOITABLE. No Server header; /v1/config and /config.js show no version field; /v1/version 401: MITIGATED. CVE delta: CVE-2026-138048 (MEDIUM 6.9, before 2.38.3, web push endpoint SSRF) N/A, live /v1/config enable_web_push=false and rendered server.yml has no web-push key; not filed. v2.38.3 (2026-11-27) is a security release for the same web push check; its GHSA-j5px-666m-5p3f and GHSA-h4w9-5cmv-92hv return 404 from the API. REM-362 target should read v2.38.3. Pin and live still v2.28.0.",
       "last_scan_attempt": "2026-11-19T03:10:55+01:00"
     },
     "mailpit": {
@@ -506,23 +506,23 @@
       "last_scan_attempt": "2026-10-06T04:14:44+02:00"
     },
     "spacetimedb": {
-      "last_checked": "2026-11-26T03:14:32+01:00",
-      "last_cve_scan": "2026-11-26T03:14:32+01:00",
+      "last_checked": "2026-12-02T03:09:51+01:00",
+      "last_cve_scan": "2026-12-02T03:09:51+01:00",
       "last_misconfig_scan": null,
-      "last_attack_probe": "2026-11-26T03:14:32+01:00",
+      "last_attack_probe": "2026-12-02T03:09:51+01:00",
       "findings_count": 6,
       "status": "scanned",
-      "notes": "Cycle-116 (docker_escape_paths). CVE CLEAN: live v2.7.0-hotfix3. The repo advisory endpoint is empty, OSV crates.io spacetimedb-core returns 0, and cve.now matches only the unrelated Ad Inserter plugin. Upstream is at v2.16.3 (2026-11-24); the v2.16.1/.3 notes have no security items. REM-333 (v2.10.0 floor) stands. PROBE: +REM-381 MEDIUM. The container itself is MITIGATED: uid 1000, CapEff=0, keys mounted ro, no socket, seccomp=2. However, it is an infra_net peer of infra-docker-socket-proxy-1. Measured from inside: _ping OK, /containers/json lists 41 containers, the same with the REM-334 '?a=/.well-known/openid-configuration' suffix, and POST is 403. With REM-334 this is a blind, unauthenticated GET path to the Docker API. The setuid su/mount/ssh-keysign are present (NNP=0) but give nothing to uid 1000 without a password. REM-309/333/334/173 stand.",
-      "last_scan_attempt": "2026-11-26T03:14:32+01:00"
+      "notes": "Cycle-122 (default_credentials_test). LIVE IS NOW v2.10.1 (docker ps; spacetime CLI 2.10.1; pin default.config.yml:1104), up 3 days. REM-333's v2.10.0 floor and REM-173's v2.8.3 target are met live: owner to re-verify. REM-309, REM-334 and REM-381 still list v2.7.0-hotfix3 as current_version, and none is closed by the bump (REM-334 says an upgrade does not fix it). CVE CLEAN: the repo advisory endpoint is empty, OSV crates.io spacetimedb and spacetimedb-core 2.10.1 return 0, and upstream's newest is v2.16.3 (2026-11-24). Release bodies v2.11.0 to v2.16.3 were grepped for security wording: v2.11.0 (the REM-333 notice), v2.12.0 (HS256 JWTs rejected), v2.13.0 (C# toolchain XML dependency, N/A), v2.14.1 (emSign CA distrust in the image trust stores, N/A), v2.15.0 and v2.16.1 (publish-permission tightening). No advisory IDs, so nothing was filed. PROBE MITIGATED, by design. SpacetimeDB has no default account. id_ecdsa is generated per host with openssl (0600 on the host, mounted read-only). Loopback :3030 GET /v1/ping and GET /v1/database/nos-forum answer 200 anonymously with database and owner identity metadata (public by design, loopback only). Through Cloudflare (curl --resolve to 188.114.96.9, server: cloudflare, cf-ray ...-VIE), forum.pazny.eu/stdb/v1/ping answers 302 to /auth/login; /stdb/v1/identity was requested by hostname from the host only, and also answered 302 to /auth/login. Anonymous identity minting (POST /v1/identity) writes, so it was NOT exercised. No new row.",
+      "last_scan_attempt": "2026-12-02T03:23:01+01:00"
     },
     "postgres": {
-      "last_checked": "2026-11-21T03:12:41+01:00",
-      "last_cve_scan": "2026-11-21T03:12:41+01:00",
-      "last_attack_probe": "2026-11-21T03:12:41+01:00",
-      "findings_count": 4,
+      "last_checked": "2026-12-03T03:00:40+01:00",
+      "last_cve_scan": "2026-12-03T03:00:40+01:00",
+      "last_attack_probe": "2026-12-03T03:00:40+01:00",
+      "findings_count": 6,
       "status": "scanned",
-      "notes": "Cycle-111 (supply_chain_freshness). Exporter view. FILED REM-370 (LOW, theoretical): postgres-exporter v0.20.1 is built with go1.26.4, x/net 0.55.0 and x/crypto 0.53.0; OSV has 25 stdlib, 8 x/net and 4 x/crypto records open. None is shown reachable on a plaintext HTTP/1 GET /metrics listener (GO-2026-6608 is multipart-only, and the h2 items need TLS/h2c). Upstream v0.21.1 (2026-11-18) moves to Go 1.27 and x/net 0.62.0. The v0.21.0 tag is 404 on Docker Hub. Hub digest for v0.20.1 equals local, so there is no drift. Upgrade caveats are in the row (PG_EXPORTER_EXTEND_QUERY_PATH deprecated, one-time 2^53 counter wrap). PostgreSQL CVE leg: see postgresql. REM-248/354 stand.",
-      "last_scan_attempt": "2026-11-21T03:26:05+01:00"
+      "notes": "Cycle-123 (ssrf_vector_analysis; server view plus the exporter /probe). +REM-405 LOW. SERVER CVE LEG CLEAN at live 16.16 (select version(): PostgreSQL 16.16 on aarch64-unknown-linux-musl; versions.json latestMinor for 16 is 16, 2026-11-12; the newest postgresql.org security rows, CVE-2026-120149 to CVE-2026-120154, are fixed in 16.16; the 2026-11-12 wave incl. CVE-2026-6460, CVE-2026-116328, CVE-2026-116331, CVE-2026-116330 and CVE-2026-120145 is therefore satisfied: REM-357). OSV NOT queried for postgres. PROBE: no server-side outbound primitive is installed. dblink, postgres_fdw, file_fdw, plperlu, plpython3u, pltclu, adminpack and postgis_raster are AVAILABLE in the image but INSTALLED nowhere (pg_extension in postgres, template1, authentik, geo, paperclip lists only plpgsql, pgcrypto, fuzzystrmatch, pg_trgm and postgis 3.6.4 in geo); 0 foreign servers, FDWs, subscriptions and untrusted PLs; shared_preload_libraries empty. Only role postgres is superuser (authentik, martin, paperclip are non-super, no createrole); nobody holds pg_execute_server_program, pg_read_server_files or pg_write_server_files. CREATE EXTENSION of those needs superuser, so the vector needs the postgres DSN, which the exporter holds (REM-354, REM-383): THEORETICAL, MITIGATED by privilege. postgis_raster (out-db /vsicurl/ reads) is not installed: N/A. As an SSRF target: a credential-free startup packet to host-published 127.0.0.1:5432 gets SASL (scram) for both postgres and an unknown user; the trust rules in pg_hba apply to in-container 127.0.0.1 and ::1 and the local socket only. REM-248/354/370/383 stand; REM-370 version leg looks live-satisfied (exporter v0.21.1, carried over). EXPORTER (observability-postgres-exporter-1 v0.21.1; DATA_SOURCE_NAME is its only credential env): serves the multi-target /probe on the same anonymous :9187 listener as REM-248 and REM-383 (GET /probe answers 400 'target is required' on loopback; not called with a target). By source at the v0.21.1 tag (probe.go, config.go), without auth_module the zero-value auth module is used, the process DSN is replaced by the caller's target and no process credentials are injected, so unlike REM-371 there is no credential disclosure (medium confidence: read, not exercised). What remains is an anonymous outbound connect gadget for any caller that reaches :9187 (shared_net peers, loopback, HTTP-GET-only SSRF sources), with no probe timeout in the handler and no flag to disable /probe: REM-405 LOW, THEORETICAL.",
+      "last_scan_attempt": "2026-11-27T03:11:19+01:00"
     },
     "mcp_gateway": {
       "last_checked": "2026-10-12T04:06:40+02:00",
@@ -551,17 +551,17 @@
       "cycle_mod": 0,
       "name": "unauthenticated_endpoint_scan",
       "description": "Scan for endpoints accessible without authentication",
-      "last_run": "2026-07-26T04:07:19+02:00",
-      "findings": 1,
-      "note": "Cycle-16 batch-34 RE-SCAN over spacetimedb/nginx/vaultwarden/postgresql/ollama (2026-07-26, CVE scan + unauthenticated_endpoint_scan; 2-day re-check of the batch-33 cohort). 1 NEW item (REM-136, vaultwarden MEDIUM) + 1 closed (REM-135, spacetimedb). The probe's finding of record this batch: vaultwarden's unauth surface is WIDER than previously recorded. Prior batches leaned on the 127.0.0.1:8062 host bind to call the unauth legs 'LAN/insider-scoped', but that bind only constrains the DIRECT container port — traefik_auth_modes.vaultwarden='oidc' attaches NO forward-auth middleware to the auto-published Host(`pass.<tld>`) router, so anonymous HTTPS transits the edge into the app over iiab_net/shared_net. That makes the new icon-endpoint SSRF pair (GHSA-hw4g-2v3f-74x5, GHSA-vh5m-fc9v-m84g) and the unauth WebSocket flooding DDoS (GHSA-96f7-78q5-j345, against a hub that compose.yml.j2:23 enables unconditionally) anonymously reachable by anyone who can resolve the tenant TLD. Rated MEDIUM, not HIGH: SSRF is blind-ish and the WS leg is availability-only, SIGNUPS_ALLOWED=false, and no internet exposure unless the TLD is publicly routed. GENERAL LESSON for future native_oidc services: 'oidc' in traefik_auth_modes means the EDGE IS OPEN and the app's own login is the only gate — pre-auth endpoints (icons, websockets, health, well-known) of every native_oidc service are anonymously reachable and must be scored as such. The other four components re-confirmed with no anonymously-reachable exposure: spacetimedb (loopback host-map + install flag off), nginx (install_nginx=false default; Traefik is the edge), postgresql (loopback, no HTTP, no router), ollama (OLLAMA_HOST=127.0.0.1 loopback bind is the sole control for the still-unpatched CVE-2026-5757)."
+      "last_run": "2026-11-30T03:09:13+01:00",
+      "findings": 3,
+      "note": "Cycle-120 (2026-11-30) batch ollama,wing,pulse,authentik,grafana; probe unauthenticated_endpoint_scan. +REM-393 MEDIUM (wing anonymous hub/health sweep), +REM-394 LOW (wing anonymous inventory and posture to containers), +REM-395 LOW (authentik :9300 metrics on shared_net), +REM-396 MEDIUM, low confidence (ollama CVE-2026-15685, applicability unverified), +REM-397 LOW (pulse venv CPython 3.13.13). Authentik 2026-11-25 wave (3 critical) already patched at live 2026.5.9. No new CRITICAL finding, report not touched (REM-375, rated HIGH and covering vendor-critical PHP advisories, stays open)."
     },
     {
       "cycle_mod": 1,
       "name": "version_header_leakage",
       "description": "Check HTTP response headers for version disclosure",
-      "last_run": "2026-11-23T03:09:38+01:00",
-      "findings": 0,
-      "note": "Cycle-113 over alloy/dnsmasq/bone/gitea/vaultwarden: no new disclosure. REM-287/328/329/352/353 re-measured, unchanged. Cycle-97 over calibreweb/rustfs/spacetimedb/gitea/vaultwarden: +REM-352 (gitea footer/api/swagger version), +REM-353 (vaultwarden /api/version+/api/config, protocol-inherent). REM-190 rustfs /health re-verified. Cycle-89 over ollama/wing/pulse/authentik/grafana: +REM-330 (grafana anonymous /metrics at the public edge), +REM-331 (authentik version in asset names). "
+      "last_run": "2026-12-01T03:10:42+01:00",
+      "findings": 2,
+      "note": "Cycle-121 over jellyfin/uptime_kuma/ntfy/n8n/postgresql: +REM-399 (ntfy docs), +REM-400 (uptime-kuma /metrics). REM-147/248 re-measured, still present. n8n sentry meta version tag recorded in component notes, not filed. Cycle-113 over alloy/dnsmasq/bone/gitea/vaultwarden: no new disclosure. REM-287/328/329/352/353 re-measured, unchanged. Cycle-97 over calibreweb/rustfs/spacetimedb/gitea/vaultwarden: +REM-352 (gitea footer/api/swagger version), +REM-353 (vaultwarden /api/version+/api/config, protocol-inherent). REM-190 rustfs /health re-verified. Cycle-89 over ollama/wing/pulse/authentik/grafana: +REM-330 (grafana anonymous /metrics at the public edge), +REM-331 (authentik version in asset names). "
     },
     {
       "cycle_mod": 2,
@@ -591,25 +591,25 @@
       "cycle_mod": 5,
       "name": "tls_crypto_weakness",
       "description": "Verify TLS configuration and inter-service encryption",
-      "last_run": "2026-11-19T03:10:55+01:00",
-      "findings": 1,
-      "note": "Cycle-109 over jellyfin/uptime_kuma/ntfy/traefik/mariadb: +REM-366 (Kuma ignore_tls disables the cert-expiry notification on all 25 HTTPS edge-host monitors; MEDIUM; adds to REM-339/340). Edge TLS unchanged and sound. REM-322/341/217/306 re-confirmed. Lesson: a monitoring tool's 'ignore TLS errors' flag can also switch off its certificate-expiry alert. Check the code path, not just the setting. Cycle-101 over ollama/wing/pulse/wordpress/redis. +REM-359 (wing Nette session cookie without Secure because no trusted proxy is configured behind Traefik; LOW, THEORETICAL). REM-234 (pulse CERT_NONE token POST) re-confirmed live. MITIGATED: ollama (loopback-only, no edge route, verified pulls), wordpress edge (Secure cookies, HSTS, 301, XFP shim, OIDC verify on), wing edge (LE to 2026-12-29, HSTS). Redis cleartext stays REM-217. Lesson: an app behind a TLS-terminating proxy that sets cookie Secure from 'is this request HTTPS' fails open unless the proxy is declared trusted, and a loopback curl shows it without credentials. Probing was read-only: handshakes, anonymous GETs, one in-container wp-load read of URL options. No credentials or edge token were used."
+      "last_run": "2026-11-27T03:11:19+01:00",
+      "findings": 2,
+      "note": "Cycle-117 over kiwix/paperclip/postgres/wordpress/redis. +REM-383 (postgres-exporter pprof, CVE-2026-83550), +REM-384 (unencrypted noowners USB data volume, 4 private keys, Vaultwarden JWT key 0644). Edge, Postgres and MariaDB TLS are sound for passive observers (TLSv1.3 AEAD on every observed session); every DB client still skips server verification (REM-217). | Cycle-109 over jellyfin/uptime_kuma/ntfy/traefik/mariadb: +REM-366 (Kuma ignore_tls disables the cert-expiry notification on all 25 HTTPS edge-host monitors; MEDIUM; adds to REM-339/340). Edge TLS unchanged and sound. REM-322/341/217/306 re-confirmed. Lesson: a monitoring tool's 'ignore TLS errors' flag can also switch off its certificate-expiry alert. Check the code path, not just the setting. Cycle-101 over ollama/wing/pulse/wordpress/redis. +REM-359 (wing Nette session cookie without Secure because no trusted proxy is configured behind Traefik; LOW, THEORETICAL). REM-234 (pulse CERT_NONE token POST) re-confirmed live. MITIGATED: ollama (loopback-only, no edge route, verified pulls), wordpress edge (Secure cookies, HSTS, 301, XFP shim, OIDC verify on), wing edge (LE to 2026-12-29, HSTS). Redis cleartext stays REM-217. Lesson: an app behind a TLS-terminating proxy that sets cookie Secure from 'is this request HTTPS' fails open unless the proxy is declared trusted, and a loopback curl shows it without credentials. Probing was read-only: handshakes, anonymous GETs, one in-container wp-load read of URL options. No credentials or edge token were used."
     },
     {
       "cycle_mod": 6,
       "name": "resource_exhaustion_vectors",
       "description": "Identify services without resource limits vulnerable to DoS",
-      "last_run": "2026-11-07T03:13:12+01:00",
-      "findings": 3,
-      "note": "Cycle-94 (2026-11-07) over alloy/dnsmasq/bone/authentik/grafana: +REM-343, +REM-344, +REM-345; REM-203 re-confirmed. Bounded measurements only, no flood or pool exhaustion. Prior note: Cycle-62 (2026-10-08) over postgres/postgresql/traefik/woodpecker/jellyfin: +REM-281 (woodpecker pipeline step containers unlimited -- the REM-004 compose limits stop at the agent), +REM-282 (postgresql no statement_timeout/temp_file_limit/per-role connlimit, shared_buffers at the 400kB initdb floor). Jellyfin's authenticated SVG memory-exhaustion GHSA is recorded inside REM-279 (mem_limit 2g degrades it to a service restart). Traefik edge: no respondingTimeouts/inFlightReq on these routers -- REM-169/REM-240 class, re-confirmed, not refiled. All five containers carry mem+cpu limits; none carries a pids ceiling (REM-241). Prior note (2026-05-07): All 62 nOS-managed (compose) containers have both mem_limit + cpu limits set — REM-004 sweep effective. 3 ad-hoc hashicorp/terraform-mcp-server:0.4.0 containers running unlimited (Claude Code MCP runtime, out of nOS scope; oldest 2026-05-03)"
+      "last_run": "2026-11-28T03:01:13+01:00",
+      "findings": 4,
+      "note": "Cycle-118 (2026-11-28) over tileserver/loki/tempo/gitea/vaultwarden: +REM-386, +REM-387, +REM-388, +REM-389 (REM-385 came from the CVE leg). !! The tileserver measurement caused a live OOM kill and an outage of up to about 66 s (self-recovered): 'bounded sequential' renders are not safe on the live 512m container. Prior note: Cycle-94 (2026-11-07) over alloy/dnsmasq/bone/authentik/grafana: +REM-343, +REM-344, +REM-345; REM-203 re-confirmed. Bounded measurements only, no flood or pool exhaustion. Prior note: Cycle-62 (2026-10-08) over postgres/postgresql/traefik/woodpecker/jellyfin: +REM-281 (woodpecker pipeline step containers unlimited -- the REM-004 compose limits stop at the agent), +REM-282 (postgresql no statement_timeout/temp_file_limit/per-role connlimit, shared_buffers at the 400kB initdb floor). Jellyfin's authenticated SVG memory-exhaustion GHSA is recorded inside REM-279 (mem_limit 2g degrades it to a service restart). Traefik edge: no respondingTimeouts/inFlightReq on these routers -- REM-169/REM-240 class, re-confirmed, not refiled. All five containers carry mem+cpu limits; none carries a pids ceiling (REM-241). Prior note (2026-05-07): All 62 nOS-managed (compose) containers have both mem_limit + cpu limits set — REM-004 sweep effective. 3 ad-hoc hashicorp/terraform-mcp-server:0.4.0 containers running unlimited (Claude Code MCP runtime, out of nOS scope; oldest 2026-05-03)"
     },
     {
       "cycle_mod": 7,
       "name": "supply_chain_freshness",
       "description": "Check image age, CVE delta, and registry trust",
-      "last_run": "2026-11-15T03:19:00+01:00",
-      "findings": 4,
-      "note": "Cycle-103 over jellyfin/uptime_kuma/ntfy/gitea/vaultwarden. +REM-360 (jellyfin HIGH), +REM-361 (uptime_kuma HIGH, provisional), +REM-362 (ntfy LOW), +REM-363 (gitea MEDIUM). All five local digests equal the Docker Hub index digest for their tag (no re-push); all five are the upstream publisher's own repository. Image ages: ntfy 80d, jellyfin 41d, vaultwarden 41d, uptime-kuma 15d, gitea 14d. Lessons: (1) a release whose notes say only 'update the runtime' can be the security release (Jellyfin 12.4 = .NET 10.0.14 = the KEV Brotli fix); (2) being on the newest tag is not being patched (gitea 28.3.0 predates Alpine's OpenSSH and Git fixes, and no newer tag exists); (3) a scanner hit needs a reachability read before a rating: of the KEV hits, OpenSSH is off by config, Debian libbrotli is linked by curl only, and the .NET decoder is the one that is live. Method: read-only. docker inspect, in-container version and config reads, sqlite -readonly, grype over the local images, GitHub releases and advisories, Docker Hub tag API, cve.now. No exploit was run and no secret was printed. Not measured: base layers of the newer tags (registry-side grype scan stalled). No CRITICAL, so the report was not touched."
+      "last_run": "2026-11-29T03:14:32+01:00",
+      "findings": 3,
+      "note": "Cycle-119 (2026-11-29) batch alloy,dnsmasq,bone,traefik,mariadb; probe supply_chain_freshness. +REM-390 HIGH (dnsmasq root daemon, user-writable binary), +REM-391 MEDIUM (docker-socket-proxy stale on deprecated tag), +REM-392 MEDIUM (bone interpreter and deps never refreshed). REM-368 unblocked (mariadb 11.8.10 published). Amended: REM-376 MEDIUM to HIGH (GHSA-3rh5-223h-cpwr), REM-368 fix_version/rechecked_at. Alloy CVE leg clean. No CRITICAL, so the report was not touched. Method, read-only: docker inspect and exec reads, Docker Hub tag API and in-memory manifest/SBOM reads (no pull), OSV, GitHub advisory API, cve.now, brew receipts, stat. No exploit or load was run."
     }
   ],
   "attack_probes_completed": [
@@ -1289,7 +1289,109 @@
       "closed": [],
       "amended": [],
       "note": "Read-only: docker inspect, in-container /proc status reads, setuid enumeration, sqlite read-only on calibre app.db, and GETs to docker-socket-proxy from spacetimedb and postgresql (_ping, /version, /containers/json counted by Id, no values printed). A single empty POST to /containers/create got 403. No forged JWT was sent to the public lane. Edge routing (Traefik dynamic config) was not re-read this cycle. Env was listed only for N8N SSRF/NODES keys."
+    },
+    {
+      "cycle": 117,
+      "probe": "tls_crypto_weakness",
+      "components": [
+        "kiwix",
+        "paperclip",
+        "postgres",
+        "wordpress",
+        "redis"
+      ],
+      "at": "2026-11-27T03:11:19+01:00",
+      "findings": [
+        "REM-383",
+        "REM-384"
+      ],
+      "closed": [],
+      "amended": [],
+      "note": "Method, read-only on the estate. pg_stat_ssl and pg_settings, and pg_hba read through docker exec psql. A PHP mysqli SSL session status read inside iiab-wordpress-1. Redis CONFIG GET tls-port. curl -sk edge headers for 3 hosts, plus the openssl s_client leaf cert. GETs to postgres-exporter /debug/pprof/* (status and size only; no /profile or /trace). One throwaway curlimages/curl container on shared_net (--rm). DSN-password substring counts against the profiles (the value was never printed). mount, diskutil, fdesetup, ls -ln and find over /Volumes/SSD1TB (names only, no file content read). Nothing written to the estate. TIME-SENSITIVE: acme.sh Le_NextRenewTimeStr is 2026-11-28T21:18:23Z, and pazny.eu.conf has no Le_RealFullChainPath (install-cert is not registered). The served /Users/pazny/stacks/infra/tls/acme/pazny.eu.crt and ~/.acme.sh fullchain.cer are both notAfter 2026-12-29. REM-339 predicts that renewal will not reach the served path. Verify after 2026-11-28 that the served cert's notAfter moved."
+    },
+    {
+      "cycle": 118,
+      "probe": "resource_exhaustion_vectors",
+      "components": [
+        "tileserver",
+        "loki",
+        "tempo",
+        "gitea",
+        "vaultwarden"
+      ],
+      "at": "2026-11-28T03:01:13+01:00",
+      "findings": [
+        "REM-386",
+        "REM-387",
+        "REM-388",
+        "REM-389"
+      ],
+      "closed": [],
+      "amended": [],
+      "note": "Cycle-118 (2026-11-28) over tileserver/loki/tempo/gitea/vaultwarden: +REM-386, +REM-387, +REM-388, +REM-389 (REM-385 came from the CVE leg). !! The tileserver measurement caused a live OOM kill and an outage of up to about 66 s (self-recovered): 'bounded sequential' renders are not safe on the live 512m container. Otherwise read-only: source reads, docker inspect/exec/events/logs, Loki and Tempo config and metrics GETs, Prometheus queries, one anonymous Gitea repo-search count. Edge requests: two 256px render GETs (502 during the restart), /health, /index.json and Gitea /explore/repos. No flood, upload, login, credential, forged header, OTLP, Loki push or crash payload was sent. Env was listed as key names only. REM-385 comes from the CVE leg. No CRITICAL, so the report was not touched."
+    },
+    {
+      "cycle": 119,
+      "probe": "supply_chain_freshness",
+      "components": [
+        "alloy",
+        "dnsmasq",
+        "bone",
+        "traefik",
+        "mariadb"
+      ],
+      "at": "2026-11-29T03:14:32+01:00",
+      "findings": [
+        "REM-390",
+        "REM-391",
+        "REM-392"
+      ],
+      "closed": [],
+      "amended": [
+        "REM-376",
+        "REM-368"
+      ],
+      "note": "Cycle-119 (2026-11-29) batch alloy,dnsmasq,bone,traefik,mariadb; probe supply_chain_freshness. +REM-390 HIGH (dnsmasq root daemon, user-writable binary), +REM-391 MEDIUM (docker-socket-proxy stale on deprecated tag), +REM-392 MEDIUM (bone interpreter and deps never refreshed). REM-368 unblocked (mariadb 11.8.10 published). Amended: REM-376 MEDIUM to HIGH (GHSA-3rh5-223h-cpwr), REM-368 fix_version/rechecked_at. Alloy CVE leg clean. No CRITICAL, so the report was not touched."
+    },
+    {
+      "cycle": 120,
+      "probe": "unauthenticated_endpoint_scan",
+      "components": [
+        "ollama",
+        "wing",
+        "pulse",
+        "authentik",
+        "grafana"
+      ],
+      "at": "2026-11-30T03:09:13+01:00",
+      "findings": [
+        "REM-393",
+        "REM-394",
+        "REM-395"
+      ],
+      "closed": [],
+      "amended": [],
+      "note": "Cycle-120 (2026-11-30) batch ollama,wing,pulse,authentik,grafana; probe unauthenticated_endpoint_scan. +REM-393 MEDIUM (wing anonymous hub/health sweep), +REM-394 LOW (wing anonymous inventory and posture to containers), +REM-395 LOW (authentik :9300 metrics on shared_net), +REM-396 MEDIUM, low confidence (ollama CVE-2026-15685, applicability unverified), +REM-397 LOW (pulse venv CPython 3.13.13). Authentik 2026-11-25 wave (3 critical) already patched at live 2026.5.9. No new CRITICAL finding, report not touched (REM-375, rated HIGH and covering vendor-critical PHP advisories, stays open). REM-396 and REM-397 come from the CVE leg. Method: anonymous GETs (loopback, edge via --resolve to 127.0.0.1, docker exec from grafana and traefik), source and log reads. No credential, POST or load test; the Wing no-argument health sweep and ollama pull were not called."
+    },
+    {
+      "cycle": 121,
+      "probe": "version_header_leakage",
+      "components": [
+        "jellyfin",
+        "uptime_kuma",
+        "ntfy",
+        "n8n",
+        "postgresql"
+      ],
+      "at": "2026-12-01T03:10:42+01:00",
+      "findings": [
+        "REM-399",
+        "REM-400"
+      ],
+      "closed": [],
+      "amended": [],
+      "note": "Method: single anonymous GETs on host loopback, through local Traefik (curl --resolve to 127.0.0.1, Cloudflare leg not measured) and by docker exec from two existing containers; upstream and in-container source reads; read-only sqlite and psql catalog queries; two credential-free PostgreSQL startup packets. No login, no exploit payload, no new container, nothing written to the estate. Legacy nginx vhosts read but rated not deployed (install_nginx false; Docker holds :80/:443). Ratings: jellyfin System/Info EXPLOITABLE (edge, peer, LAN address); uptime-kuma /metrics EXPLOITABLE peer/loopback, MITIGATED edge; ntfy docs EXPLOITABLE edge/peer/loopback, ntfy headers and API MITIGATED; n8n HTML version tag EXPLOITABLE peer/loopback, MITIGATED edge; postgres wire fingerprint THEORETICAL; postgres-exporter version EXPLOITABLE peer/loopback. REM-398 and REM-401 came from the CVE leg."
     }
   ],
-  "last_full_scan_summary": "Cycle-109 (2026-11-19) batch jellyfin,uptime_kuma,ntfy,traefik,mariadb; probe tls_crypto_weakness. +REM-366 MEDIUM (Kuma ignore_tls kills expiry alerts), +REM-367 HIGH provisional (Kuma 2.5.9 jsonata 2.2.2 code execution, fixed in 2.5.12), +REM-368 MEDIUM (MariaDB 11.8.10, 13 CVEs, image not yet on Docker Hub). Traefik CVE CLEAN at 3.7.18. Jellyfin unchanged (REM-351/360/322). ntfy: REM-362 target should be v2.38.1. Edge TLS MITIGATED (TLS1.2 accepts only ECDHE-RSA-AES128-GCM and CHACHA20). No CRITICAL, so the report was not touched."
+  "last_full_scan_summary": "Cycle-121 (2026-12-01) batch jellyfin,uptime_kuma,ntfy,n8n,postgresql; probe version_header_leakage. +REM-398 HIGH (n8n GHSA-w6f8, fix 2.49.9), +REM-399 LOW (ntfy docs version at edge), +REM-400 LOW (uptime-kuma anonymous /metrics to peers), +REM-401 LOW (PostGIS address_standardizer CVE-2026-90775, latent). REM-147/248/383 re-measured, still present. No new CRITICAL finding, report not touched. Not measured: the Cloudflare leg of the public edge (edge requests went to local Traefik)."
 }
