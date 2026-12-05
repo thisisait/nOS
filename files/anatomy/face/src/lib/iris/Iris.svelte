@@ -287,7 +287,7 @@
 		barH = $state(0);
 	const barEnd = $derived.by(() => {
 		const c = layout.chat;
-		return c.open && c.w > 0 && c.y < barH && c.x > mainW / 2 ? mainW - c.x + 8 : 16;
+		return c.open && c.w > 0 && c.y < barH && c.x + c.w / 2 > mainW / 2 ? mainW - c.x + 8 : 16;
 	});
 	const setChat = (c: ws.Chat) => (layout = { ...layout, chat: ws.clampChat(c, viewport()) });
 

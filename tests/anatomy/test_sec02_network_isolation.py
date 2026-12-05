@@ -62,12 +62,14 @@ def test_shared_network_task_creates_gated_nets():
 # into 2FAuth/calibre-web. gated_net holds header-trust backends only; a new member is a
 # decision, not a drift.
 GATED = {"roles/pazny.calibre_web", "roles/pazny.face", "roles/pazny.keap", "apps/twofauth.yml"}
-_JOINS = re.compile(r"^\s*-\s+gated_net\s*$|networks:\s*\[[^]]*\bgated_net\b", re.M)
+def _joins(path: pathlib.Path) -> bool:
+    code = "\n".join(ln for ln in path.read_text().splitlines() if not ln.lstrip().startswith(("#", "{#")))
+    return re.search(r"\bgated_net\b", code) is not None
 
 
 def test_gated_net_holds_only_header_trust_members():
-    roles = {f"roles/{p.parents[1].name}" for p in REPO.glob("roles/*/templates/*.j2") if _JOINS.search(p.read_text())}
-    apps = {f"apps/{p.name}" for p in REPO.glob("apps/*.yml") if _JOINS.search(p.read_text())}
+    roles = {"roles/" + p.relative_to(REPO).parts[1] for p in REPO.glob("roles/*/templates/**/*.j2") if _joins(p)}
+    apps = {f"apps/{p.name}" for p in REPO.glob("apps/*.yml") if _joins(p)}
     assert roles | apps == GATED, f"on gated_net {sorted(roles | apps)} != {sorted(GATED)}"
 
 
@@ -76,4 +78,5 @@ def test_public_nginx_on_public_net_only():
         items = _service_networks((REPO / f"roles/pazny.{role}/templates/compose.yml.j2").read_text())
         assert items == ["public_net"], f"{role} must join ONLY public_net, got {items}"
     assert "public_net" in (yaml.safe_load(TRAEFIK_DEFAULTS.read_text()).get("traefik_networks") or [])
-    assert "public_net" in SHARED_NET.read_text()
+    loops = [t.get("loop") or [] for t in yaml.safe_load(SHARED_NET.read_text()) or []]
+    assert any("public_net" in lp for lp in loops), "shared-network.yml must create public_net"

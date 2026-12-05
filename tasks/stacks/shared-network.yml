@@ -37,6 +37,9 @@
     - _gated_nets.rc != 0
     - "'already exists' not in (_gated_nets.stderr | default(''))"
   check_mode: false
+  # Every compose-up is tagged always, so the nets it names must be too: `--tags traefik`
+  # alone failed on a missing external public_net (review 2026-12-05).
+  tags: ['always']
 
 # No `mode`: the plugin loader locks every directory it renders into to 0700
 # (SEC-1, load_plugins._render_file), so a 0755 here flipped these dirs back

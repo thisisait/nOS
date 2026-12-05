@@ -21,7 +21,7 @@
 | **Data** | None — stateless. The web root `~/stacks/iiab/apex-www` → `/usr/share/nginx/html:ro` is DERIVED content (`build.py --require-signed --out`), rebuilt at converge; a blank may wipe it freely. |
 | **Config** | `~/stacks/iiab/apex-nginx.conf` (rendered by the role) → `/etc/nginx/conf.d/default.conf:ro` — `server_tokens off` |
 | **Memory limit** | `256m` (`docker_mem_limit_light`) |
-| **Networks** | `gated_net` ONLY (SEC-02 posture, calibre-web precedent) — shares a network with nothing but Traefik |
+| **Networks** | `public_net` ONLY (ruling 2026-12-05: off gated_net) — shares a network with Traefik and landing, no header-trust backend |
 
 `apex_domain`, `apex_port`, `apex_version` pin in `default.config.yml`. The container runs
 `read_only: true` with tmpfs scratch at `/var/cache/nginx` and `/var/run`; every bind mount

@@ -132,7 +132,7 @@
   ansible.builtin.stat:
     path: "{{ item }}/fullchain.cer"
   # An ec-* key lives in <domain>_ecc/; the directory matching acme_key_type is looked at first,
-  # so a host moving RSA -> P-384 installs the new cert, never the old one beside it.
+  # so a host moving RSA -> P-384 installs the new cert (the other type only when the first is absent).
   loop: "{{ (_ecc + _rsa) if (acme_key_type | string).startswith('ec') else (_rsa + _ecc) }}"
   vars:
     _rsa: ["{{ acme_home }}/{{ acme_cert_zone }}", "{{ acme_home }}/*.{{ acme_cert_zone }}"]
@@ -155,6 +155,24 @@
                               | list
                               | first) | default('') | basename | regex_search('^\\*\\.') is none)
          else ('*.' + acme_cert_zone) }}
+
+# A host that moved RSA -> P-384 keeps the RSA lineage beside it, and acme.sh --cron would renew
+# it (restarting Traefik) for ever: take it off the renewal list once the ec cert is the one used.
+- name: "[ACME] Is the old RSA lineage still on the renewal list"
+  ansible.builtin.stat:
+    path: "{{ acme_home }}/{{ acme_domains[0] }}/{{ acme_domains[0] }}.conf"
+  register: _acme_rsa_conf
+  when: _acme_actual_dir is search('_ecc$')
+
+- name: "[ACME] Stop renewing the RSA lineage (files stay)"
+  ansible.builtin.command: >-
+    {{ homebrew_prefix | default('/opt/homebrew') }}/bin/acme.sh --remove -d {{ acme_domains[0] }}
+  environment:
+    HOME: "{{ ansible_facts['env']['HOME'] }}"
+  register: _acme_rsa_removed
+  changed_when: _acme_rsa_removed.rc == 0
+  failed_when: false
+  when: _acme_rsa_conf.stat.exists | default(false)
 
 # Symlinks vs copy: the prior `state: link` form left dangling pointers
 # inside the Traefik container — `~/stacks/infra/tls/` is bind-mounted to

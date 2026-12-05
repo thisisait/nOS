@@ -18,7 +18,7 @@ Verdicts, worst first:
              3.3.6 and cannot see ML-KEM) — never green
 
 It reads: TLS handshakes to the estate's own names and ports, `ssh -G` (no connection),
-`tailscale version`, `docker ps`, the deployed thalamus binary. Exit 0 always.
+`tailscale version`, `docker ps`, the deployed thalamus binary, Authentik's public JWKS. Exit 0 always.
 
     tools/crypto-status.py            # summary + every non-OK line
     tools/crypto-status.py --json
@@ -191,24 +191,28 @@ def oidc_signing() -> dict:
         url = f"https://{dom}/application/o/nos-state-manager/jwks/"   # as roles/pazny.bone bone_jwks_url
         import urllib.request
         keys = json.loads(urllib.request.urlopen(url, timeout=8).read()).get("keys") or []
+        seen, weak, unknown = [], False, False
+        for k in keys:
+            if k.get("kty") == "RSA":
+                bits = (len(k.get("n", "")) * 6) // 8 * 8      # base64url digits -> bits, whole bytes
+                seen.append(f"RSA {bits} ({k.get('alg', '?')})")
+                weak |= bits < 3072
+            elif k.get("kty") == "EC":
+                seen.append(f"EC {k.get('crv')} ({k.get('alg', '?')})")
+                weak |= k.get("crv") not in ("P-384", "P-521")
+            else:                                               # a key this reader cannot judge
+                seen.append(f"{k.get('kty')} {k.get('alg', '?')}")
+                unknown = True
     except Exception as exc:                                    # noqa: BLE001 — a reader reports, never raises
-        return {"subject": subj, "verdict": "UNKNOWN", "why": [f"JWKS unread ({exc.__class__.__name__}: {exc})"]}
+        return {"subject": subj, "verdict": "UNKNOWN",
+                "why": [f"JWKS unread ({exc.__class__.__name__}: {exc}); an mkcert estate's CA is not trusted here"]}
     if not keys:
         return {"subject": subj, "verdict": "UNKNOWN", "why": [f"{url}: no keys"]}
-    seen, weak = [], False
-    for k in keys:
-        if k.get("kty") == "RSA":
-            bits = (len(k.get("n", "")) * 6) // 8 * 8          # base64url digits -> bits, whole bytes
-            seen.append(f"RSA {bits} ({k.get('alg', '?')})")
-            weak |= bits < 3072
-        elif k.get("kty") == "EC":
-            seen.append(f"EC {k.get('crv')} ({k.get('alg', '?')})")
-            weak |= k.get("crv") != "P-384"
-        else:
-            seen.append(f"{k.get('kty')} {k.get('alg', '?')}")
-    return {"subject": subj, "verdict": "WEAK" if weak else "OK",
-            "why": [", ".join(seen) + ("; interim floor RSA-3072 / P-384" if weak else
-                                       "; ML-DSA waits for Authentik >= 2026.11 and Bone off PyJWT")]}
+    verdict = "UNKNOWN" if unknown else "WEAK" if weak else "OK"
+    return {"subject": subj, "verdict": verdict,
+            "why": [", ".join(seen) + {"UNKNOWN": "; a key type this reader does not judge",
+                                       "WEAK": "; interim floor RSA-3072 / P-384",
+                                       "OK": "; ML-DSA waits for Authentik >= 2026.11 and Bone off PyJWT"}[verdict]]}
 
 
 def collect() -> dict:
