@@ -936,7 +936,7 @@ openhuman_skills: [nos-datatables, nos-for-openhuman]  # copied into ~/.openhuma
 # 2.32.7 is the queue's number and sits above that floor, with six days of soak;
 # 2.34.2 shipped today and buys nothing — no advisory has been published since
 # 2026-07-22. Same-major, migrate-on-start. arm64 tag confirmed on the registry.
-n8n_version: "2.48.8"  # 2.48.x is stable since 2.48.4 (no prerelease); GHSA fixes on 2.47/2.48; one-way DB migrations: back up ~/n8n. Prior 2.47.7: GHSA-q8rc-7m84-mfvj fixed in 2.47.6 (stable; 2.48.x is beta). One-way DB migrations: back up ~/n8n. Prior 2.45.7.
+n8n_version: "2.49.9"  # REM-398: GHSA-w6f8 (HIGH) fixed 2.49.2, GHSA-p3cc/-rqx8 2.49.7. One-way DB migration: cold copy first (one-way-upgrade-guard). Prior 2.48.8.
 n8n_data_dir: "{{ ansible_facts['env']['HOME'] }}/n8n"
 
 # ==============================================================================
