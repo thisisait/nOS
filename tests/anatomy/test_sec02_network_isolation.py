@@ -55,3 +55,24 @@ def test_shared_network_task_creates_gated_nets():
     assert "gated_net" in t and "gated_b2b_net" in t and "network create" in t, (
         "shared-network.yml must pre-create gated_net + gated_b2b_net (external)"
     )
+
+
+# Ruling 2026-12-05 (gated-net-is-not-traefik-only): the public static nginx (apex,
+# landing) left gated_net for public_net, so an RCE there cannot forge identity headers
+# into 2FAuth/calibre-web. gated_net holds header-trust backends only; a new member is a
+# decision, not a drift.
+GATED_ROLES = {"pazny.calibre_web", "pazny.face", "pazny.keap"}
+
+
+def test_gated_net_holds_only_header_trust_roles():
+    joined = {p.parents[1].name for p in REPO.glob("roles/*/templates/*.j2")
+              if re.search(r"^\s*-\s+gated_net\s*$", p.read_text(), re.M)}
+    assert joined == GATED_ROLES, f"roles on gated_net {sorted(joined)} != {sorted(GATED_ROLES)}"
+
+
+def test_public_nginx_on_public_net_only():
+    for role in ("apex", "landing"):
+        items = _service_networks((REPO / f"roles/pazny.{role}/templates/compose.yml.j2").read_text())
+        assert items == ["public_net"], f"{role} must join ONLY public_net, got {items}"
+    assert "public_net" in (yaml.safe_load(TRAEFIK_DEFAULTS.read_text()).get("traefik_networks") or [])
+    assert "public_net" in SHARED_NET.read_text()

@@ -8,11 +8,10 @@
 # content is built at converge time by roles/pazny.apex from the SIGNED
 # ruling — this container never generates anything.
 #
-# SEC-02 posture: gated_net ONLY (defined external in the iiab base template;
-# Traefik joins it via traefik_networks). This is the estate's most public
-# surface, so it shares a network with nothing but the edge proxy: a
-# compromised apex reaches Traefik and nothing else, and no peer container
-# can reach apex except through the edge.
+# public_net ONLY (defined external in the iiab base template; Traefik joins
+# it via traefik_networks). This is the estate's most public surface, so it
+# shares a network with nothing but the edge proxy and landing: a compromised
+# apex reaches no header-trust backend on gated_net (ruling 2026-12-05).
 # =============================================================================
 
 services:
@@ -37,7 +36,7 @@ services:
       retries: 3
       start_period: 10s
     networks:
-      - gated_net
+      - public_net
     logging:
       driver: "json-file"
       options:

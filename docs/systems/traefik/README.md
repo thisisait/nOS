@@ -38,7 +38,7 @@
 
 ## Networks
 
-- `infra_net`, `shared_net`, `gated_net`, `gated_b2b_net` (`traefik_networks`) — must share a net with the SEC-02 header-trust backends it routes (calibre-web/2FAuth on `gated_net`; firefly on `gated_b2b_net`).
+- `infra_net`, `shared_net`, `gated_net`, `gated_b2b_net`, `public_net` (`traefik_networks`) — must share a net with the SEC-02 header-trust backends it routes (calibre-web/2FAuth on `gated_net`; firefly on `gated_b2b_net`); `public_net` holds the public static nginx (apex, landing) beside Traefik alone (ruling 2026-12-05).
 
 ## Dependencies
 

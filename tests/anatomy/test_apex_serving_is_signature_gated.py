@@ -365,7 +365,8 @@ def test_the_serving_surface_is_read_only_and_static():
                if ln.strip().startswith("- ") and ":/" in ln and "tmpfs" not in ln]
     mounts = [v for v in volumes if "/usr/share" in v or "/etc/nginx" in v]
     assert mounts and all(v.endswith(":ro") for v in mounts), mounts
-    assert "gated_net" in tpl, "apex left the SEC-02 gated_net posture"
+    # Ruling 2026-12-05: apex sits on public_net beside Traefik alone (was gated_net).
+    assert re.search(r"networks:\n\s+- public_net\n", tpl), "apex left its public_net-only posture"
 
 
 def test_the_image_pin_carries_tag_and_digest():

@@ -40,3 +40,6 @@ networks:
   # iiab_net/shared_net) so peers can't reach :8083 to forge the proxy-auth header.
   gated_net:
     external: true
+  # apex + landing: the public static nginx, beside Traefik alone (off gated_net).
+  public_net:
+    external: true

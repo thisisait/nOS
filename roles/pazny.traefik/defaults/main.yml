@@ -48,3 +48,5 @@ traefik_networks:
   # so Docker DNS + file-provider routing resolve them once they leave shared_net.
   - gated_net
   - gated_b2b_net
+  # The public static nginx (apex, landing): off gated_net, beside Traefik alone.
+  - public_net
