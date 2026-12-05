@@ -3829,9 +3829,9 @@
     "reader:crypto-status": {
       "kind": "reader",
       "source": "tools/crypto-status.py",
-      "title": "What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider. CLEARTEXT / CLASSICAL are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN.",
+      "title": "What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider, and whether the edge serves the newest certificate acme.sh installed. CLEARTEXT / CLASSICAL / STALE are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN.",
       "anchor": "02.02.04",
-      "description": "Reader tools/crypto-status.py: What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider. CLEARTEXT / CLASSICAL are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN."
+      "description": "Reader tools/crypto-status.py: What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider, and whether the edge serves the newest certificate acme.sh installed. CLEARTEXT / CLASSICAL / STALE are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN."
     },
     "reader:dep-contract-status": {
       "kind": "reader",
