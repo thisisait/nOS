@@ -609,8 +609,8 @@ docker_bin: /usr/local/bin/docker
 # ── FrankenPHP — Wing host runtime (anatomy A3.5, 2026-05-04) ────────────────
 # FrankenPHP = single binary bundling Caddy HTTP server + PHP runtime + Mercure +
 # Vulcain. Replaces the wing PHP-FPM container + wing-nginx sidecar pair with a
-# host-native launchd daemon listening on 127.0.0.1:9000. Ships PHP 8.5 +
-# Caddy 2.x; Wing's composer.json minimum is PHP 8.3 — backward compatible.
+# host-native launchd daemon listening on 127.0.0.1:9000. Ships PHP 8.6 (since
+# 1.14.0) + Caddy 2.x; on Linux composer runs on it, so Wing's lock must allow 8.6.
 #
 # The binary is the GitHub release static build on EVERY platform (#48): a
 # Homebrew tap formula has no version selector, so on macOS it landed the tap's
@@ -622,16 +622,16 @@ docker_bin: /usr/local/bin/docker
 # frankenphp_version: pazny.wing fetches exactly this release and refuses a
 # binary whose `frankenphp --version` does not report it. Bump = new version +
 # all four checksums below, in one commit.
-frankenphp_version: "1.13.5"
-# sha256 per release asset (frankenphp-<key>) of v1.13.5 as of 2026-11-08.
+frankenphp_version: "1.14.1"
+# sha256 per release asset (frankenphp-<key>) of v1.14.1 as rebuilt 2026-12-05 ~01:16 UTC.
 # Upstream's static.yaml rebuilds the LATEST tag every night and re-uploads (--clobber), so these
-# go stale daily. Re-pin with tools/frankenphp-repin.py --write (nightly: workflow frankenphp-digest
+# go stale daily. Re-pin with tools/frankenphp-repin.py --mirror (nightly: workflow frankenphp-digest
 # opens the PR); it moves a pin only after `gh attestation verify` names upstream's static.yaml.
 # mac-x86_64 has no asset since 1.13.3: its pin is still 1.13.1's, so an Intel Mac fails closed.
 frankenphp_checksums:
-  linux-aarch64: "f7c599635563b71c2072adff1a34fa04df44dba9d9a6f4b8443f9da4f03dd7ca"
-  linux-x86_64: "1c58538a68d532c1ee76f26c7726736fa9c0039b662f6126e3173706ab55b563"
-  mac-arm64: "95af1b64012bcce192c6a3bab9d26bd4f8a03c273159cb7bcb73842e0a8cf3d1"
+  linux-aarch64: "4505ddba1c2f2e461dbcb8305f1fd1662f03768968201cb0942ab58485125e87"
+  linux-x86_64: "c2b64f72df5b5a06af67feb420efac707c15c2542e02be076cbe489725096bb3"
+  mac-arm64: "0efff2ca34b45c67d968086506b02a903202a4d2b28c66bec079e25d51fec2af"
   mac-x86_64: "b9123b427cb357eac076b1f316f71589cfe5c3db4ad2449114e243563d794a89"
 
 # ==============================================================================
