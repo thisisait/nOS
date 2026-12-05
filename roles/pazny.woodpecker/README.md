@@ -26,7 +26,7 @@ Single invocation mode from `tasks/stacks/stack-up.yml` — **no post-start task
 
 | Variable | Default | Description |
 |---|---|---|
-| `woodpecker_version` | `v3` | Semver tag (`latest` was removed upstream) |
+| `woodpecker_version` | `v3.21.0` | Pinned in `default.config.yml`; one-way DB migration, cold copy first |
 | `woodpecker_domain` | `ci.dev.local` | Public nginx vhost hostname |
 | `woodpecker_port` | `8060` | Web UI host port |
 | `woodpecker_grpc_port` | `9060` | Internal gRPC for agents |

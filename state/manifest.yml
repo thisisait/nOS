@@ -489,7 +489,7 @@ services:
     container_name: iiab-martin-1
     health_check:
       type: exec
-      command: docker exec iiab-martin-1 wget -q --spider http://127.0.0.1:3000/health
+      command: docker exec iiab-martin-1 /usr/local/bin/martin health
       expect_rc: 0
       timeout_sec: 10
 
@@ -674,6 +674,7 @@ services:
     port_var: stalwart_port_smtp       # 25 = MTA; 465/587 = submission; 993 = IMAPS
     data_path_var: stalwart_data_dir
     oidc: none                         # SASL via Stalwart's native DB; webadmin OIDC behind feature flag
+    needs_public_tld: true             # the role refuses a local TLD (MX, DKIM, ACME): no Bonus lane (CI runs dev.local)
 
   - id: watchtower
     software_owner: symbiont

@@ -2,31 +2,26 @@
 # =============================================================================
 # erpnext-base — service plugin (Q2 OIDC API scaffold, U8, 2026-05-04)
 #
-# Status: LIVE (Phase 2 C5 shipped 2026-05-12). The plugin loader post_compose
-# runner executes this manifest's wiring. `roles/pazny.erpnext/tasks/post.yml`
-# (~213 LOC) is NOT retired — still invoked at stack-up and runs idempotently
-# ALONGSIDE the hook during the dual-safe transition.
+# Status: LIVE. `roles/pazny.erpnext/tasks/post.yml` is the ONE owner of the bench
+# sequence (configurator retry, migrate, admin password, Social Login Key). The
+# replayed hook was dropped 2026-12-05: its stat/compose runners do not exist in the
+# loader and docker_exec has no shell and a 120 s cap, too short for a migrate.
 #
 # NOTE on SSO mode (D1.0 corrected 2026-05-05): pre-D1.0 the U8 worker
 # followed CLAUDE.md "Proxy auth" list, but reality is native OIDC —
 # `roles/pazny.erpnext/tasks/post.yml:139-198` installs a Frappe
-# `Social Login Key` doctype (custom OAuth2 provider) using bench. Central
-# `authentik_oidc_apps[slug=erpnext]` lists oauth2 with redirect_uri
-# `/api/method/frappe.integrations.oauth2_logins.custom?provider=Authentik`
-# and `post_setup: erpnext_bench`. → `mode: native_oidc`.
+# `Social Login Key` doctype (custom OAuth2 provider) using bench; its callback
+# is `/api/method/frappe.integrations.oauth2_logins.custom/authentik` (the key's
+# scrubbed name as the 4th path segment). → `mode: native_oidc`.
 # =============================================================================
 
 name: erpnext-base
 version: 0.1.0
 description: |
-  Wiring layer for ERPNext (Frappe + Maria + Redis). Captures the bench-CLI
-  sequence: configurator retry on first-run failure, idempotent
-  `bench migrate` with stale-lock cleanup, frontend+backend restart, and
-  Administrator password reconverge via `bench set-admin-password`.
-
-  Role `pazny.erpnext` keeps install-only responsibilities; the 205-LOC
-  post.yml moves into this manifest's `lifecycle.post_compose` once the
-  loader's docker_exec runner ships (Phase 2 C5).
+  Wiring layer for ERPNext (Frappe + Maria + Redis): the Authentik client,
+  the health wait and the e2e probe. The bench-CLI sequence (configurator
+  retry, `bench migrate` with stale-lock cleanup, restart, Administrator
+  password, Social Login Key) lives in roles/pazny.erpnext/tasks/post.yml.
 upstream: https://erpnext.com/
 license: GPL-3.0
 
@@ -37,6 +32,9 @@ type:
 requires:
   role: pazny.erpnext
   feature_flag: install_erpnext
+  # The b2b Bonus lane turns it on beside install_erpnext: the parked role refuses without it,
+  # so the lane tested only the refusal (b2b 47536382397). CI only; an estate still opts in itself.
+  flags: [erpnext_experimental_override]
   variables:
     - erpnext_domain
     - erpnext_site_name
@@ -83,7 +81,7 @@ authentik:
   name: 'ERPNext'
   enabled: "{{ install_erpnext | default(false) }}"
   redirect_uris:
-    - "https://{{ erpnext_domain | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}/api/method/frappe.integrations.oauth2_logins.custom?provider=Authentik"
+    - "https://{{ erpnext_domain | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}/api/method/frappe.integrations.oauth2_logins.custom/authentik"
   launch_url: "https://{{ erpnext_domain | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}"
   scopes:
     - openid
@@ -98,7 +96,6 @@ authentik:
 lifecycle:
   post_compose:
     - wait_health: "http://127.0.0.1:{{ erpnext_port | default(8001) }}/api/method/frappe.ping"
-    - replay_api_calls: hooks/post_compose.yml
 
   post_blank: []
 

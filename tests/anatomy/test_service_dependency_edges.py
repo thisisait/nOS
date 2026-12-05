@@ -98,6 +98,7 @@ REFUSED = {
     ("gitea", "authentik"): "SSO — carried by the authentik provider chain",
     ("gitlab", "authentik"): "SSO — carried by the authentik provider chain",
     ("homeassistant", "authentik"): "SSO — carried by the authentik provider chain",
+    ("jellyfin", "authentik"): "SSO — carried by the authentik provider chain",
     ("nextcloud", "authentik"): "SSO — carried by the authentik provider chain",
     ("nodered", "authentik"): "SSO — carried by the authentik provider chain",
     ("paperclip", "authentik"): "SSO — carried by the authentik provider chain",

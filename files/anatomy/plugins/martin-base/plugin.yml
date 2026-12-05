@@ -21,6 +21,8 @@ type:
 requires:
   role: pazny.martin
   feature_flag: install_martin
+  # Turned on beside it in a Bonus lane (tools/test-tiers.py): the role refuses to run without PostGIS.
+  flags: [install_postgis]
   variables:
     - geolibre_domain
     - authentik_domain
