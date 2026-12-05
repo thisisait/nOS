@@ -17,11 +17,15 @@ notes: |
   ONE-WAY DATA. Stops: v15.x -> v15.127.0 (v15 head) -> v16.62.0. The site
   DB is `_<hash>` (bench new-site), not the pre-created `erpnext` schema, so
   `bench backup` is the copy that counts. A plain converge on the v16 pin
-  also crosses: the role stages a bench backup for one-way-upgrade-guard
-  (verified tar in one_way_upgrade_backup_dir) and post.yml runs migrate.
-  A PLAIN CONVERGE SKIPS THE v15.127 STOP and starts the workers before
-  migrate; hold erpnext_version at v15.127.0 in config.yml, or walk these
-  rungs, when the site is older. Restore globs assume plain (not -enc) backups.
+  also crosses from v15.127.x while the containers exist: the role stages a
+  bench backup for one-way-upgrade-guard (verified tar in
+  one_way_upgrade_backup_dir), then post.yml runs migrate after the workers
+  start. roles/pazny.erpnext/tasks/upgrade-stops.yml reads the erpnext
+  version the site DB holds and refuses a pin below it, a major from below
+  v15.127, and a major with no erpnext-backend container (nothing to stage
+  the copy through). When it refuses, hold erpnext_version at the version it
+  names in config.yml, converge, then DROP THE HOLD: a hold left after the
+  rung is refused as a downgrade. Restore globs assume plain (not -enc) backups.
 
 recipes:
   - id: "erpnext-patch-or-minor"
@@ -173,38 +177,32 @@ recipes:
         on the v16 image one by one after migrate; MariaDB and Redis keep
         running (read by bench backup, written only by migrate).
 
+    # Every check that can fail runs before the first stop; a failed backup restarts what it
+    # stopped. The engine rolls back only a failed post, so the v16 boot lives in post.
     pre:
-      - id: stop_workers
+      - id: cold_backup
         type: exec.shell
         command: >-
-          docker stop -t 60 b2b-erpnext-frontend-1 b2b-erpnext-queue-short-1
-          b2b-erpnext-queue-long-1 b2b-erpnext-scheduler-1
-        allow_shell: true
-      - id: bench_backup
-        type: exec.shell
-        command: >-
+          c="b2b-erpnext-frontend-1 b2b-erpnext-queue-short-1 b2b-erpnext-queue-long-1 b2b-erpnext-scheduler-1";
+          docker inspect $c b2b-erpnext-backend-1 >/dev/null && docker pull -q frappe/erpnext:{{ recipe.to }} >/dev/null || exit 1;
+          docker stop -t 60 $c &&
           docker exec b2b-erpnext-backend-1
           bench --site {{ erpnext_site_name | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}
           backup --with-files
-          --backup-path /home/frappe/frappe-bench/sites/_backups/pre-{{ upgrade_id }}
-        allow_shell: true
-        timeout_sec: 1800
-      - id: copy_backup_off_the_volume
-        type: exec.shell
-        command: >-
+          --backup-path /home/frappe/frappe-bench/sites/_backups/pre-{{ upgrade_id }} &&
           mkdir -p ~/.nos/backups/{{ upgrade_id }}/erpnext && chmod 700 ~/.nos/backups/{{ upgrade_id }}/erpnext &&
           docker cp b2b-erpnext-backend-1:/home/frappe/frappe-bench/sites/_backups/pre-{{ upgrade_id }}/.
           ~/.nos/backups/{{ upgrade_id }}/erpnext/ &&
-          ls ~/.nos/backups/{{ upgrade_id }}/erpnext/*-database.sql.gz
+          ls ~/.nos/backups/{{ upgrade_id }}/erpnext/*-database.sql.gz &&
+          docker stop -t 60 b2b-erpnext-backend-1
+          || { docker start $c b2b-erpnext-backend-1 >/dev/null; exit 1; }
         allow_shell: true
-      - id: stop_backend
-        type: exec.shell
-        command: "docker stop -t 60 b2b-erpnext-backend-1"
-        allow_shell: true
+
+    apply: []
 
     # Only the backend comes up on v16 (the configurator runs as its dependency);
     # workers wait for migrate so nothing queues work against the v15 schema.
-    apply:
+    post:
       - id: bump_image_tag
         type: compose.set_image_tag
         stack: b2b
@@ -212,8 +210,6 @@ recipes:
         service: erpnext-backend
         tag: "{{ recipe.to }}"
         wait: true
-
-    post:
       - id: apps_txt_and_chromium
         type: exec.shell
         command: >-

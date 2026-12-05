@@ -114,7 +114,7 @@ Blank reset wipes the volume via `docker compose down -v` + `docker volume prune
 
 | Variable | Default | Description |
 |---|---|---|
-| `erpnext_version` | see `default.config.yml` | Frappe 16 line; a tag change stages a cold copy (one-way-upgrade-guard) and post.yml migrates |
+| `erpnext_version` | see `default.config.yml` | Frappe 16 line; a tag change stages a cold copy (one-way-upgrade-guard) and post.yml migrates; `tasks/upgrade-stops.yml` refuses a downgrade, a major from below v15.127 and a major with no container |
 | `erpnext_domain` | `erp.dev.local` | Public hostname |
 | `erpnext_port` | `8082` | Exposed on `127.0.0.1` only (or LAN if `services_lan_access`) |
 | `erpnext_site_name` | `erp.dev.local` | Frappe site key |

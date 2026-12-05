@@ -31,9 +31,9 @@
       See roles/pazny.erpnext/README.md for status.
   when: not (erpnext_experimental_override | default(false) | bool)
 
-# A new tag runs bench migrate, one way (Frappe 15 -> 16 above all); rollback is a restore.
-# The data is a named volume + a hashed DB in shared MariaDB, so the guard tars a bench backup
-# (DB dump, files, site_config) taken with the workers stopped and copied out to a host dir.
+# A new tag runs bench migrate, one way (Frappe 15 -> 16 above all); rollback is a bench restore
+# of the guard's tar under the old tag. Volume + hashed DB in shared MariaDB, so the guard tars a
+# bench backup staged through the stopped container; with no container, upgrade-stops refuses a major.
 - name: "[pazny.erpnext] Which tag runs now"
   ansible.builtin.shell: >
     {{ docker_bin }} ps -a --filter "label=com.docker.compose.project=b2b"
@@ -42,10 +42,17 @@
   changed_when: false
   check_mode: false
 
+- name: "[pazny.erpnext] The running tag ('' = no container)"
+  ansible.builtin.set_fact:
+    _erpnext_tag: "{{ ((_erpnext_running.stdout | trim).splitlines() + [''])[0].split(':') | last }}"
+
+- name: "[pazny.erpnext] Upgrade stops"
+  ansible.builtin.import_tasks: upgrade-stops.yml
+
 - name: "[pazny.erpnext] Stage a bench backup for the one-way copy"
   when:
-    - _erpnext_running.stdout | trim | length > 0
-    - (_erpnext_running.stdout | trim).splitlines()[0].split(':') | last != erpnext_version
+    - _erpnext_tag | length > 0
+    - _erpnext_tag != erpnext_version
   ansible.builtin.shell: |
     set -euo pipefail
     d="{{ docker_bin }}"
