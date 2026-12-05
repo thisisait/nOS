@@ -1305,7 +1305,7 @@ coexistence_secondary_ttl_days: 7
 # Backward compatibility – old monolithic compose dir (will be removed after migration)
 
 # ── Traefik ────────────────────────────────────────────────────────────────────
-traefik_image_version: "v3.7.19"  # quic-go, klauspost/compress, x/crypto bumps [2026-11-21]. Prior v3.7.18 (GHSA-p956, -x5pf, -ccgh, -cp28), REM-251.
+traefik_image_version: "v3.7.20"  # GHSA-3rh5-223h-cpwr (HIGH), -42x2-976f-ph52, -9657-c2gv-wjpj [2026-12-05]. Prior v3.7.19, REM-251.
 
 # ── Tier-1 service ports lifted from role defaults ────────────────────────────
 # These are referenced via lookup('vars', '<svc>_port') in the Traefik file
