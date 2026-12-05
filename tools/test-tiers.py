@@ -44,6 +44,10 @@ def derive() -> dict:
     core = core_flags()
     rows = _load("state/manifest.yml")["services"]
     flag_stacks: dict[str, set] = {}
+    # A Bonus lane runs on dev.local: a row that refuses a local TLD has no lane, and says so (ruling 2026-12-05).
+    untestable = [{"id": r["id"], "flag": r.get("install_flag"), "why": "needs_public_tld"}
+                  for r in rows if r.get("needs_public_tld")]
+    rows = [r for r in rows if not r.get("needs_public_tld")]
     for r in rows:
         if r.get("stack") and r.get("install_flag") not in core and r.get("software_owner") != "self":
             lane = f"{SPLIT}-{r['category']}" if r["stack"] == SPLIT else r["stack"]
@@ -77,7 +81,7 @@ def derive() -> dict:
         tests[path.name] = ("T0" if ALWAYS.search(path.name)
                             else named.pop() if len(named) == 1 and "core" not in named else "core")
     return {"lanes": {k: {"flags": sorted(v["flags"]), "paths": sorted(v["paths"])} for k, v in sorted(lanes.items())},
-            "tests": tests}
+            "tests": tests, "untestable": untestable}
 
 
 def _entries(names) -> list[dict]:
