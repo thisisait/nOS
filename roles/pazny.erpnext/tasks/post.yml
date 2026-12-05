@@ -21,10 +21,19 @@
   changed_when: false
   failed_when: false
 
+# The site lives in the named volume, never at erpnext_data_dir on the host: a host stat
+# read "no site" on every run, so migrate (and the 15 -> 16 schema) never ran.
 - name: "[pazny.erpnext Post] Check if site already configured"
-  ansible.builtin.stat:
-    path: "{{ erpnext_data_dir }}/{{ erpnext_site_name }}/site_config.json"
-  register: _erpnext_site_config
+  ansible.builtin.shell: >
+    {{ docker_bin }} compose -p b2b exec -T erpnext-backend
+    test -f sites/{{ erpnext_site_name }}/site_config.json
+  register: _erpnext_site_check
+  changed_when: false
+  failed_when: false
+
+- name: "[pazny.erpnext Post] Site exists"
+  ansible.builtin.set_fact:
+    _erpnext_site_config: "{{ {'stat': {'exists': _erpnext_site_check.rc | default(1) == 0}} }}"
 
 # ── Pripad 1: site neexistuje → full retry ────────────────────────────────────
 - name: "[pazny.erpnext Post] Full retry - site not created"
@@ -62,13 +71,11 @@
       ansible.builtin.debug:
         msg: "rc={{ _erpnext_cfg_retry.rc | default('?') }} {{ (_erpnext_cfg_retry.stdout_lines | default([]))[-5:] | join(' | ') }}"
 
-# -- Case 2: site exists but migration did not finish -> bench migrate ───────────
-# VirtioFS I/O chyba (macOS bind mount) shodi filelock.__exit__ s rc=1 i kdyz
-# migrace prakticky uspela (stdout obsahuje "Queued rebuilding of search index"
-# = the final post-migrate step). Retry reads either rc=0 or that final marker
-# in stdout — we accept both as success. We delete stale lock files before
-# on every attempt.
-- name: "[pazny.erpnext Post] Run migrations with lock cleanup (partial setup recovery)"
+# -- Case 2: site exists -> bench migrate, every run (a no-op on a current schema) ──
+# A new image tag (Frappe 15 -> 16) needs it; a failed one stops the converge, the
+# one-way guard's tar is the rollback. Success = rc 0 or the final marker
+# "Queued rebuilding of search index" (VirtioFS filelock exit rc=1 after the work).
+- name: "[pazny.erpnext Post] Run migrations with lock cleanup"
   ansible.builtin.shell: |
     {{ docker_bin }} compose -p b2b exec -T erpnext-backend bash -c '
       find /home/frappe/frappe-bench/sites -name "*.lock" -delete 2>/dev/null || true
@@ -80,10 +87,10 @@
   until: >
     (_erpnext_migrate.rc | default(1) == 0)
     or ('Queued rebuilding of search index' in (_erpnext_migrate.stdout | default('')))
-  when:
-    - _erpnext_site_config.stat.exists
-    - _erpnext_cfg_exit.stdout | default('0') | int != 0
-  failed_when: false
+  when: _erpnext_site_config.stat.exists
+  failed_when: >
+    (_erpnext_migrate.rc | default(1) != 0)
+    and ('Queued rebuilding of search index' not in (_erpnext_migrate.stdout | default('')))
 
 - name: "[pazny.erpnext Post] Migration result"
   ansible.builtin.debug:
@@ -189,7 +196,7 @@
             access_token_url: "/application/o/token/"
             api_endpoint: "/application/o/userinfo/"
             redirect_url: "/api/method/frappe.integrations.oauth2_logins.custom"
-            client_id_field_name: "preferred_username"
+            user_id_property: "preferred_username"  # Frappe 15 + 16 field; client_id_field_name never existed
             icon: "fa fa-key"
             enable_social_login: 1
             sign_ups: "Allow"
