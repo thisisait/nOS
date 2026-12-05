@@ -21,17 +21,19 @@
 
 # The site lives in the named volume, never at erpnext_data_dir on the host: a host stat
 # read "no site" on every run, so migrate (and the 15 -> 16 schema) never ran.
+# SITE / NO-SITE on stdout: a backend that does not answer fails here, never reads as "no site"
+# (that skipped migrate and left v16 code on a v15 schema, review 2026-12-05).
 - name: "[pazny.erpnext Post] Check if site already configured"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p b2b exec -T erpnext-backend
-    test -f sites/{{ erpnext_site_name }}/site_config.json
+    sh -c 'if [ -f "sites/$0/site_config.json" ]; then echo SITE; else echo NO-SITE; fi' {{ erpnext_site_name }}
   register: _erpnext_site_check
   changed_when: false
-  failed_when: false
+  failed_when: (_erpnext_site_check.stdout | default('') | trim) not in ['SITE', 'NO-SITE']
 
 - name: "[pazny.erpnext Post] Site exists"
   ansible.builtin.set_fact:
-    _erpnext_site_config: "{{ {'stat': {'exists': _erpnext_site_check.rc | default(1) == 0}} }}"
+    _erpnext_site_config: "{{ {'stat': {'exists': (_erpnext_site_check.stdout | trim) == 'SITE'}} }}"
 
 # ── Pripad 1: site neexistuje → full retry ────────────────────────────────────
 - name: "[pazny.erpnext Post] Full retry - site not created"
@@ -172,7 +174,8 @@
       icon: "fa fa-key"
       enable_social_login: 1
       sign_ups: "Allow"
-      auth_url_data: '{"scope":"openid profile email"}'
+      # Authentik refuses an authorize without response_type (unsupported_response_type); frappe's own providers send it.
+      auth_url_data: '{"response_type":"code","scope":"openid profile email"}'
   block:
     - name: "[pazny.erpnext Post] Is there an Authentik Social Login Key"
       ansible.builtin.shell: >
@@ -191,7 +194,8 @@
         execute {{ 'frappe.client.set_value' if _exists | bool else 'frappe.client.insert' }}
         --kwargs {{ (_kwargs | to_json) | quote }}
       vars:
-        _exists: "{{ (_erpnext_slk_check.stdout_lines | default([]) | map('trim') | list) is contains('authentik') }}"
+        # v15's bench execute prints json.dumps(ret) ("authentik", quoted), v16 strips the quotes.
+        _exists: "{{ (_erpnext_slk_check.stdout_lines | default([]) | map('trim') | map('regex_replace', '^\"|\"$', '') | list) is contains('authentik') }}"
         _kwargs: >-
           {{ {'doctype': 'Social Login Key', 'name': 'authentik', 'fieldname': _erpnext_slk} if _exists | bool
              else {'doc': _erpnext_slk | combine({'doctype': 'Social Login Key'})} }}

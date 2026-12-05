@@ -15,11 +15,13 @@
       -c 'f="/s/$0/site_config.json"; [ -e "$f" ] || { echo NO-SITE; exit 0; }; cat "$f"' "{{ erpnext_site_name }}") || exit 1
     [ "$cfg" != NO-SITE ] || { echo "NO-DATA"; exit 0; }
     db=$(printf '%s\n' "$cfg" | sed -n 's/.*"db_name": *"\([A-Za-z0-9_]*\)".*/\1/p' | head -n 1)
-    rows=""
-    [ -n "$db" ] && rows=$("$d" exec "{{ mariadb_container | default('infra-mariadb-1') }}" sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B -e "$0"' \
-      "SELECT app_name, app_version FROM \`$db\`.\`tabInstalled Application\` WHERE app_name IN ('erpnext', 'frappe')" 2>/dev/null)
+    rows=""; q=ok
+    if [ -n "$db" ]; then
+      rows=$("$d" exec "{{ mariadb_container | default('infra-mariadb-1') }}" sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B -e "$0"' \
+        "SELECT app_name, app_version FROM \`$db\`.\`tabInstalled Application\` WHERE app_name IN ('erpnext', 'frappe')" 2>/dev/null) || q=unreadable
+    fi
     e=$(awk '$1 == "erpnext" { print $2; exit }' <<<"$rows"); f=$(awk '$1 == "frappe" { print $2; exit }' <<<"$rows")
-    echo "DATA erpnext=${e:--} frappe=${f:--} db=${db:-?}"
+    echo "DATA erpnext=${e:--} frappe=${f:--} db=${db:-?} mariadb=$q"
   args:
     executable: /bin/bash
   register: _erpnext_data
@@ -35,7 +37,10 @@
       - not _cross or (_have | length > 0 and _rung.split('.')[0] == _pin.split('.')[0])
       - not _cross or (_erpnext_tag | length > 0)
     fail_msg: >-
-      {% if _major | length == 0 %}ERPNext data is in volume b2b_erpnext_sites (site {{ erpnext_site_name }}) but its
+      {% if 'mariadb=unreadable' in _erpnext_data.stdout %}ERPNext site {{ erpnext_site_name }} has a DB, but MariaDB
+      did not answer the version query ({{ _erpnext_data.stdout | trim }}; down, renamed, or a root password
+      mismatch): nothing was changed. Fix MariaDB and converge again.
+      {% elif _major | length == 0 %}ERPNext data is in volume b2b_erpnext_sites (site {{ erpnext_site_name }}) but its
       DB holds no readable frappe or erpnext version ({{ _erpnext_data.stdout | trim }}): refusing rather than guessing.
       Remove the site and its DB if they are not wanted.
       {% elif _pin is version(_top, '<') %}erpnext_version {{ erpnext_version }} is older than the data's v{{ _top }}: an
