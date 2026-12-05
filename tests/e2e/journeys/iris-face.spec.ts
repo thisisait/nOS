@@ -98,8 +98,8 @@ test.describe('Iris in the face', () => {
 		await box.fill('/branch');
 		await box.press('Enter');
 		await expect(current).toContainText('(branch)', { timeout: 10_000 });
-		// Keyboard: at the journey's window size the Iris panel covers the board toolbar (row iris-panel-covers-board-toolbar).
-		await win.getByRole('button', { name: 'delete board' }).press('Enter');
+		// A pointer click: the toolbar ends at the open chat panel's left edge (row iris-panel-covers-board-toolbar).
+		await win.getByRole('button', { name: 'delete board' }).click();
 		await win.locator('p.ask').getByRole('button', { name: 'delete', exact: true }).click();
 		await expect(current).not.toContainText('(branch)');
 

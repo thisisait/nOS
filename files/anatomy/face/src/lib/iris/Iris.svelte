@@ -282,6 +282,13 @@
 			? { w: f.clientWidth, h: f.clientHeight }
 			: { w: window.innerWidth, h: window.innerHeight };
 	};
+	// The open chat floats over the bar's right end: the bar ends (and wraps) at the panel's left edge.
+	let mainW = $state(0),
+		barH = $state(0);
+	const barEnd = $derived.by(() => {
+		const c = layout.chat;
+		return c.open && c.w > 0 && c.y < barH && c.x > mainW / 2 ? mainW - c.x + 8 : 16;
+	});
 	const setChat = (c: ws.Chat) => (layout = { ...layout, chat: ws.clampChat(c, viewport()) });
 
 	function showTab(tab: string, prev = layout.active) {
@@ -632,8 +639,8 @@
 </script>
 
 <svelte:window onkeydown={escape} />
-<main bind:this={main}>
-	<div class="bar">
+<main bind:this={main} bind:clientWidth={mainW}>
+	<div class="bar" bind:offsetHeight={barH} style:padding-right="{barEnd}px">
 		<nav class="crumbs" aria-label="workspace path" title={ws.pathOf(layout, space.id)}>
 			<details>
 				<summary aria-label="all workspaces">▾</summary>
@@ -827,12 +834,13 @@
 	}
 	.bar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		padding: 10px 16px 0;
 	}
 	.crumbs {
-		flex: 1;
+		flex: 1 1 160px;
 		display: flex;
 		align-items: center;
 		gap: 4px;
