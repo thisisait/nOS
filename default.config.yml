@@ -623,7 +623,7 @@ docker_bin: /usr/local/bin/docker
 # binary whose `frankenphp --version` does not report it. Bump = new version +
 # all four checksums below, in one commit.
 frankenphp_version: "1.14.1"
-# sha256 per release asset (frankenphp-<key>) of v1.14.1 as rebuilt 2026-12-05 ~01:16 UTC.
+# sha256 per release asset (frankenphp-<key>) of v1.14.1 as rebuilt 2026-12-05.
 # Upstream's static.yaml rebuilds the LATEST tag every night and re-uploads (--clobber), so these
 # go stale daily. Re-pin with tools/frankenphp-repin.py --mirror (nightly: workflow frankenphp-digest
 # opens the PR); it moves a pin only after `gh attestation verify` names upstream's static.yaml.
