@@ -11,8 +11,8 @@
 | **Node** | `nos.devops.woodpecker` |
 | **Stack** | `devops` |
 | **Toggle** | `install_woodpecker: false` |
-| **Server image** | `woodpeckerci/woodpecker-server:v3.14.1` |
-| **Agent image** | `woodpeckerci/woodpecker-agent:v3.14.1` |
+| **Server image** | `woodpeckerci/woodpecker-server:v3.21.0` |
+| **Agent image** | `woodpeckerci/woodpecker-agent:v3.21.0` |
 | **Domain** | `ci.<tenant_domain>` (pattern `ci{{ _host_alias_seg }}.{{ tenant_domain }}`, `WOODPECKER_HOST` over HTTPS) |
 | **Web port** | `8060` — published `127.0.0.1:8060` → container `8000` |
 | **gRPC port** | `9060` — published `127.0.0.1:9060` → container `9000` (agent↔server, internal) |
@@ -46,7 +46,7 @@
 
 - `WOODPECKER_PLUGINS_PRIVILEGED=""` — no plugin may request `privileged` containers (REM-002).
 - `WOODPECKER_AUTHENTICATE_PUBLIC_REPOS=false` — forked-PR / unaffiliated-contributor pushes do not trigger pipelines (pipeline-as-RCE defense).
-- `v3.14.1` pins the floating `v3` tag — fixes CVE-2026-50141 (agent_id gRPC-metadata spoof auth bypass, REM-105).
+- `v3.14.1` fixed CVE-2026-50141 (agent_id gRPC-metadata spoof, REM-105); `v3.21.0` fixes GHSA-5wxh-57rp-c5r6 (agent token compared in non-constant time).
 
 ## Dependencies
 

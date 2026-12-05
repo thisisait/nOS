@@ -1041,7 +1041,7 @@ openwebui_admin_email: "{{ default_admin_email }}"
 # Requires: install_gitea: true + manual OAuth2 application in Gitea
 # ==============================================================================
 # (the rest of this section is a config.d layer)
-woodpecker_version: "v3.20.1"           # 3.20.0 security batch (agent token out of env, config fetch hardening); 3.20.1 reverts its envsubst break. Prior 3.19.0.
+woodpecker_version: "v3.21.0"           # CRITICAL GHSA-5wxh-57rp-c5r6 (agent token compare); one-way DB migration, cold copy (one-way-upgrade-guard). Prior v3.20.1.
 
 # ==============================================================================
 # IIAB – PORTAINER CE (Docker management UI)
