@@ -25,11 +25,15 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 STALE_DAYS = 7
 
 
-def _lanes() -> list[str]:
+def _derive() -> dict:
     spec = importlib.util.spec_from_file_location("_nos_test_tiers", REPO / "tools" / "test-tiers.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return list(mod.derive()["lanes"])
+    return mod.derive()
+
+
+def _lanes() -> list[str]:
+    return list(_derive()["lanes"])
 
 
 def _gh(*args: str):
@@ -77,6 +81,9 @@ def main() -> int:
     else:
         for name, v in report["lanes"].items():
             print(f"{v['status']:8} {name:20} {v['detail']}")
+        # Declared, not hidden: a service no Bonus lane can run (state/manifest.yml needs_public_tld).
+        for u in _derive().get("untestable", []):
+            print(f"{'NOT-CI':8} {u['id']:20} no Bonus lane: {u['why']} (CI runs dev.local)")
     return 0
 
 

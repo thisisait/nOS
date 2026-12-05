@@ -33,7 +33,7 @@ notes: |
   unless GITLAB_SKIP_PG_UPGRADE / disable-postgresql-upgrade (we set
   neither); the 19.2 hop asserts PG_VERSION 17 first. A fresh 19.6 install
   gets PG 18, an upgraded one stays on 17 (both supported).
-  A PLAIN CONVERGE ON EXISTING 18.11 DATA RENDERS THE PIN (19.6.1) AND
+  A PLAIN CONVERGE ON EXISTING 18.11 DATA RENDERS THE PIN (19.6.2) AND
   SKIPS THE STOPS: hold gitlab_version at each stop in config.yml, or
   walk these rungs, before a converge with the default pin.
 
@@ -386,14 +386,14 @@ recipes:
 
   - id: "gitlab-19-current"
     from_regex: "^19\\.[5-6]\\."
-    to: "19.6.1-ce.0"      # == the pin
+    to: "19.6.2-ce.0"      # == the pin
     severity: security
-    changelog_url: "https://about.gitlab.com/releases/"
+    changelog_url: "https://docs.gitlab.com/releases/patches/patch-release-gitlab-19-6-2-released/"
     notes: |
       19.5 -> 19.6 and 19.6 patch bumps (latest 19.6 on Docker Hub, amd64+arm64,
-      2026-11-20). 19.6: bundled NGINX 1.31.7 (nOS adds no custom nginx
-      config), new rate/resource limits (expect 429s on heavy API use),
-      pipeline variables capped at 10 MiB.
+      19.6.2 2026-11-25: 12 medium + 1 low CVE, NGINX 1.31.9, post-deploy
+      migrations, single node boots after they finish). 19.6: new rate/resource
+      limits (expect 429s on heavy API use), pipeline variables capped at 10 MiB.
     coexistence_supported: false
     requires: { min_disk_free_gb: 20, service_healthy: true }
     reset:

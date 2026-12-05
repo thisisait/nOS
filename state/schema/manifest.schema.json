@@ -89,6 +89,7 @@
         "host_process":   { "type": "string", "minLength": 1, "description": "For a host-native row (stack null) with no launchd job: what runs instead (a CLI, a desktop app, an sshd ForceCommand)." },
         "host_programs":  { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Executable basenames the row runs outside launchd (a cask's system extension); tools/undeclared-status.py joins their listeners to this row." },
         "data_path_var":  { "type": ["string", "null"] },
+        "needs_public_tld": { "type": "boolean", "description": "The role refuses a local TLD (MX, DKIM, ACME), so no Bonus CI lane can run it (CI is dev.local). tools/test-tiers.py drops it, tools/ci-tier-status.py prints it NOT-CI. Gate: tests/anatomy/test_every_ci_lane_is_derived.py (ruling 2026-12-05)." },
         "domain_var":     { "type": ["string", "null"] },
         "port_var":       { "type": ["string", "null"] },
         "health_check": {

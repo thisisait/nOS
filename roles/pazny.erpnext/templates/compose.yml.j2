@@ -25,10 +25,10 @@ services:
     entrypoint: ["bash", "-c"]
     command:
       - >
-        cd /home/frappe/frappe-bench/sites &&
-        [ -f common_site_config.json ] && grep -q redis_queue common_site_config.json && echo "Already configured" && exit 0;
-        echo '{}' > common_site_config.json &&
-        echo 'frappe' > apps.txt &&
+        cd /home/frappe/frappe-bench/sites && ls -1 ../apps > apps.txt &&
+        { [ -f common_site_config.json ] || echo '{}' > common_site_config.json; } &&
+        bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell &&
+        grep -q redis_queue common_site_config.json && echo "Already configured" && exit 0;
         bench set-config -g db_host mariadb &&
         bench set-config -g db_port 3306 &&
         bench set-config -g redis_cache redis://:{{ (redis_password | default(nos_derived_secrets.redis)) | urlencode }}@redis:6379/0 &&
@@ -143,7 +143,7 @@ services:
     depends_on:
       erpnext-configurator:
         condition: service_completed_successfully
-    command: bench worker --queue short
+    command: bench worker --queue short,default
     volumes:
       - erpnext_sites:/home/frappe/frappe-bench/sites
     environment:
@@ -170,7 +170,7 @@ services:
     depends_on:
       erpnext-configurator:
         condition: service_completed_successfully
-    command: bench worker --queue long
+    command: bench worker --queue long,default,short
     volumes:
       - erpnext_sites:/home/frappe/frappe-bench/sites
     environment:
