@@ -48,6 +48,7 @@
 # linker's ad-hoc DR is the cdhash, so every rebuild re-asked. Minted once, operator-approved 2026-10-12;
 # untrusted on purpose: it signs only for TCC, never for Gatekeeper. Needs the login keychain unlocked.
 # Registered as _thalamus_signing: tasks/app.yml signs nOS.app with the same identity.
+# RSA-3072 (ruling 2026-12-05, pqc-readiness slice 6): only a fresh mint gets it; an existing identity stays.
 - name: "[pazny.medulla] The local code-signing identity (minted once in the login keychain)"
   ansible.builtin.shell: |
     set -euo pipefail
@@ -56,7 +57,7 @@
     if ! security find-certificate -c "$CN" "$KC" >/dev/null 2>&1; then
       d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
       pw=$(/usr/bin/openssl rand -hex 16)
-      /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$CN" \
+      /usr/bin/openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj "/CN=$CN" \
         -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" \
         -addext "basicConstraints=critical,CA:false" -keyout "$d/k.pem" -out "$d/c.pem" 2>/dev/null
       /usr/bin/openssl pkcs12 -export -inkey "$d/k.pem" -in "$d/c.pem" -out "$d/id.p12" -passout "pass:$pw"
