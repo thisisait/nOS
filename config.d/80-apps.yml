@@ -247,6 +247,9 @@ jellyfin_music_dir: "{{ ansible_facts['env']['HOME'] }}/media/music"
 # SAME path inside the container, so Jellyfin's picker accepts the host path.
 jellyfin_extra_media_dirs: []
 
+# MCP gateway (mcpo): read by the Authentik blueprint before the role runs, so it lives here.
+mcpo_domain: "mcp{{ _host_alias_seg | default('') }}.{{ tenant_domain | default('dev.local') }}"
+
 # ==============================================================================
 # IIAB – UPTIME KUMA (monitoring dashboard)
 # ==============================================================================
