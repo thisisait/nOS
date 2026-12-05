@@ -61,13 +61,14 @@ def test_shared_network_task_creates_gated_nets():
 # landing) left gated_net for public_net, so an RCE there cannot forge identity headers
 # into 2FAuth/calibre-web. gated_net holds header-trust backends only; a new member is a
 # decision, not a drift.
-GATED_ROLES = {"pazny.calibre_web", "pazny.face", "pazny.keap"}
+GATED = {"roles/pazny.calibre_web", "roles/pazny.face", "roles/pazny.keap", "apps/twofauth.yml"}
+_JOINS = re.compile(r"^\s*-\s+gated_net\s*$|networks:\s*\[[^]]*\bgated_net\b", re.M)
 
 
-def test_gated_net_holds_only_header_trust_roles():
-    joined = {p.parents[1].name for p in REPO.glob("roles/*/templates/*.j2")
-              if re.search(r"^\s*-\s+gated_net\s*$", p.read_text(), re.M)}
-    assert joined == GATED_ROLES, f"roles on gated_net {sorted(joined)} != {sorted(GATED_ROLES)}"
+def test_gated_net_holds_only_header_trust_members():
+    roles = {f"roles/{p.parents[1].name}" for p in REPO.glob("roles/*/templates/*.j2") if _JOINS.search(p.read_text())}
+    apps = {f"apps/{p.name}" for p in REPO.glob("apps/*.yml") if _JOINS.search(p.read_text())}
+    assert roles | apps == GATED, f"on gated_net {sorted(roles | apps)} != {sorted(GATED)}"
 
 
 def test_public_nginx_on_public_net_only():
