@@ -63,7 +63,7 @@
 # goal without entangling mkcert/LE (REM-009; live-verified TLSv1.3).
 - name: "[pazny.postgresql] Generate self-signed server cert (REM-009 SSL)"
   ansible.builtin.shell: >
-    openssl req -new -x509 -days 3650 -nodes
+    openssl req -new -x509 -days 3650 -nodes -newkey rsa:3072
     -out server.crt -keyout server.key
     -subj "/CN=postgresql"
     -addext "subjectAltName=DNS:postgresql,IP:127.0.0.1"

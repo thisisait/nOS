@@ -60,7 +60,7 @@
 # for a caller that reaches it another way.
 - name: "[pazny.mariadb] Generate self-signed server cert (REM-217)"
   ansible.builtin.shell: >
-    openssl req -new -x509 -days 3650 -nodes
+    openssl req -new -x509 -days 3650 -nodes -newkey rsa:3072
     -out server.crt -keyout server.key
     -subj "/CN=mariadb"
     -addext "subjectAltName=DNS:mariadb,DNS:{{ mariadb_container_name | default('infra-mariadb-1') }},IP:127.0.0.1"
