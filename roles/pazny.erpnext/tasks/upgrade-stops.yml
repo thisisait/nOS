@@ -1,10 +1,10 @@
 ---
-# One-way data held at the converge (gitlab's upgrade-stops shape). Only the site DB knows the data's
-# erpnext version (`tabInstalled Application`, rewritten by every migrate). A pin below it is a downgrade;
-# a new major needs a running container (the cold copy stages through it) and a rung of
-# upgrades/erpnext.yml landing on that major. Data whose version cannot be read is refused.
+# One-way data held at the converge (gitlab's upgrade-stops shape). The site DB holds the data's version
+# (`tabInstalled Application`, rewritten by every migrate); a pre-12-05 apps.txt listed only frappe, so the
+# erpnext row may be missing: then frappe's row gives the major, a same-major image tag the minor.
+# Refused: a pin below the data, a major with no rung landing on it or no container to stage the copy.
 
-- name: "[pazny.erpnext] Upgrade stops: the erpnext version the site DB holds"
+- name: "[pazny.erpnext] Upgrade stops: the versions the site DB holds"
   when: _erpnext_tag != erpnext_version
   ansible.builtin.shell: |
     set -uo pipefail
@@ -12,53 +12,63 @@
     vols=$("$d" volume ls -q) || exit 1
     grep -qx b2b_erpnext_sites <<<"$vols" || { echo "NO-DATA"; exit 0; }
     cfg=$("$d" run --rm --network none -v b2b_erpnext_sites:/s:ro --entrypoint sh "frappe/erpnext:{{ erpnext_version }}" \
-      -c 'cat "/s/$0/site_config.json" 2>/dev/null || echo NO-SITE' "{{ erpnext_site_name }}") || exit 1
+      -c 'f="/s/$0/site_config.json"; [ -e "$f" ] || { echo NO-SITE; exit 0; }; cat "$f"' "{{ erpnext_site_name }}") || exit 1
     [ "$cfg" != NO-SITE ] || { echo "NO-DATA"; exit 0; }
     db=$(printf '%s\n' "$cfg" | sed -n 's/.*"db_name": *"\([A-Za-z0-9_]*\)".*/\1/p' | head -n 1)
-    v=""
-    [ -n "$db" ] && v=$("$d" exec "{{ mariadb_container | default('infra-mariadb-1') }}" sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B -e "$0"' \
-      "SELECT app_version FROM \`$db\`.\`tabInstalled Application\` WHERE app_name='erpnext'" 2>/dev/null | head -n 1)
-    echo "DATA ${v:-UNREADABLE} db=${db:-?}"
+    rows=""
+    [ -n "$db" ] && rows=$("$d" exec "{{ mariadb_container | default('infra-mariadb-1') }}" sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B -e "$0"' \
+      "SELECT app_name, app_version FROM \`$db\`.\`tabInstalled Application\` WHERE app_name IN ('erpnext', 'frappe')" 2>/dev/null)
+    e=$(awk '$1 == "erpnext" { print $2; exit }' <<<"$rows"); f=$(awk '$1 == "frappe" { print $2; exit }' <<<"$rows")
+    echo "DATA erpnext=${e:--} frappe=${f:--} db=${db:-?}"
   args:
     executable: /bin/bash
   register: _erpnext_data
   changed_when: false
   check_mode: false
 
-- name: "[pazny.erpnext] Upgrade stops: no downgrade, no major without a cold copy and a rung"
+- name: "[pazny.erpnext] Upgrade stops: no downgrade, no major without a rung and a cold copy"
   when: (_erpnext_data.stdout | default('')) is search('^DATA ')
   ansible.builtin.assert:
     that:
-      - _have | length > 0
+      - _major | length > 0
       - not (_pin is version(_top, '<'))
-      - not _cross or (_rung | length > 0 and _rung.split('.')[0] == _pin.split('.')[0])
-      - not _cross or (_erpnext_running.stdout | trim | length > 0)
+      - not _cross or (_have | length > 0 and _rung.split('.')[0] == _pin.split('.')[0])
+      - not _cross or (_erpnext_tag | length > 0)
     fail_msg: >-
-      {% if _have | length == 0 %}ERPNext data is in volume b2b_erpnext_sites (site {{ erpnext_site_name }}) but its
-      version is unreadable ({{ _erpnext_data.stdout | trim }}): refusing rather than guessing. Start the containers that
-      hold this data, or remove the site and its DB if it is not wanted.
+      {% if _major | length == 0 %}ERPNext data is in volume b2b_erpnext_sites (site {{ erpnext_site_name }}) but its
+      DB holds no readable frappe or erpnext version ({{ _erpnext_data.stdout | trim }}): refusing rather than guessing.
+      Remove the site and its DB if they are not wanted.
       {% elif _pin is version(_top, '<') %}erpnext_version {{ erpnext_version }} is older than the data's v{{ _top }}: an
-      older image on migrated data. Set erpnext_version to at least v{{ _top }} (drop any hold in config.yml); going back
-      is a bench restore of the one-way copy in {{ one_way_upgrade_backup_dir }}, never a re-pin.
-      {% elif not (_rung | length > 0 and _rung.split('.')[0] == _pin.split('.')[0]) %}erpnext_version
-      {{ erpnext_version }} crosses a major from the data's v{{ _have }}, and no rung of upgrades/erpnext.yml lands there
-      from v{{ _have }}. Hold erpnext_version at {{ ('v' ~ _rung) if _rung else ('v' ~ _have) }} in config.yml,
-      converge, then drop the hold.
+      older image on migrated data. Set erpnext_version to at least v{{ _top }} (drop any hold in config.yml). Going back
+      is a bench restore of the one-way copy in {{ one_way_upgrade_backup_dir }} under the old tag, by hand, with the
+      newer erpnext containers removed first (their tag counts here).
+      {% elif not (_have | length > 0 and _rung.split('.')[0] == _pin.split('.')[0]) %}erpnext_version
+      {{ erpnext_version }} crosses a major from the data's v{{ _have if _have else (_major ~ '.x') }}, and no rung of
+      upgrades/erpnext.yml lands there from it. Hold erpnext_version at {{ ('v' ~ _rung) if _rung else ('a v' ~ _major
+      ~ ' tag (the one the data last ran)') }} in config.yml, converge, then drop the hold.
       {% else %}ERPNext data v{{ _have }} is in volume b2b_erpnext_sites with no erpnext-backend container, so the
       converge cannot stage the cold copy before the one-way migrate to {{ erpnext_version }}. Hold erpnext_version at
       v{{ _have }} in config.yml and converge (the containers come back on the data's version), then drop the hold or walk
       upgrades/erpnext.yml with `nos --tags upgrade -e upgrade_service=erpnext`.{% endif %}
     quiet: true
   vars:
-    _have: "{{ (_erpnext_data.stdout | regex_search('^DATA (\\d+\\.\\d+\\.\\d+)', '\\1') or ['']) | first }}"
-    _img: "{{ _erpnext_tag | regex_replace('^v', '') }}"
-    _top: "{{ _img if (_img is match('^\\d+\\.\\d+\\.\\d+$') and _have | length > 0 and _img is version(_have, '>')) else _have }}"
+    _ev: "{{ (_erpnext_data.stdout | regex_search('erpnext=(\\d+\\.\\d+\\.\\d+)', '\\1') or ['']) | first }}"
+    _fmajor: "{{ (_erpnext_data.stdout | regex_search('frappe=(\\d+)\\.', '\\1') or ['']) | first }}"
+    _img: "{{ _erpnext_tag | regex_replace('^v', '') if _erpnext_tag | regex_replace('^v', '') is match('^\\d+\\.\\d+\\.\\d+$') else '' }}"
+    _have: "{{ _ev if _ev else (_img if (_img and _img.split('.')[0] == _fmajor) else '') }}"
+    _major: "{{ _ev.split('.')[0] if _ev else _fmajor }}"
+    # the highest of what the data and the container say: a newer image over older data still counts
+    _top: >-
+      {%- set ns = namespace(t='0.0.0') -%}
+      {%- for v in [_have, _img, (_major ~ '.0.0') if _major else ''] if v is match('^\d+\.\d+\.\d+$') -%}
+        {%- if v is version(ns.t, '>') -%}{%- set ns.t = v -%}{%- endif -%}
+      {%- endfor -%}{{ ns.t }}
     _pin: "{{ erpnext_version | regex_replace('^v', '') }}"
-    _cross: "{{ _have | length > 0 and (_pin.split('.')[0] | int) > (_have.split('.')[0] | int) }}"
+    _cross: "{{ _major | length > 0 and (_pin.split('.')[0] | int) > (_major | int) }}"
     _recipes: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/upgrades/erpnext.yml') | from_yaml).recipes | default([]) }}"
     # the `to` of the first rung that walks from the data's version (gitlab's _stop)
     _rung: >-
       {%- set ns = namespace(to='') -%}
-      {%- for r in _recipes -%}
+      {%- for r in _recipes if _have -%}
         {%- if not ns.to and ('v' ~ _have) is search(r.from_regex) -%}{%- set ns.to = r.to | regex_replace('^v', '') -%}{%- endif -%}
       {%- endfor -%}{{ ns.to }}
