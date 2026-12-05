@@ -61,13 +61,15 @@ def derive() -> dict:
             if (REPO / "roles" / f"pazny.{r['id']}").is_dir():
                 lane["paths"].add(f"roles/pazny.{r['id']}/")
     for plugin in sorted((REPO / "files/anatomy/plugins").glob("*/plugin.yml")):
-        flag = ((yaml.safe_load(plugin.read_text(encoding="utf-8")) or {}).get("requires") or {}).get("feature_flag")
+        req = (yaml.safe_load(plugin.read_text(encoding="utf-8")) or {}).get("requires") or {}
+        flag = req.get("feature_flag")
         if not flag:
             continue
         tier = flag_tier.get(flag, "core")
         token_tier[plugin.parent.name] = tier
         if tier != "core":
             lanes[tier]["paths"].add(f"files/anatomy/plugins/{plugin.parent.name}/")
+            lanes[tier]["flags"].update(req.get("flags") or [])   # a prerequisite the role refuses without
     token = re.compile(r"(?<![\w.-])(" + "|".join(map(re.escape, sorted(token_tier, key=len, reverse=True))) + r")(?![\w-])")
     tests = {}
     for path in sorted((REPO / "tests/anatomy").glob("test_*.py")):

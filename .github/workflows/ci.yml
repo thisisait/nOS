@@ -961,6 +961,18 @@ jobs:
           ANSIBLE_FORCE_COLOR: '1'
           ANSIBLE_PYTHON_INTERPRETER: ${{ steps.python-setup.outputs.python-path }}
 
+      # Same reader as All-on: a b2b "exit 1" came back with no container named (2026-12-05).
+      - name: Name the containers that never got ready (no secret lines).
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}}' | while read -r c; do
+            f='{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}'
+            s=$(docker inspect -f "$f exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}" "$c")
+            case "$s" in "running healthy "*|"running  "*|"exited  exit=0 "*) continue;; esac
+            echo "== $c: $s"
+            docker logs --tail 60 "$c" 2>&1 | grep -viE 'pass|secret|token|key|credential|auth|cookie' | cut -c1-300
+          done
+
   # ──────────────────────────────────────────────────────────────────────────
   # TAG CHECK – nightly `--check --tags <tag>` per operator tag (tools/ci-tag-check.yml).
   # Red only on an evaluation error (undefined var, missing file/include): on 2026-11-10
@@ -1138,6 +1150,18 @@ jobs:
                   print(line.split(": {\x27", 1)[0][:300])
               elif line == "Blueprint invalid" or re.match(r"^[\w.]+(Error|Exception)\b", line):
                   print(line[:300])' || true
+          done
+
+      # The health-wait names a stack, not why its container never got ready (gitlab 2026-12-05).
+      - name: Name the containers that never got ready (no secret lines).
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}}' | while read -r c; do
+            f='{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}'
+            s=$(docker inspect -f "$f exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}" "$c")
+            case "$s" in "running healthy "*|"running  "*|"exited  exit=0 "*) continue;; esac
+            echo "== $c: $s"
+            docker logs --tail 60 "$c" 2>&1 | grep -viE 'pass|secret|token|key|credential|auth|cookie' | cut -c1-300
           done
 
       # The measurement the ruling waits on: fit on the runner, read with the step times.

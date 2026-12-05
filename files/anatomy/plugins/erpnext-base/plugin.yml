@@ -37,6 +37,9 @@ type:
 requires:
   role: pazny.erpnext
   feature_flag: install_erpnext
+  # The b2b Bonus lane turns it on beside install_erpnext: the parked role refuses without it,
+  # so the lane tested only the refusal (b2b 47536382397). CI only; an estate still opts in itself.
+  flags: [erpnext_experimental_override]
   variables:
     - erpnext_domain
     - erpnext_site_name
