@@ -11,7 +11,7 @@
 | **Stack** | `b2b` |
 | **Toggle** | `install_erpnext: true` **plus** `erpnext_experimental_override: true` — the role hard-fails at load without the override (PARKED 2026-05-08) |
 | **Compose** | `~/stacks/b2b/docker-compose.yml` (role fragment: `~/stacks/b2b/overrides/erpnext.yml`) |
-| **Image** | `frappe/erpnext:v15.111.0` (`erpnext_version`) |
+| **Image** | `frappe/erpnext:v16.62.0` (`erpnext_version`; Frappe 16, a tag change migrates one way — see `upgrades/erpnext.yml`) |
 | **Data** | Docker **named volume** `erpnext_sites` (project-qualified `b2b_erpnext_sites`) — **no host bind mount** |
 | **Mem / CPU** | `erpnext_mem_limit` (default `1g`) / `erpnext_cpus` (default `1.0`), per container |
 
@@ -38,7 +38,7 @@ Six containers, not one: `erpnext-configurator` (one-shot site create), `-backen
 - **Admin password:** `{global_password_prefix}_pw_erpnext` (`erpnext_admin_password`; set
   by the configurator's `bench new-site --admin-password`, reconverged by `post.yml`)
 - **SSO:** `native_oidc` (Authentik OAuth2 client `nos-erpnext`, slug `erpnext`), RBAC tier **2**.
-  - Redirect URI: `https://{erpnext_domain}/api/method/frappe.integrations.oauth2_logins.custom?provider=Authentik`
+  - Redirect URI: `https://{erpnext_domain}/api/method/frappe.integrations.oauth2_logins.custom/authentik`
   - Scopes: `openid`, `email`, `profile`
   - Wired as a Frappe `Social Login Key` doctype by `roles/pazny.erpnext/tasks/post.yml`.
 

@@ -44,6 +44,10 @@ def derive() -> dict:
     core = core_flags()
     rows = _load("state/manifest.yml")["services"]
     flag_stacks: dict[str, set] = {}
+    # A Bonus lane runs on dev.local: a row that refuses a local TLD has no lane, and says so (ruling 2026-12-05).
+    untestable = [{"id": r["id"], "flag": r.get("install_flag"), "why": "needs_public_tld"}
+                  for r in rows if r.get("needs_public_tld")]
+    rows = [r for r in rows if not r.get("needs_public_tld")]
     for r in rows:
         if r.get("stack") and r.get("install_flag") not in core and r.get("software_owner") != "self":
             lane = f"{SPLIT}-{r['category']}" if r["stack"] == SPLIT else r["stack"]
@@ -60,14 +64,20 @@ def derive() -> dict:
             lane["flags"].add(r["install_flag"])
             if (REPO / "roles" / f"pazny.{r['id']}").is_dir():
                 lane["paths"].add(f"roles/pazny.{r['id']}/")
+    # core.yml pins providers off (install_mariadb: false) and -e beats main.yml's forced_by auto-enable, so a lane
+    # turns on the providers its flags force itself (b2b ERPNext: "Unknown server host 'mariadb'", 2026-12-05).
+    for lane in lanes.values():
+        lane["flags"] |= {r["install_flag"] for r in rows if set(r.get("forced_by") or []) & lane["flags"]}
     for plugin in sorted((REPO / "files/anatomy/plugins").glob("*/plugin.yml")):
-        flag = ((yaml.safe_load(plugin.read_text(encoding="utf-8")) or {}).get("requires") or {}).get("feature_flag")
+        req = (yaml.safe_load(plugin.read_text(encoding="utf-8")) or {}).get("requires") or {}
+        flag = req.get("feature_flag")
         if not flag:
             continue
         tier = flag_tier.get(flag, "core")
         token_tier[plugin.parent.name] = tier
         if tier != "core":
             lanes[tier]["paths"].add(f"files/anatomy/plugins/{plugin.parent.name}/")
+            lanes[tier]["flags"].update(req.get("flags") or [])   # a prerequisite the role refuses without
     token = re.compile(r"(?<![\w.-])(" + "|".join(map(re.escape, sorted(token_tier, key=len, reverse=True))) + r")(?![\w-])")
     tests = {}
     for path in sorted((REPO / "tests/anatomy").glob("test_*.py")):
@@ -75,7 +85,7 @@ def derive() -> dict:
         tests[path.name] = ("T0" if ALWAYS.search(path.name)
                             else named.pop() if len(named) == 1 and "core" not in named else "core")
     return {"lanes": {k: {"flags": sorted(v["flags"]), "paths": sorted(v["paths"])} for k, v in sorted(lanes.items())},
-            "tests": tests}
+            "tests": tests, "untestable": untestable}
 
 
 def _entries(names) -> list[dict]:

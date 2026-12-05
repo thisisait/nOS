@@ -5,7 +5,7 @@
   "layer_basis": "longest path over the service projection of the dependency edges: every service→service data edge, plus the SSO chain service:authentik → authentik:<slug> → service:<x> collapsed onto its endpoints (an authentik:<slug> is an object inside Authentik, not an actor). height = longest path to a leaf; L2 = no dependents, L1 = has dependents and upstreams, L0 = has dependents and no upstreams.",
   "counts": {
     "nodes": 629,
-    "edges": 590,
+    "edges": 589,
     "nodes_pulse": 54,
     "nodes_judge": 5,
     "nodes_gateset": 5,
@@ -32,7 +32,7 @@
     "nodes_article": 28,
     "nodes_organ_system": 13,
     "nodes_tissue": 1,
-    "edges_data": 254,
+    "edges_data": 253,
     "edges_trigger": 86,
     "edges_temporal": 5,
     "edges_mutex": 21,
@@ -41,16 +41,16 @@
     "edges_allows": 5,
     "edges_references": 35,
     "edges_part_of": 112,
-    "edges_service_dependency": 51,
-    "services_survey_declared": 37,
-    "services_survey_not_surveyed": 39,
+    "edges_service_dependency": 50,
+    "services_survey_declared": 36,
+    "services_survey_not_surveyed": 40,
     "services_survey_no_manifest": 4,
-    "edges_service_dependency_unenforced": 28,
+    "edges_service_dependency_unenforced": 27,
     "services_layer_L0": 4,
     "services_layer_L1": 5,
-    "services_layer_L2": 28,
+    "services_layer_L2": 27,
     "services_layer_L3": 0,
-    "services_layer_withheld": 43
+    "services_layer_withheld": 44
   },
   "warnings": [
     "union-kind cycle (feedback loop, review-not-refuse): pulse:cortex:cortex-corpus-diff -> pulse:cortex:cortex-fs-sync -> pulse:keap:keap-embed-sync -> pulse:cortex:cortex-corpus-diff"
@@ -3829,9 +3829,9 @@
     "reader:crypto-status": {
       "kind": "reader",
       "source": "tools/crypto-status.py",
-      "title": "What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider. CLEARTEXT / CLASSICAL are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN.",
+      "title": "What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider, and whether the edge serves the newest certificate acme.sh installed. CLEARTEXT / CLASSICAL / STALE are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN.",
       "anchor": "02.02.04",
-      "description": "Reader tools/crypto-status.py: What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider. CLEARTEXT / CLASSICAL are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN."
+      "description": "Reader tools/crypto-status.py: What cryptography the estate actually negotiates: every routed hostname (nos-smoke's resolver) and every port published beyond loopback, handshaken with OpenSSL >= 3.5; plus the ssh client's first key exchange, Tailscale's version and thalamus's rustls provider, and whether the edge serves the newest certificate acme.sh installed. CLEARTEXT / CLASSICAL / STALE are red (red-status), WEAK (RSA-2048 certs, TLS 1.2 accepted) is reported; no OpenSSL >= 3.5 = UNKNOWN."
     },
     "reader:dep-contract-status": {
       "kind": "reader",
@@ -4720,15 +4720,11 @@
       "stack": "iiab",
       "category": "media",
       "install_flag": "install_jellyfin",
-      "dependency_survey": "declared",
+      "dependency_survey": "not-surveyed",
       "anchor": "02.02.04",
       "description": "Docker service 'jellyfin' (media) in the iiab compose stack, toggled by install_jellyfin",
-      "layer": "L2",
-      "layer_basis": {
-        "height": 0,
-        "dependents": 0,
-        "upstreams": 1
-      }
+      "layer": null,
+      "layer_withheld": "dependency_survey=not-surveyed — nobody has read this role's upstreams, and a longest path over edges that were never looked for derives L0 substrate from an absence of evidence"
     },
     "service:jupyterhub": {
       "kind": "service",
@@ -7447,16 +7443,6 @@
       "via": "provider+application object hosted by Authentik (mode=native_oidc) — applied into the running service by tofu:authentik-state from state/tofu-authentik-services.yml",
       "derived": "authentik-hosting",
       "evidence": "derived"
-    },
-    {
-      "from": "service:authentik",
-      "to": "service:jellyfin",
-      "kind": "data",
-      "measured": "2026-12-05",
-      "via": "the SSO-Auth plugin reads OIDC discovery at authentik_domain (a local TLD: extra_hosts host-gateway + mkcert, roles/pazny.jellyfin/templates/compose.yml.j2)",
-      "enforced_by": null,
-      "unenforced": "install_jellyfin does not turn Authentik on: without it no provider is written (post.yml skips the SSO block) and Jellyfin keeps its own login only.",
-      "evidence": "measured"
     },
     {
       "from": "service:bone",

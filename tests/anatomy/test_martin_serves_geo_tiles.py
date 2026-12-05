@@ -7,7 +7,7 @@ tile into Authentik's HTML. The tiles therefore ride atlas.<tenant>/tiles: same
 origin, same cookie, same tier-3 app — no CORS at all. This gate pins:
 
   1. the rendered martin config publishes ONLY the declared geo sources, and
-     every key exists in martin 1.16.1's own config schema (vendored);
+     every key exists in martin 2.0.0's own config schema (vendored);
   2. erasure: no tile cache, Cache-Control no-store, the party sources read
      the view over geo.party_site — an erased party is gone from the next tile;
   3. the compose fragment runs the digest pin, publishes no host port, and
@@ -35,8 +35,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import nos_identity as ni  # noqa: E402
 ROLE = REPO / "roles/pazny.martin"
-SCHEMA = json.loads((REPO / "tests/fixtures/martin-1.16.1-config.schema.json").read_text())
-DIGEST = "sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca"
+SCHEMA = json.loads((REPO / "tests/fixtures/martin-2.0.0-config.schema.json").read_text())
+DIGEST = "sha256:037c4ff2e0bb47691ebf28aa10f3c2cff63901e5d9e3fc6c3d09e0382c0fed16"
 SOURCES = {"party_site", "party_site_parcel", "inspire_cp", "inspire_bu"}
 
 
@@ -57,7 +57,7 @@ def test_config_publishes_only_the_declared_geo_sources():
     bad += _unknown_keys(cfg["postgres"], defs["PostgresConfig"]["properties"], "postgres")
     for sid, t in cfg["postgres"]["tables"].items():
         bad += _unknown_keys(t, defs["TableInfo"]["properties"], f"tables.{sid}")
-    assert not bad, f"keys martin 1.16.1 does not know (it would ignore them): {bad}"
+    assert not bad, f"keys martin 2.0.0 does not know (it would ignore them): {bad}"
     pg = cfg["postgres"]
     assert pg["auto_publish"] is False, "auto-publish would serve every geometry the role can read"
     assert set(pg["tables"]) == SOURCES
@@ -99,7 +99,7 @@ def _compose() -> dict:
 
 def test_compose_runs_the_pin_unpublished_as_the_readonly_role():
     svc = _compose()
-    assert svc["image"] == f"ghcr.io/maplibre/martin:1.16.1@{DIGEST}"
+    assert svc["image"] == f"ghcr.io/maplibre/martin:2.0.0@{DIGEST}"
     assert "ports" not in svc, "no host port: the only way in is the gated /tiles lane"
     assert svc["environment"]["MARTIN_PG_URL"] == "postgres://martin:PW@postgresql:5432/geo?sslmode=disable"
     assert "/stacks/iiab/martin:/etc/martin:ro" in svc["volumes"]

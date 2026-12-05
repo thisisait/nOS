@@ -1,8 +1,6 @@
 ---
-# TRANSITIONAL (Phase 2 C5 shipped 2026-05-12): the plugin loader post_compose
-# runner is LIVE, so files/anatomy/plugins/erpnext-base authoritatively replays the
-# post-start wiring. This role file is NOT retired — still invoked every run, and
-# runs idempotently ALONGSIDE the hook during the dual-safe transition.
+# AUTHORITATIVE: the one owner of ERPNext's post-start bench sequence. erpnext-base
+# replays no hook (dropped 2026-12-05: the loader could not run its migrate).
 #
 # ==============================================================================
 # pazny.erpnext/tasks/post.yml
@@ -21,10 +19,21 @@
   changed_when: false
   failed_when: false
 
+# The site lives in the named volume, never at erpnext_data_dir on the host: a host stat
+# read "no site" on every run, so migrate (and the 15 -> 16 schema) never ran.
+# SITE / NO-SITE on stdout: a backend that does not answer fails here, never reads as "no site"
+# (that skipped migrate and left v16 code on a v15 schema, review 2026-12-05).
 - name: "[pazny.erpnext Post] Check if site already configured"
-  ansible.builtin.stat:
-    path: "{{ erpnext_data_dir }}/{{ erpnext_site_name }}/site_config.json"
-  register: _erpnext_site_config
+  ansible.builtin.shell: >
+    {{ docker_bin }} compose -p b2b exec -T erpnext-backend
+    sh -c 'if [ -f "sites/$0/site_config.json" ]; then echo SITE; else echo NO-SITE; fi' {{ erpnext_site_name }}
+  register: _erpnext_site_check
+  changed_when: false
+  failed_when: (_erpnext_site_check.stdout | default('') | trim) not in ['SITE', 'NO-SITE']
+
+- name: "[pazny.erpnext Post] Site exists"
+  ansible.builtin.set_fact:
+    _erpnext_site_config: "{{ {'stat': {'exists': (_erpnext_site_check.stdout | trim) == 'SITE'}} }}"
 
 # ── Pripad 1: site neexistuje → full retry ────────────────────────────────────
 - name: "[pazny.erpnext Post] Full retry - site not created"
@@ -62,13 +71,11 @@
       ansible.builtin.debug:
         msg: "rc={{ _erpnext_cfg_retry.rc | default('?') }} {{ (_erpnext_cfg_retry.stdout_lines | default([]))[-5:] | join(' | ') }}"
 
-# -- Case 2: site exists but migration did not finish -> bench migrate ───────────
-# VirtioFS I/O chyba (macOS bind mount) shodi filelock.__exit__ s rc=1 i kdyz
-# migrace prakticky uspela (stdout obsahuje "Queued rebuilding of search index"
-# = the final post-migrate step). Retry reads either rc=0 or that final marker
-# in stdout — we accept both as success. We delete stale lock files before
-# on every attempt.
-- name: "[pazny.erpnext Post] Run migrations with lock cleanup (partial setup recovery)"
+# -- Case 2: site exists -> bench migrate, every run (a no-op on a current schema) ──
+# A new image tag (Frappe 15 -> 16) needs it; a failed one stops the converge, the
+# one-way guard's tar is the rollback. Success = rc 0 or the final marker
+# "Queued rebuilding of search index" (VirtioFS filelock exit rc=1 after the work).
+- name: "[pazny.erpnext Post] Run migrations with lock cleanup"
   ansible.builtin.shell: |
     {{ docker_bin }} compose -p b2b exec -T erpnext-backend bash -c '
       find /home/frappe/frappe-bench/sites -name "*.lock" -delete 2>/dev/null || true
@@ -80,10 +87,10 @@
   until: >
     (_erpnext_migrate.rc | default(1) == 0)
     or ('Queued rebuilding of search index' in (_erpnext_migrate.stdout | default('')))
-  when:
-    - _erpnext_site_config.stat.exists
-    - _erpnext_cfg_exit.stdout | default('0') | int != 0
-  failed_when: false
+  when: _erpnext_site_config.stat.exists
+  failed_when: >
+    (_erpnext_migrate.rc | default(1) != 0)
+    and ('Queued rebuilding of search index' not in (_erpnext_migrate.stdout | default('')))
 
 - name: "[pazny.erpnext Post] Migration result"
   ansible.builtin.debug:
@@ -143,70 +150,55 @@
       else 'UNAVAILABLE - check: ' ~ docker_bin ~ ' compose -f ' ~ stacks_dir ~ '/b2b/docker-compose.yml -p b2b logs' }}
 
 # ── Authentik Social Login Key (native OIDC via Frappe doctype) ──────────────
-# Frappe's "Social Login Key" doctype wires an OIDC/OAuth2 provider into the
-# login page: it adds a "Login with Authentik" button that redirects to
-# Authentik's authorize endpoint and completes the flow at the Frappe-built-in
-# `/api/method/frappe.integrations.oauth2_logins.custom?provider=Authentik`
-# callback. Configured via `bench execute frappe.client.*` calls (the site's
-# Python API) against the running erpnext-backend container.
-#
-# Idempotent: we list existing keys first and only insert when none match
-# provider_name="Authentik".
+# Checked against frappe v16.63.1 (the v16.62.0 image): the key is named scrub(provider_name)
+# = `authentik`, and oauth2_logins.custom reads that name from the 4th path segment. get_url keeps
+# an absolute redirect_url; token + userinfo are server-side, so internal HTTP (no mkcert CA).
 - name: "[pazny.erpnext Post] Authentik native OIDC setup"
   when:
     - install_authentik | default(false)
     - _erpnext_site_config.stat.exists
     - _erpnext_health.status | default(0) in [200, 403, 417]
+  vars:
+    _erpnext_slk:
+      provider_name: "Authentik"
+      social_login_provider: "Custom"
+      client_id: "{{ authentik_oidc_erpnext_client_id }}"
+      client_secret: "{{ authentik_oidc_erpnext_client_secret }}"
+      custom_base_url: 1
+      base_url: "https://{{ authentik_domain }}"
+      authorize_url: "https://{{ authentik_domain }}/application/o/authorize/"
+      access_token_url: "http://authentik-server:9000/application/o/token/"
+      api_endpoint: "http://authentik-server:9000/application/o/userinfo/"
+      redirect_url: "https://{{ erpnext_domain }}/api/method/frappe.integrations.oauth2_logins.custom/authentik"
+      user_id_property: "preferred_username"
+      icon: "fa fa-key"
+      enable_social_login: 1
+      sign_ups: "Allow"
+      # Authentik refuses an authorize without response_type (unsupported_response_type); frappe's own providers send it.
+      auth_url_data: '{"response_type":"code","scope":"openid profile email"}'
   block:
-    - name: "[pazny.erpnext Post] Check for existing Authentik Social Login Key"
+    - name: "[pazny.erpnext Post] Is there an Authentik Social Login Key"
       ansible.builtin.shell: >
         {{ docker_bin }} compose -p b2b exec -T erpnext-backend
         bench --site {{ erpnext_site_name }}
-        execute frappe.client.get_list
-        --kwargs '{"doctype":"Social Login Key","filters":{"provider_name":"Authentik"}}'
-        2>&1
+        execute frappe.db.exists --args '["Social Login Key", "authentik"]'
       register: _erpnext_slk_check
       changed_when: false
-      failed_when: false
+      failed_when: _erpnext_slk_check.rc != 0
 
-    - name: "[pazny.erpnext Post] Create Authentik Social Login Key (first run only)"
+    # State-declarative: an existing key is rewritten every run, so a fix reaches old sites.
+    - name: "[pazny.erpnext Post] Write the Authentik Social Login Key"
       ansible.builtin.shell: >
         {{ docker_bin }} compose -p b2b exec -T erpnext-backend
         bench --site {{ erpnext_site_name }}
-        execute frappe.client.insert
-        --kwargs '{{ _erpnext_slk_payload | to_json }}'
-        2>&1
+        execute {{ 'frappe.client.set_value' if _exists | bool else 'frappe.client.insert' }}
+        --kwargs {{ (_kwargs | to_json) | quote }}
       vars:
-        _erpnext_slk_payload:
-          doc:
-            doctype: "Social Login Key"
-            provider_name: "Authentik"
-            social_login_provider: "Custom"
-            client_id: "{{ authentik_oidc_erpnext_client_id }}"
-            client_secret: "{{ authentik_oidc_erpnext_client_secret }}"
-            base_url: "https://{{ authentik_domain }}"
-            authorize_url: "/application/o/authorize/"
-            access_token_url: "/application/o/token/"
-            api_endpoint: "/application/o/userinfo/"
-            redirect_url: "/api/method/frappe.integrations.oauth2_logins.custom"
-            client_id_field_name: "preferred_username"
-            icon: "fa fa-key"
-            enable_social_login: 1
-            sign_ups: "Allow"
-            auth_url_data: '{"scope":"openid profile email"}'
-      when: >-
-        _erpnext_slk_check.rc | default(1) == 0
-        and ('Authentik' not in (_erpnext_slk_check.stdout | default('')))
-      register: _erpnext_slk_create
-      changed_when: _erpnext_slk_create.rc | default(1) == 0
-      failed_when: false
+        # v15's bench execute prints json.dumps(ret) ("authentik", quoted), v16 strips the quotes.
+        _exists: "{{ (_erpnext_slk_check.stdout_lines | default([]) | map('trim') | map('regex_replace', '^\"|\"$', '') | list) is contains('authentik') }}"
+        _kwargs: >-
+          {{ {'doctype': 'Social Login Key', 'name': 'authentik', 'fieldname': _erpnext_slk} if _exists | bool
+             else {'doc': _erpnext_slk | combine({'doctype': 'Social Login Key'})} }}
+      register: _erpnext_slk_write
+      changed_when: true
       no_log: true
-
-    - name: "[pazny.erpnext Post] Authentik Social Login Key result"
-      ansible.builtin.debug:
-        msg: >-
-          {{ 'Authentik Social Login Key already present — skip.'
-             if ('Authentik' in (_erpnext_slk_check.stdout | default('')))
-             else ('Authentik Social Login Key created (rc=' ~ (_erpnext_slk_create.rc | default('?')) ~ ').'
-                   if (_erpnext_slk_create is defined and _erpnext_slk_create.changed | default(false))
-                   else 'Authentik Social Login Key setup skipped (check rc=' ~ (_erpnext_slk_check.rc | default('?')) ~ ').') }}

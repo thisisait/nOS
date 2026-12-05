@@ -228,21 +228,37 @@ def _gmt(x: str) -> datetime:
 
 def cert_renewal(edge: list[dict]) -> dict | None:
     """acme.sh renewed a certificate the edge does not serve yet (row acme-renewal-never-reaches-traefik).
-    Only lineages acme.sh still renews count: <dir>/<domain>.conf; a removed one is <domain>.conf.removed."""
+    Only lineages installed for the edge count (their <domain>.conf names Le_RealFullChainPath); a legacy or
+    removed lineage does not. OK when some hostname serves the newest one; STALE only when EVERY served
+    certificate is older (a CDN or default cert on one name is not the edge's); anything else is UNKNOWN."""
     home = Path(os.environ.get("NOS_ACME_HOME") or Path.home() / ".acme.sh")
-    renewing = [d / "fullchain.cer" for d in home.glob("*")
-                if (d / "fullchain.cer").exists() and (d / f"{d.name.removesuffix('_ecc')}.conf").exists()]
-    if not renewing:
+    installed = []
+    for d in home.glob("*"):
+        conf = d / f"{d.name.removesuffix('_ecc')}.conf"
+        try:
+            if (d / "fullchain.cer").exists() and "Le_RealFullChainPath=" in conf.read_text(errors="replace"):
+                installed.append(d / "fullchain.cer")
+        except OSError:
+            continue
+    if not installed:
         return None
-    served = [_gmt(x["not_after"]) for x in edge if x.get("not_after")]
-    ends = [m[1] for c in renewing if (m := re.search(r"notAfter=(.+GMT)", _run(["openssl", "x509", "-enddate", "-noout", "-in", str(c)])))]
+    try:
+        served = {_gmt(x["not_after"]) for x in edge if x.get("not_after")}
+        ends = [_gmt(m[1]) for c in installed
+                if (m := re.search(r"notAfter=(.+GMT)", _run(["openssl", "x509", "-enddate", "-noout", "-in", str(c)])))]
+    except ValueError as exc:
+        return {"subject": "edge certificate renewal", "verdict": "UNKNOWN", "why": [f"unparsed date: {exc}"]}
     if not served or not ends:
         return {"subject": "edge certificate renewal", "verdict": "UNKNOWN",
                 "why": ["no served certificate" if not served else "acme.sh certificate unreadable"]}
-    newest, oldest = max(map(_gmt, ends)), min(served)
-    ok = oldest >= newest
-    return {"subject": "edge certificate renewal", "verdict": "OK" if ok else "STALE",
-            "why": [f"served until {oldest:%Y-%m-%d}" + ("" if ok else f", acme.sh renewed to {newest:%Y-%m-%d}: nos --tags acme")]}
+    newest = max(ends)
+    if newest in served:
+        return {"subject": "edge certificate renewal", "verdict": "OK", "why": [f"served until {newest:%Y-%m-%d}"]}
+    if max(served) < newest:
+        return {"subject": "edge certificate renewal", "verdict": "STALE",
+                "why": [f"served until {max(served):%Y-%m-%d}, acme.sh renewed to {newest:%Y-%m-%d}: nos --tags acme"]}
+    return {"subject": "edge certificate renewal", "verdict": "UNKNOWN",
+            "why": [f"no hostname serves acme.sh's {newest:%Y-%m-%d} certificate, and one serves a later one"]}
 
 
 def collect() -> dict:

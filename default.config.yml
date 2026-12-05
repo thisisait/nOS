@@ -609,8 +609,8 @@ docker_bin: /usr/local/bin/docker
 # ── FrankenPHP — Wing host runtime (anatomy A3.5, 2026-05-04) ────────────────
 # FrankenPHP = single binary bundling Caddy HTTP server + PHP runtime + Mercure +
 # Vulcain. Replaces the wing PHP-FPM container + wing-nginx sidecar pair with a
-# host-native launchd daemon listening on 127.0.0.1:9000. Ships PHP 8.5 +
-# Caddy 2.x; Wing's composer.json minimum is PHP 8.3 — backward compatible.
+# host-native launchd daemon listening on 127.0.0.1:9000. Ships PHP 8.6 (since
+# 1.14.0) + Caddy 2.x; on Linux composer runs on it, so Wing's lock must allow 8.6.
 #
 # The binary is the GitHub release static build on EVERY platform (#48): a
 # Homebrew tap formula has no version selector, so on macOS it landed the tap's
@@ -622,16 +622,16 @@ docker_bin: /usr/local/bin/docker
 # frankenphp_version: pazny.wing fetches exactly this release and refuses a
 # binary whose `frankenphp --version` does not report it. Bump = new version +
 # all four checksums below, in one commit.
-frankenphp_version: "1.13.5"
-# sha256 per release asset (frankenphp-<key>) of v1.13.5 as of 2026-11-08.
+frankenphp_version: "1.14.1"
+# sha256 per release asset (frankenphp-<key>) of v1.14.1 as rebuilt 2026-12-05.
 # Upstream's static.yaml rebuilds the LATEST tag every night and re-uploads (--clobber), so these
-# go stale daily. Re-pin with tools/frankenphp-repin.py --write (nightly: workflow frankenphp-digest
+# go stale daily. Re-pin with tools/frankenphp-repin.py --mirror (nightly: workflow frankenphp-digest
 # opens the PR); it moves a pin only after `gh attestation verify` names upstream's static.yaml.
 # mac-x86_64 has no asset since 1.13.3: its pin is still 1.13.1's, so an Intel Mac fails closed.
 frankenphp_checksums:
-  linux-aarch64: "f7c599635563b71c2072adff1a34fa04df44dba9d9a6f4b8443f9da4f03dd7ca"
-  linux-x86_64: "1c58538a68d532c1ee76f26c7726736fa9c0039b662f6126e3173706ab55b563"
-  mac-arm64: "95af1b64012bcce192c6a3bab9d26bd4f8a03c273159cb7bcb73842e0a8cf3d1"
+  linux-aarch64: "4505ddba1c2f2e461dbcb8305f1fd1662f03768968201cb0942ab58485125e87"
+  linux-x86_64: "c2b64f72df5b5a06af67feb420efac707c15c2542e02be076cbe489725096bb3"
+  mac-arm64: "0efff2ca34b45c67d968086506b02a903202a4d2b28c66bec079e25d51fec2af"
   mac-x86_64: "b9123b427cb357eac076b1f316f71589cfe5c3db4ad2449114e243563d794a89"
 
 # ==============================================================================
@@ -849,7 +849,7 @@ maps_planetiler_version: "0.10.2"              # ghcr.io/onthegomap/planetiler
 geolibre_image: "ghcr.io/opengeos/geolibre"
 geolibre_version: "v3.2.0@sha256:7c43f124f306d7c00c66660faf73eced043d6ddd749a06afb055ed223e79cebe"   # image label v3.2.0, rev aa28b2a; the digest nos-atlas was tested against
 martin_image: "ghcr.io/maplibre/martin"
-martin_version: "1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca"   # index digest; linux/arm64 sha256:62e47a0d… (manifest inspect 2026-10-04)
+martin_version: "2.0.0@sha256:037c4ff2e0bb47691ebf28aa10f3c2cff63901e5d9e3fc6c3d09e0382c0fed16"   # index; arm64 9659eacb… (imagetools 2026-12-05); amd64 needs AVX2
 qgis_version: "latest@sha256:f825a56109bea5a9b7bee50d43bdec472aa614276ea2fbd44e570e8bff8f74af"   # WARNING: amd64 only (Rosetta on ARM64). DIGEST-pinned 2026-08-05 to the image THIS host already runs, so the pin freezes rather than changes it (mcp_grafana_version precedent). It read a bare `latest` while the image-pin gate scanned only role defaults, where it read "LTR" — the gate certified a tag the estate has never run. Re-pin to a semver tag on a supervised converge.
 
 # ==============================================================================
@@ -928,15 +928,10 @@ openhuman_skills: [nos-datatables, nos-for-openhuman]  # copied into ~/.openhuma
 # IIAB – N8N (workflow automation)
 # ==============================================================================
 
-# REM-152. MEASURED 2026-08-06 over the COMPLETE GitHub advisory set for npm
-# n8n (157 advisories, 2023-05-10..2026-07-22, cursor-paginated — the `page`
-# parameter is ignored by that endpoint and returns the same 100 forever, which
-# is how a partial sweep passes for a full one): 32 advisories affect 2.28.1
-# (19 high, 13 medium) and the lowest 2.x clearing every one is 2.31.5.
-# 2.32.7 is the queue's number and sits above that floor, with six days of soak;
-# 2.34.2 shipped today and buys nothing — no advisory has been published since
-# 2026-07-22. Same-major, migrate-on-start. arm64 tag confirmed on the registry.
-n8n_version: "2.48.8"  # 2.48.x is stable since 2.48.4 (no prerelease); GHSA fixes on 2.47/2.48; one-way DB migrations: back up ~/n8n. Prior 2.47.7: GHSA-q8rc-7m84-mfvj fixed in 2.47.6 (stable; 2.48.x is beta). One-way DB migrations: back up ~/n8n. Prior 2.45.7.
+# 2026-12-05: a MAJOR (2.48.8 -> 2.49.9 -> 3.4.4), not migrate-on-start: the one-way guard keeps a
+# cold copy, upgrades/n8n.yml carries the hop. A 2.x host with complex workflows reads n8n's 2.49
+# Migration Report first (hold 2.49.9 in config.yml); this estate's two workflows use no removed node.
+n8n_version: "3.4.4"  # 3.x stable from 3.4.1 (3.0.x beta, < GHSA-w6f8 docker floor 3.4.0); clears 9p7v/f2cw too. Major: upgrades/n8n.yml, one-way guard. Prior 2.49.9.
 n8n_data_dir: "{{ ansible_facts['env']['HOME'] }}/n8n"
 
 # ==============================================================================
@@ -949,7 +944,7 @@ n8n_data_dir: "{{ ansible_facts['env']['HOME'] }}/n8n"
 # 2026-11-21: 18.11 is past backport (101 advisory matches; critical CVE-2026-105437 fixed in 19.x only).
 # EXISTING 18.11 data must walk the required stops 19.2 -> 19.5 -> 19.6 (upgrades/gitlab.yml, one
 # `--tags upgrade` run per stop); a plain converge with this pin skips them. Fresh installs: PG 18.
-gitlab_version: "19.6.1-ce.0"
+gitlab_version: "19.6.2-ce.0"
 
 # ── which LOCAL forge the agent loop targets (tools/recipe-pr.sh) ─────────────
 # Gitea + Woodpecker is PRIMARY. GitLab is an optional drop-in replacement
@@ -1041,7 +1036,7 @@ openwebui_admin_email: "{{ default_admin_email }}"
 # Requires: install_gitea: true + manual OAuth2 application in Gitea
 # ==============================================================================
 # (the rest of this section is a config.d layer)
-woodpecker_version: "v3.20.1"           # 3.20.0 security batch (agent token out of env, config fetch hardening); 3.20.1 reverts its envsubst break. Prior 3.19.0.
+woodpecker_version: "v3.21.0"           # CRITICAL GHSA-5wxh-57rp-c5r6 (agent token compare); one-way DB migration, cold copy (one-way-upgrade-guard). Prior v3.20.1.
 
 # ==============================================================================
 # IIAB – PORTAINER CE (Docker management UI)
@@ -1305,7 +1300,7 @@ coexistence_secondary_ttl_days: 7
 # Backward compatibility – old monolithic compose dir (will be removed after migration)
 
 # ── Traefik ────────────────────────────────────────────────────────────────────
-traefik_image_version: "v3.7.19"  # quic-go, klauspost/compress, x/crypto bumps [2026-11-21]. Prior v3.7.18 (GHSA-p956, -x5pf, -ccgh, -cp28), REM-251.
+traefik_image_version: "v3.7.20"  # GHSA-3rh5-223h-cpwr (HIGH), -42x2-976f-ph52, -9657-c2gv-wjpj [2026-12-05]. Prior v3.7.19, REM-251.
 
 # ── Tier-1 service ports lifted from role defaults ────────────────────────────
 # These are referenced via lookup('vars', '<svc>_port') in the Traefik file
@@ -1444,20 +1439,10 @@ rustfs_version: "1.0.6"                 # 1.0.4 CA distrust, 1.0.5 root-derived 
 # Requires: install_mariadb: true, redis_docker: true
 # ==============================================================================
 
-# REM-165. v15.119.0 is the TOP of the v15 line — v15.120.0 is 404 — and the
-# bump stays inside v15 deliberately: v16.31.1 exists and the pin scanner offers
-# it, but a Frappe major is a bench migration this estate already treats as
-# unreliable on a cold blank (ERPNext is excluded from profiles/all-on.yml).
-#
-# HONEST LIMIT: erpnext is NOT RUNNING on this host, so unlike every other bump
-# in this wave the result cannot be verified against `docker ps`. The tag and
-# its arm64 manifest are verified against the registry; that the service comes
-# up on it is not. First supervised `-e install_erpnext=true` run is the test.
-erpnext_version: "v15.127.0"              # v15 head (2026-11-25), notes name no breaking change. Prior v15.124.5: top of v15 (2026-11-04): GHSA-m668-9q43-8g29 + GHSA-x267-fgf5-54q9 fixed by 15.124.2 [advisory-status 2026-11-08]. Prior GHSA-v38v-9h2p-hr8v (critical) fixed by 15.121.3. REM-208: GHSA-6w83-8777-v93q SSTI (CVSS 9.9), floor 15.119.1 — pinned above it so the fourth overtake has margin
-# Bind-mount target for the ERPNext sites volume. The Docker named volume
-# `b2b_erpnext_sites` is the live storage; this var is referenced by
-# tasks/post.yml when reading site_config.json + bench migrate. Operators
-# pointing external storage at sites use this override.
+# Frappe 16 (Python 3.14, Node 24, MariaDB 10.6-11.8 tested). Majors migrate the site DB one way:
+# the role stages a bench backup for one-way-upgrade-guard, post.yml runs bench migrate. Walk
+# upgrades/erpnext.yml from v15.127.x. NOT RUNNING on this host: no boot on v16 was observed.
+erpnext_version: "v16.62.0"  # GHSA-cg5w-7g26-p3w9 critical (<16.9.1, no v15 fix) + 16.x advisories to 16.53.0; bakes frappe v16.63.1. Prior v15.127.0
 authentik_oidc_erpnext_client_id: "nos-erpnext"
 authentik_oidc_erpnext_client_secret: "{{ nos_derived_secrets.oidc_erpnext }}"
 
@@ -1602,11 +1587,10 @@ landing_version: "{{ apex_version }}"   # the same pinned nginx (tag + digest)
 landing_title: "nOS — {{ tenant_domain | default('dev.local') }}"
 landing_host_note: ""                   # one host-specific paragraph (config.yml)
 landing_contact: ""                     # who to ask, as text (config.yml)
-# nginx stable-alpine. The tag says what we meant, the digest says what we get
-# (mcp_gateway precedent). Digest is the multi-arch INDEX (arm64 + amd64).
-# Asked at the source registry (Docker Hub library/nginx), 2026-11-21: 1.30.7 fixes the six HIGH
-# advisories against 1.30.6 (CVE-2026-113425, -118899, -121810, -123007, -123633, -123634; advisory-status).
-apex_version: "1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3"
+# nginx MAINLINE-alpine (1.31, operator ruling 2026-12-05). The tag says what we meant, the digest
+# what we get; digest is the multi-arch INDEX (arm64 + amd64), Docker Hub library/nginx 2026-12-05.
+# 1.31.10 = 1.31 head, fixes CVE-2026-132779 (ssl_early_data; 1.30.7 lacks it). nginx -t green.
+apex_version: "1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
 
 # ==============================================================================
 # KEAP – Knowledge Explorer and Preserver (where nOS keeps its memory)

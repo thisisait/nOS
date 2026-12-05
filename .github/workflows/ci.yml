@@ -947,6 +947,21 @@ jobs:
           done
           exit 1
 
+      # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
+      # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.
+      - name: Read what the base map is built from.
+        id: maps
+        # Through the layer helper (test_config_d_is_one_layer_set): region, languages and the pin make the map.
+        run: |
+          pip3 install -q pyyaml
+          python3 -c "import sys; sys.path.insert(0, 'tools'); import nos_identity as n; d = n.default_config(); print('key=' + '-'.join(str(d[k]) for k in ('maps_region', 'maps_languages', 'maps_planetiler_version')).replace(',', '.'))" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the offline base map.
+        uses: actions/cache@v6
+        with:
+          path: ~/nos-cache/maps/planetiler/*.pmtiles
+          key: maps-${{ steps.maps.outputs.key }}
+
       # Core plus the stack's derived flags; thalamus is macOS-only (see integration-linux).
       - name: Converge core plus the stack.
         run: >-
@@ -960,6 +975,18 @@ jobs:
           LANE_FLAGS: ${{ matrix.flags }}
           ANSIBLE_FORCE_COLOR: '1'
           ANSIBLE_PYTHON_INTERPRETER: ${{ steps.python-setup.outputs.python-path }}
+
+      # Same reader as All-on: a b2b "exit 1" came back with no container named (2026-12-05).
+      - name: Name the containers that never got ready (no secret lines).
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}}' | while read -r c; do
+            f='{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}'
+            s=$(docker inspect -f "$f exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}" "$c")
+            case "$s" in "running healthy "*|"running  "*|"exited  exit=0 "*) continue;; esac
+            echo "== $c: $s"
+            docker logs --tail 60 "$c" 2>&1 | grep -viE 'pass|secret|token|key|credential|auth|cookie' | cut -c1-300
+          done
 
   # ──────────────────────────────────────────────────────────────────────────
   # TAG CHECK – nightly `--check --tags <tag>` per operator tag (tools/ci-tag-check.yml).
@@ -1102,6 +1129,21 @@ jobs:
             sleep "${attempt}0"
           done
           exit 1
+
+      # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
+      # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.
+      - name: Read what the base map is built from.
+        id: maps
+        # Through the layer helper (test_config_d_is_one_layer_set): region, languages and the pin make the map.
+        run: |
+          pip3 install -q pyyaml
+          python3 -c "import sys; sys.path.insert(0, 'tools'); import nos_identity as n; d = n.default_config(); print('key=' + '-'.join(str(d[k]) for k in ('maps_region', 'maps_languages', 'maps_planetiler_version')).replace(',', '.'))" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the offline base map.
+        uses: actions/cache@v6
+        with:
+          path: ~/nos-cache/maps/planetiler/*.pmtiles
+          key: maps-${{ steps.maps.outputs.key }}
 
       # thalamus is macOS-only (see integration-linux).
       - name: Install every known-good service.

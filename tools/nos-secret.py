@@ -180,7 +180,10 @@ def main(argv: list[str]) -> int:
         print(derive.user_leaf(mb, uid, service, purpose))
         return 0
     row = registry[key]
-    print(derive.estate_leaf(mb, row["service"], row["purpose"]))
+    value = derive.estate_leaf(mb, row["service"], row["purpose"])
+    if key == "influxdb" and value.startswith("-"):  # what influxdb gets (default.credentials.yml; row derived-secret-leading-dash)
+        value = "0" + value[1:]
+    print(value)
     return 0
 
 

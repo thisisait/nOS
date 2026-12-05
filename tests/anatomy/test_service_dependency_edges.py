@@ -98,6 +98,8 @@ REFUSED = {
     ("gitea", "authentik"): "SSO — carried by the authentik provider chain",
     ("gitlab", "authentik"): "SSO — carried by the authentik provider chain",
     ("homeassistant", "authentik"): "SSO — carried by the authentik provider chain",
+    # ruling 2026-12-05 (questionnaire "Jellyfin gate": Confirm): the local-TLD SSO fix names authentik in extra_hosts.
+    ("jellyfin", "authentik"): "SSO — carried by the authentik provider chain",
     ("nextcloud", "authentik"): "SSO — carried by the authentik provider chain",
     ("nodered", "authentik"): "SSO — carried by the authentik provider chain",
     ("paperclip", "authentik"): "SSO — carried by the authentik provider chain",
