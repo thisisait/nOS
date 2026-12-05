@@ -10,10 +10,9 @@
 # NOTE on SSO mode (D1.0 corrected 2026-05-05): pre-D1.0 the U8 worker
 # followed CLAUDE.md "Proxy auth" list, but reality is native OIDC —
 # `roles/pazny.erpnext/tasks/post.yml:139-198` installs a Frappe
-# `Social Login Key` doctype (custom OAuth2 provider) using bench. Central
-# `authentik_oidc_apps[slug=erpnext]` lists oauth2 with redirect_uri
-# `/api/method/frappe.integrations.oauth2_logins.custom?provider=Authentik`
-# and `post_setup: erpnext_bench`. → `mode: native_oidc`.
+# `Social Login Key` doctype (custom OAuth2 provider) using bench; its callback
+# is `/api/method/frappe.integrations.oauth2_logins.custom/authentik` (the key's
+# scrubbed name as the 4th path segment). → `mode: native_oidc`.
 # =============================================================================
 
 name: erpnext-base
@@ -79,7 +78,7 @@ authentik:
   name: 'ERPNext'
   enabled: "{{ install_erpnext | default(false) }}"
   redirect_uris:
-    - "https://{{ erpnext_domain | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}/api/method/frappe.integrations.oauth2_logins.custom?provider=Authentik"
+    - "https://{{ erpnext_domain | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}/api/method/frappe.integrations.oauth2_logins.custom/authentik"
   launch_url: "https://{{ erpnext_domain | default('erp' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}"
   scopes:
     - openid

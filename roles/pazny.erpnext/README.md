@@ -70,20 +70,23 @@ Two invocation modes from `tasks/stacks/stack-up.yml`:
 
 ERPNext integrates with Authentik via **Frappe's built-in Social Login Key** (not Nginx proxy_auth). The `Social Login Key` doctype is a first-class Frappe construct — once configured, ERPNext's login page renders a "Login with Authentik" button that kicks off the OAuth2 authorization-code flow against the Authentik provider.
 
-**Endpoints (hard-coded in the payload):**
+**Endpoints (hard-coded in the payload, checked against frappe v16.63.1):**
 
 | Frappe field | Value |
 |---|---|
-| `base_url` | `https://{{ authentik_domain }}` |
-| `authorize_url` | `/application/o/authorize/` |
-| `access_token_url` | `/application/o/token/` |
-| `api_endpoint` | `/application/o/userinfo/` |
-| `redirect_url` | `/api/method/frappe.integrations.oauth2_logins.custom` (built-in Frappe callback) |
+| `provider_name` | `Authentik` (the key is named `authentik`, Frappe scrubs it) |
+| `custom_base_url` / `base_url` | `1` / `https://{{ authentik_domain }}` |
+| `authorize_url` | `https://{{ authentik_domain }}/application/o/authorize/` (browser) |
+| `access_token_url` | `http://authentik-server:9000/application/o/token/` (server-side, no mkcert CA) |
+| `api_endpoint` | `http://authentik-server:9000/application/o/userinfo/` (server-side) |
+| `redirect_url` | `https://{{ erpnext_domain }}/api/method/frappe.integrations.oauth2_logins.custom/authentik` |
 | `user_id_property` | `preferred_username` (Authentik's OIDC claim for usernames) |
 | `auth_url_data` | `{"scope":"openid profile email"}` |
 | `sign_ups` | `Allow` (auto-provision new ERPNext users from Authentik) |
 
-**Redirect URI registered in Authentik:** `https://{{ erpnext_domain }}/api/method/frappe.integrations.oauth2_logins.custom?provider=Authentik`
+The key is rewritten on every converge (insert, or `frappe.client.set_value` when it exists).
+
+**Redirect URI registered in Authentik:** `https://{{ erpnext_domain }}/api/method/frappe.integrations.oauth2_logins.custom/authentik`
 
 **Variables consumed:**
 
