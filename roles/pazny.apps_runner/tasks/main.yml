@@ -87,7 +87,7 @@
           # itself runs. Shelling out to `python -m pip` bypasses the
           # Ansible module entirely.
           ansible.builtin.command:
-            cmd: "{{ ansible_python_interpreter | default('python3') }} -m pip install --quiet --disable-pip-version-check --user --break-system-packages PyYAML"
+            cmd: "{{ ansible_python_interpreter | default('python3') }} -m pip install --quiet --disable-pip-version-check --break-system-packages PyYAML"
           register: _apps_pyyaml_pip
           failed_when: false
           changed_when: "'Successfully installed' in (_apps_pyyaml_pip.stdout | default(''))"
