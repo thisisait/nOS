@@ -45,7 +45,8 @@ DRY RUN on $(id -un) ($HOME, $(uname -m)). With --confirm, in order (each step s
      rewritten to $HOME; ~/.ssh and the mkcert CA
   5. every recorded repo into \$HOME/<its old path>: all branches from its bundle (or its remotes),
      remotes back, HEAD (a branch, or the detached commit)
-  6. tools/estate-adopt.sh --dir $EST, then the old estate's branches and files into it
+  6. the checkout's own config.yml + credentials.yml (when sealed) into $SRC;
+     tools/estate-adopt.sh --dir $EST, then the old estate's branches and files into it
   7. every recorded worktree, then each tree's local changes (patch + untracked files)
   8. bootstrap.sh steps 03-05 in the estate (config.yml and credentials.yml already there: kept)
 Then it prints the converge and restore commands; it runs none of them.
@@ -135,6 +136,7 @@ if [ ! -f "$SRC/tools/estate-adopt.sh" ]; then
   [ ! -e "$SRC" ] || refuse "$SRC has no tools/estate-adopt.sh; set NOS_SRC_DIR to the nOS checkout"
   git clone -q "$UPSTREAM" "$SRC"
 fi
+place_tree "$MNT/checkout" "$SRC"   # the checkout's own config.yml + credentials.yml, when sealed
 
 # ── the estate: its own clone (estate-adopt.sh), then the old estate's branches and files ──
 REF="$(cat "$MNT/estate-ref" 2>/dev/null || echo dev)"
