@@ -757,7 +757,7 @@
     - "'infisical-reset-admin' in ansible_run_tags | default([])"
   tags: ['infisical-reset-admin', 'never']
 
-- name: "[Core] pazny.bluesky_pds post-start (goat CLI admin account)"
+- name: "[Core] pazny.bluesky_pds post-start (admin account over XRPC)"
   ansible.builtin.include_role: { name: pazny.bluesky_pds, tasks_from: post.yml, apply: { tags: ['bluesky-pds', 'infra'] } }
   when:
     - install_bluesky_pds | default(false)
