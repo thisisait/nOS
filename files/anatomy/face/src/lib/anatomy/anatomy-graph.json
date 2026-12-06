@@ -2100,9 +2100,9 @@
     "effector:nos-invite": {
       "kind": "effector",
       "source": "tools/nos-invite.py",
-      "title": "Gives each `invite: true` person in nos_extra_identities a single-use Authentik link in ~/.nos/invites (0600), never printed.",
+      "title": "Gives each `invite: true` person (tiers 2-4) in nos_extra_identities a single-use Authentik link in ~/.nos/invites (0600), never printed; revokes the undeclared.",
       "anchor": "02.02.04",
-      "description": "Effector tools/nos-invite.py: Gives each `invite: true` person in nos_extra_identities a single-use Authentik link in ~/.nos/invites (0600), never printed."
+      "description": "Effector tools/nos-invite.py: Gives each `invite: true` person (tiers 2-4) in nos_extra_identities a single-use Authentik link in ~/.nos/invites (0600), never printed; revokes the undeclared."
     },
     "effector:nos-ops-harness": {
       "kind": "effector",
