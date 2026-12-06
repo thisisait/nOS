@@ -29,6 +29,7 @@
 
 # goat >= 0.2.5 refuses createAccount to any private address (SSRF guard;
 # "::1 is not a public IP address", CI 2026-12-06): speak XRPC directly.
+# Each no_log call is followed by an uncensored fail naming the step + status.
 - name: "[pazny.bluesky_pds Post] Mint an invite code for the admin account"
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.server.createInviteCode"
@@ -42,7 +43,15 @@
   when:
     - _pds_health.status | default(0) == 200
     - _pds_admin_known.status | default(0) == 400
+  failed_when: false
   no_log: true
+
+- name: "[pazny.bluesky_pds Post] Refuse a failed admin invite mint"
+  ansible.builtin.fail:
+    msg: "createInviteCode (admin account) answered HTTP {{ _pds_invite.status }}"
+  when:
+    - _pds_invite is not skipped
+    - _pds_invite.status != 200
 
 - name: "[pazny.bluesky_pds Post] Create admin account"
   ansible.builtin.uri:
@@ -60,9 +69,27 @@
   failed_when: false
   no_log: true
 
+# An unused code stays valid on an invite-only PDS: disable it before any
+# verdict below (pds:0.4 measured: a disabled code is 400 InvalidInviteCode).
+- name: "[pazny.bluesky_pds Post] Disable the unused admin invite"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.admin.disableInviteCodes"
+    method: POST
+    url_username: admin
+    url_password: "{{ bluesky_pds_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: { codes: ["{{ _pds_invite.json.code }}"] }
+  register: _pds_invite_off
+  when:
+    - _pds_create is not skipped
+    - _pds_create.status != 200
+  failed_when: false
+  no_log: true
+
 # A 4xx is our request's defect: fail with the PDS's words. A PLC outage is a
-# 502 UpstreamFailure that leaves nothing behind: warn, the next converge
-# retries (operator 2026-12-06: a failed registration warns, never fatal).
+# 5xx that leaves nothing behind: warn, the next converge retries
+# (operator 2026-12-06: a failed registration warns, never fatal).
 - name: "[pazny.bluesky_pds Post] Refuse a rejected admin account request"
   ansible.builtin.fail:
     msg: "createAccount {{ _pds_create.status }}: {{ (_pds_create.json | default({})).error | default('') }} {{ (_pds_create.json | default({})).message | default('') }}"
@@ -71,16 +98,20 @@
     - _pds_create.status >= 400
     - _pds_create.status < 500
 
+# Red in the log, ignored=1 in the recap, task_failed in the Wing event stream:
+# visible, not green, not a failure (the pazny.thalamus WARN shape).
 - name: "[pazny.bluesky_pds Post] WARNING: admin account not registered"
-  ansible.builtin.debug:
+  ansible.builtin.fail:
     msg: >-
       WARNING: {{ bluesky_pds_admin_handle }} was not created ({{ _pds_create.status }}
       {{ (_pds_create.json | default({})).error | default('no answer') }}: {{ (_pds_create.json | default({})).message | default('') }};
-      PLC {{ bluesky_pds_plc_url }}). The next converge retries.
+      PLC {{ bluesky_pds_plc_url }}; invite disabled: HTTP {{ _pds_invite_off.status | default('-') }}).
+      The next converge retries.
   when:
     - _pds_create is not skipped
     - _pds_create.status != 200
     - _pds_create.status < 400 or _pds_create.status >= 500
+  ignore_errors: true  # noqa: ignore-errors - a warning by ruling, counted as ignored in the recap
 
 - name: "[pazny.bluesky_pds Post] Account creation result"
   ansible.builtin.debug:
@@ -101,10 +132,17 @@
     body:
       identifier: "{{ bluesky_pds_admin_handle }}"
       password: "{{ bluesky_pds_admin_password }}"
-    status_code: [200, 401]
   register: _pds_pw_probe
   when: _pds_admin_known.status | default(0) == 200
+  failed_when: false
   no_log: true
+
+- name: "[pazny.bluesky_pds Post] Refuse a failed admin password probe"
+  ansible.builtin.fail:
+    msg: "createSession (admin password probe) answered HTTP {{ _pds_pw_probe.status }}"
+  when:
+    - _pds_pw_probe is not skipped
+    - _pds_pw_probe.status not in [200, 401]
 
 - name: "[pazny.bluesky_pds Post] Reconverge admin account password"
   ansible.builtin.shell: >
@@ -117,4 +155,16 @@
   register: _pds_pw_update
   when: (_pds_pw_probe.json | default({})).error | default('') == 'AuthenticationRequired'
   changed_when: (_pds_pw_update is defined) and (_pds_pw_update.rc | default(1) == 0)
+  failed_when: false
   no_log: true
+
+# busybox wget's stderr is only "server returned error: HTTP/1.1 <code> <reason>"
+# (pds:0.4 measured), never the header or the post data.
+- name: "[pazny.bluesky_pds Post] Refuse a failed admin password update"
+  ansible.builtin.fail:
+    msg: >-
+      updateAccountPassword (admin) failed: rc {{ _pds_pw_update.rc }},
+      HTTP {{ ((_pds_pw_update.stderr | default('') | regex_search('HTTP/[0-9.]+ ([0-9]{3})', '\\1')) or ['no answer']) | first }}
+  when:
+    - _pds_pw_update is not skipped
+    - _pds_pw_update.rc != 0

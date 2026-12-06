@@ -189,7 +189,15 @@
     body: { useCount: "{{ _pds_bridge_leaves.results | default([]) | length | int }}" }
   register: _pds_bridge_invite
   when: _pds_bridge_new_users | default([]) | length > 0
+  failed_when: false
   no_log: true
+
+- name: "[PDS Bridge] Refuse a failed invite mint"
+  ansible.builtin.fail:
+    msg: "createInviteCode (bridge accounts) answered HTTP {{ _pds_bridge_invite.status }}"
+  when:
+    - _pds_bridge_invite is not skipped
+    - _pds_bridge_invite.status != 200
 
 - name: "[PDS Bridge] Create PDS account"
   ansible.builtin.uri:
@@ -201,7 +209,6 @@
       email: "{{ item.item.email | default(item.item.username ~ '@' ~ _pds_hostname, true) }}"
       password: "{{ item.value }}"
       inviteCode: "{{ _pds_bridge_invite.json.code }}"
-    status_code: [200, 400]
   register: _pds_bridge_created
   # item.item is the user row, item.value the P1b-derived password.
   loop: "{{ _pds_bridge_leaves.results | default([]) }}"
@@ -210,26 +217,57 @@
   when: _pds_bridge_new_users | default([]) | length > 0
   no_log: true
   changed_when: _pds_bridge_created.status == 200
-  # A 4xx is our request's defect, except an invalid or taken handle/email. A 5xx
-  # (502 = PLC outage, nothing left behind) warns below (operator 2026-12-06).
-  failed_when:
-    - _pds_bridge_created.status >= 400
-    - _pds_bridge_created.status < 500
-    - (_pds_bridge_created.json | default({})).error | default('') != 'InvalidHandle'
-    - "'already taken' not in ((_pds_bridge_created.json | default({})).message | default(''))"
+  failed_when: false  # judged below, outside no_log
+
+- name: "[PDS Bridge] Collect the creates that did not answer 200"
+  ansible.builtin.set_fact:
+    _pds_bridge_failed: "{{ _pds_bridge_created.results | default([]) | rejectattr('skipped', 'defined') | rejectattr('status', 'equalto', 200) | list }}"
+  no_log: true  # each result still carries its item's derived password
+
+# One code serves every create; if any failed, its remaining uses would stay
+# valid on an invite-only PDS: disable it before any verdict below.
+- name: "[PDS Bridge] Disable the partly unused invite"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.admin.disableInviteCodes"
+    method: POST
+    url_username: admin
+    url_password: "{{ bluesky_pds_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: { codes: ["{{ _pds_bridge_invite.json.code }}"] }
+  register: _pds_bridge_invite_off
+  when: _pds_bridge_failed | length > 0
+  failed_when: false
+  no_log: true
+
+# A 4xx is our request's defect, except an invalid or taken handle/email. A 5xx
+# (PLC outage, nothing left behind) warns below (operator 2026-12-06).
+- name: "[PDS Bridge] Refuse rejected account requests"
+  ansible.builtin.fail:
+    msg: >-
+      createAccount refused {{ _pds_bridge_rejected | map(attribute='item.item.username') | join(', ') }}
+      (HTTP {{ _pds_bridge_rejected | map(attribute='status') | join(', ') }})
+  vars:
+    _pds_bridge_rejected: >-
+      {{ _pds_bridge_failed | selectattr('status', 'ge', 400) | selectattr('status', 'lt', 500)
+         | rejectattr('json.error', 'equalto', 'InvalidHandle')
+         | rejectattr('json.message', 'search', 'already taken') | list }}
+  when: _pds_bridge_rejected | length > 0
 
 # ── 5. Summary ──────────────────────────────────────────────────────────────
 
+# Red in the log, ignored=1 in the recap, task_failed in the Wing event stream:
+# visible, not green, not a failure (the pazny.thalamus WARN shape).
 - name: "[PDS Bridge] WARNING: accounts not registered"
-  ansible.builtin.debug:
+  ansible.builtin.fail:
     msg: >-
       WARNING: no PDS account for
       {{ _pds_bridge_failed | map(attribute='item.item.username') | join(', ') }}
-      ({{ _pds_bridge_failed | map(attribute='status') | join(', ') }}; PLC {{ bluesky_pds_plc_url }}).
+      ({{ _pds_bridge_failed | map(attribute='status') | join(', ') }}; PLC {{ bluesky_pds_plc_url }};
+      invite disabled: HTTP {{ _pds_bridge_invite_off.status | default('-') }}).
       The next converge retries.
-  vars:
-    _pds_bridge_failed: "{{ _pds_bridge_created.results | default([]) | rejectattr('skipped', 'defined') | rejectattr('status', 'equalto', 200) | list }}"
   when: _pds_bridge_failed | length > 0
+  ignore_errors: true  # noqa: ignore-errors - a warning by ruling, counted as ignored in the recap
 
 - name: "[PDS Bridge] Summary"
   ansible.builtin.debug:
