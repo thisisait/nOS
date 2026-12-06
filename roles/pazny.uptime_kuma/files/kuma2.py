@@ -48,8 +48,9 @@ import time
 from typing import Any, Dict, List, Optional
 
 # Pushed by the server right after connect. Waiting for one of these is what
-# separates "the server is busy" from "the call was made too early".
-_READY_EVENTS = ("loginRequired", "info")
+# separates "the server is busy" from "the call was made too early". Not `info`:
+# 2.5.12 sends it before registering handlers; `autoLogin` = disableAuth is on.
+_READY_EVENTS = ("loginRequired", "autoLogin")
 
 # Lists the server pushes unprompted after a successful login. There is no
 # `getMonitors` ack to call — this IS the read path.
@@ -128,6 +129,10 @@ class Kuma2Socket:
         self.call_ok("setup", username, password)
 
     def login(self, username: str, password: str) -> None:
+        # disableAuth: the server logged this socket in as admin at connect and
+        # pushed the lists first; the stored password is not reconverged then.
+        if "autoLogin" in self._pushed:
+            return
         resp = self.call("login", {"username": username, "password": password,
                                    "token": ""})
         if not isinstance(resp, dict) or not resp.get("ok"):
