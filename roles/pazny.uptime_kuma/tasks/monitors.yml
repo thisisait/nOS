@@ -174,9 +174,11 @@
 # scope — same idiom as the manifest lookup below, and ordering-independent.
 - name: "[pazny.uptime_kuma] Read the ids Traefik does not route"
   ansible.builtin.set_fact:
-    _kuma_unrouted: >-
-      {{ (lookup('file', playbook_dir ~ '/roles/pazny.traefik/vars/main.yml')
-          | from_yaml).traefik_skip_ids | default([]) }}
+    _kuma_unrouted: "{{ _traefik_vars.traefik_skip_ids | default([]) }}"
+    _kuma_auth_modes: "{{ _traefik_vars.traefik_auth_modes | default({}) }}"
+    _kuma_upstreams: "{{ _traefik_vars.traefik_container_upstreams | default({}) }}"
+  vars:
+    _traefik_vars: "{{ lookup('file', playbook_dir ~ '/roles/pazny.traefik/vars/main.yml') | from_yaml }}"
 
 # P1b (2026-05-29): probe the service's declared health endpoint instead of the
 # bare root. The plugin-harvested hub-cards.json (wing-base) carries each
@@ -224,22 +226,35 @@
     _tpl: "{{ (svc.health_check | default({})).url_template | default('') }}"
     _tpl_path: "{{ _tpl.split('}}')[-1] if _tpl else '' }}"
     _port: "{{ vars[svc.port_var] | default('') if svc.port_var is defined else '' }}"
+    # ── forward_auth: probe the backend on the fabric, not through the gate ──
+    # Following the outpost's 302 walked Authentik's authorize flow every 60 s
+    # (930 of 1852 Traefik requests, authorize p95 5 s under load, 2026-12-06) and
+    # ended on the login page. Kuma shares shared_net/iiab_net with these backends;
+    # the SEC-02 gated-net members (Kuma must never join) stay on the edge.
+    _proxy: "{{ (_kuma_auth_modes.get(svc.id, 'proxy') == 'proxy') and not _unrouted }}"
+    _cu: "{{ _kuma_upstreams.get(svc.id, {}) }}"
+    _fabric: "{{ _proxy and _cu.port is defined and svc.id not in ['calibre_web', 'face', 'keap', 'firefly'] }}"
     _m:
       name: "{{ svc.id | replace('_', ' ') | title }}"
       type: "http"
       url: >-
-        {{ 'http://127.0.0.1:' ~ _port ~ _tpl_path
-           if _unrouted else 'https://' ~ _domain ~ _hc_path }}
+        {{ 'http://127.0.0.1:' ~ _port ~ _tpl_path if _unrouted
+           else 'http://' ~ (_cu.svc | default(svc.id | replace('_', '-'))) ~ ':' ~ _cu.port ~ _hc_path if _fabric
+           else 'https://' ~ _domain ~ _hc_path }}
       interval: 60
       maxretries: 2
       ignore_tls: true
+      # Never follow a redirect off a gated host: the gate's 302 is the answer
+      # (router + outpost alive); the next hop is the IdP's authorize flow.
+      maxredirects: "{{ 0 if _proxy else 10 }}"
       # A loopback health endpoint that answers 401/403 has NOT answered. The
       # edge list keeps them because an auth-gated 401 there proves the router
       # and the gate are both alive, which is the thing being tested.
       accepted_statuscodes: >-
         {{ ['200-299'] if _unrouted
+           else ['200-399', '401', '403'] if _fabric
            else ['200-299', '301', '302', '401', '403'] }}
-      expiry_notification: "{{ false if _unrouted else (uptime_kuma_tls_expiry_monitors | default(true)) }}"
+      expiry_notification: "{{ false if (_unrouted or _fabric) else (uptime_kuma_tls_expiry_monitors | default(true)) }}"
       tags: ["{{ svc.stack | default('host') }}", "{{ svc.category | default('service') }}"]
   when:
     # Undeclared flag = error, not "service off": the `in vars` guard dropped

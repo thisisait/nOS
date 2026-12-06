@@ -193,6 +193,7 @@ def monitor_payload(spec: Dict[str, Any]) -> Dict[str, Any]:
     if kind in ("http", "keyword"):
         payload["url"] = spec["url"]
         payload["ignoreTls"] = bool(spec.get("ignore_tls", True))
+        payload["maxredirects"] = int(spec.get("maxredirects", 10))  # Kuma's default
         if spec.get("keyword"):
             payload["keyword"] = spec["keyword"]
         if spec.get("expiry_notification"):
