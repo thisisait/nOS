@@ -12,6 +12,7 @@
 #   nos worktrees [--confirm] [--base origin/dev]   (tools/worktree-prune.py; dry run by default)
 #   nos molt [--confirm] [--json]   (tools/nos-molt.py: shed by state/genome/storage.yml; dry run by default)
 #   nos ca [--json]   (the root CA this host signs with, and whether the edge serves it)
+#   nos evacuate <dest> [--confirm]   (tools/nos-evacuate.py: copy what a reinstall erases; dry run by default)
 #
 # `nos dtt` runs the DataTables tools from $NOS_SRC over the PRIVATE seed repo
 # (NOS_SEED_DIR) — an installed nos reaches them from any shell/branch/cwd, so
@@ -196,6 +197,8 @@ case "${1:-}" in
           exec "$_py" "$NOS_SRC/tools/nos-molt.py" "$@" ;;
   # The immune system's panic (row immune-panic-mode): the plan unless --confirm; edge sanctions only.
   panic)  shift; exec "$NOS_SRC/tools/nos-panic.py" "$@" ;;
+  # Before a host reinstall (row host-evacuation): the plan unless --confirm; copies, never deletes.
+  evacuate) shift; exec "$NOS_SRC/tools/nos-evacuate.py" "$@" ;;
 esac
 
 # ── `nos dtt <verb>` — DataTables ops, not a converge ────────────────────────
