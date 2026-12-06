@@ -18,6 +18,7 @@ and replays it into the running infra stack.
 | Point-in-time test: "what did this dashboard look like last Tuesday?" | Use **test-restore on a coexistence track** (see §5), not a live restore. |
 | Single user deleted a file in Nextcloud | **No** — use the app's trash / versioning. |
 | You want to migrate to a new box | Use `tasks/export-state.yml` + `import-state.yml`, not `restore`. |
+| You are about to reinstall the host OS | First `nos evacuate <dest>` ([host-evacuation.md](host-evacuation.md)); it prints the restore order. |
 
 > **Two-stage restore when `install_backrest=true`.** With backrest owning the
 > off-site (copy #2) restic leg, a disaster recovery from the off-site repo is
@@ -344,6 +345,8 @@ idempotent per-source.
 
 ## 9. Related
 
+- [`host-evacuation.md`](host-evacuation.md) — `nos evacuate`: what to copy before a host reinstall, and the
+  restore order after it.
 - [`tasks/backup.yml`](../tasks/backup.yml) and `roles/pazny.backup/` — the
   producer side of this contract.
 - [`files/anatomy/docs/coexistence-playbook.md`](../files/anatomy/docs/coexistence-playbook.md) — test-restore

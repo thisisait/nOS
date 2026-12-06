@@ -147,6 +147,14 @@ fixed version, the sanction plan and its lift line. It writes nothing. `nos pani
 sanctions in force. A missing, broken, blind or 48 h old report is UNKNOWN and arms nothing. The door (Authentik,
 Traefik, Wing, the face) is never cut. Lift one with `tools/nos-sanction.py <id> --lift --confirm`.
 
+## `nos evacuate` — copy what a host reinstall erases
+
+`nos evacuate <dest>` lists what a reinstall would erase and the estate cannot re-derive (`~/.nos`, the organ
+homes, backups, `~/.ssh`, the seed repo, the mkcert CA only for a local `tenant_domain`, the source of each
+app you built here) and writes nothing. `--confirm` runs `~/.nos/backup.sh`, copies with `rsync -a` (never
+deletes, skips sockets), checks the copy with a second dry run and writes `<dest>/RESTORE.txt`. The set, the
+tips and the restore order: [host-evacuation.md](host-evacuation.md).
+
 ## `nos push` — push this checkout (not a converge)
 
 `nos push [git push args]` runs `tools/nos-push` from `$NOS_SRC` on the checkout you stand in: the push,
