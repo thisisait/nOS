@@ -268,3 +268,57 @@ entries:
   # adjusts groups in Authentik. Tracked follow-up: a UI-bound or custom-stage
   # group-assignment path that survives the importer. (On hosts where the binding
   # was already created live, it persists — state:present never deletes it.)
+
+  # ── 9. Converge invitations: nos_extra_identities with invite: true ────────
+  # tools/nos-invite.py mints a single-use invitation on nos-invite-t<tier>. The
+  # prompt asks ONLY for a password: username/email/name stay the invitation's
+  # fixed_data, and the tier's own user_write adds exactly its group (00's
+  # `groups | last`) in the save transaction — no policy binding needed.
+  - model: authentik_stages_prompt.promptstage
+    state: present
+    identifiers:
+      name: nos-invite-password
+    attrs:
+      fields:
+        - !Find [authentik_stages_prompt.prompt, [field_key, password]]
+        - !Find [authentik_stages_prompt.prompt, [field_key, password_repeat]]
+{% for t in authentik_rbac_tiers %}
+  - model: authentik_stages_user_write.userwritestage
+    state: present
+    identifiers:
+      name: nos-invite-write-t{{ t.tier }}
+    attrs:
+      create_users_as_inactive: false
+      create_users_group: !Find [authentik_core.group, [name, "{{ t.groups | last }}"]]
+      user_creation_mode: always_create
+      user_type: internal
+  - model: authentik_flows.flow
+    state: present
+    identifiers:
+      slug: nos-invite-t{{ t.tier }}
+    attrs:
+      name: "nOS — invited person, tier {{ t.tier }}"
+      title: "Welcome to nOS — choose your password"
+      designation: enrollment
+      authentication: require_unauthenticated
+      compatibility_mode: false
+      denied_action: message_continue
+      layout: stacked
+      policy_engine_mode: any
+{% for order, model, stage in [(10, 'authentik_stages_invitation.invitationstage', 'nos-invitation-stage'),
+                                (20, 'authentik_stages_prompt.promptstage', 'nos-invite-password'),
+                                (30, 'authentik_stages_user_write.userwritestage', 'nos-invite-write-t' ~ t.tier),
+                                (40, 'authentik_stages_user_login.userloginstage', 'nos-enrollment-user-login')] %}
+  - model: authentik_flows.flowstagebinding
+    state: present
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, nos-invite-t{{ t.tier }}]]
+      order: {{ order }}
+    attrs:
+      stage: !Find [{{ model }}, [name, {{ stage }}]]
+      evaluate_on_plan: true
+      re_evaluate_policies: false
+      invalid_response_action: retry
+      policy_engine_mode: any
+{% endfor %}
+{% endfor %}

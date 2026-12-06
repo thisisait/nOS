@@ -178,6 +178,37 @@ expression policies attached, drop a tenant blueprint into
 `files/anatomy/plugins/authentik-base/blueprints/50-tenants.yaml.j2`
 following the same `authentik_core.group` shape as `00-admin-groups`.
 
+## Converge invitations (no Wing click)
+
+A person you declare in `config.yml` can get a one-time link from the
+converge instead of a password nOS derives:
+
+```yaml
+nos_extra_identities:
+  - name: jana            # lowercase; becomes the Authentik username
+    email: jana@example.org
+    tier: 2               # 1 admin, 2 manager, 3 user, 4 guest
+    invite: true          # a link, never a password of ours
+```
+
+Run `nos` (or `nos --tags authentik`). For each `invite: true` person with
+no Authentik account yet, `tools/nos-invite.py` mints a single-use
+invitation that expires in 72 h, on the tier's own flow `nos-invite-t<tier>`
+(blueprint 40), and writes the link to `~/.nos/invites/<name>.url` (mode 0600).
+The converge prints only the person's name and a verdict, never the link.
+You send the link yourself; nOS sends no mail.
+
+The person opens it and chooses only a password: the username, e-mail and
+name are the declared ones, and they land in exactly their tier's group.
+After that `tools/identity-status.py` reads `authentik=ACTIVE` (before:
+`INVITED`), the next converge removes the spent link file and mints nothing.
+An unused link that expired is replaced on the next converge.
+
+Limits: an invited person is not a `unix` login (refused), is not walked by
+the first-login pass, and blueprint 00 does not manage them, so a later tier
+change is made in Authentik. A person who already has an account (e.g. from
+before `invite: true`) gets no link: remove the account to re-invite.
+
 ## Pinned contracts (anatomy gates)
 
 Run: `python3 -m pytest tests/anatomy/test_users_and_invitations.py -v`.

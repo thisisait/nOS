@@ -242,3 +242,95 @@ def test_an_operator_who_owns_their_password_keeps_it(tmp_path):
     assert keep["state"] == "present" and "password" not in keep["attrs"], "a re-applied password undoes the operator's own"
     assert keep["attrs"]["is_active"] is True
     assert keep["attrs"]["groups"] == [("Find", ["authentik_core.group", ["name", "nos-admins"]])]
+
+
+# ── invite: true (row identity-invite-in-converge, ruling 2026-12-06) ──────────
+INVITED = {"name": "eva.k", "email": "Eva@Example.test", "tier": 2, "invite": True}
+
+
+def test_an_invited_person_gets_no_blueprint_account_and_no_derived_password(tmp_path):
+    # Only the non-invited people have a leaf: a render that indexed eva's would fail.
+    pw = {p["name"]: "pw" for p in PEOPLE}
+    users = _render_users(tmp_path, PEOPLE + [INVITED], passwords=pw)
+    assert "eva.k" not in users and {"jana.novak", "petr"} <= set(users), "00 must leave eva to her invitation"
+    env = lp._jinja_env()
+    loop = _task("[Identities] Derive each extra person's password (user scope)")["loop"]
+    assert env.from_string(loop).render(nos_extra_identities=PEOPLE + [INVITED]) == str(PEOPLE)
+    walk = yaml.safe_load((REPO / "tasks/first-login.yml").read_text())[0]["environment"]["NOS_FIRST_LOGIN"]
+    ctx = _ctx(Path("/nonexistent"), PEOPLE + [INVITED], passwords=pw)
+    ctx["lookup"] = lp.vars_lookup(ctx)
+    assert "eva.k" not in {x["name"] for x in json.loads(env.from_string(walk).render(**ctx))}
+    assert _accepts(PEOPLE + [INVITED], tmp_path), "positive control: an invited person is accepted"
+    assert not _accepts(PEOPLE + [{**INVITED, "realms": ["authentik", "unix"]}], tmp_path), "invite + unix login"
+    assert not _accepts([{**INVITED, "invite": "yes"}], tmp_path), "invite is a boolean"
+    assert not _accepts([{**INVITED, "invite": 1}], tmp_path), "1 would be skipped by 00 yet never invited"
+
+
+def test_each_tier_flow_asks_only_a_password_and_grants_exactly_its_group(tmp_path):
+    _render_users(tmp_path, [])
+    entries = yaml.load((tmp_path / "infra/authentik/blueprints/40-enrollment-flow.yaml").read_text(), _Loader)["entries"]
+    named = {e["identifiers"].get("name"): e for e in entries}
+    # No username/e-mail prompt: the invitee cannot retype what the invitation fixes.
+    assert [f[1][1][1] for f in named["nos-invite-password"]["attrs"]["fields"]] == ["password", "password_repeat"]
+    for n in (t["tier"] for t in CFG["authentik_rbac_tiers"]):
+        group = named[f"nos-invite-write-t{n}"]["attrs"]["create_users_group"]
+        assert group == ("Find", ["authentik_core.group", ["name", _tier_group(n)]]), (n, group)
+        stages = {e["identifiers"]["order"]: e["attrs"]["stage"][1][1][1] for e in entries
+                  if e["model"] == "authentik_flows.flowstagebinding"
+                  and e["identifiers"]["target"] == ("Find", ["authentik_flows.flow", ["slug", f"nos-invite-t{n}"]])}
+        assert stages == {10: "nos-invitation-stage", 20: "nos-invite-password", 30: f"nos-invite-write-t{n}",
+                          40: "nos-enrollment-user-login"}, stages
+
+
+class _Fake:
+    """Authentik's users/flows/invitations API, in memory."""
+
+    def __init__(self):
+        self.users, self.invites, self.posted, self.deleted = [], [], [], []
+
+    def __call__(self, method, path, body=None):
+        if path.startswith("/core/users/"):
+            return {"results": [u for u in self.users if path.endswith("=" + u["username"])]}
+        if path.startswith("/flows/instances/"):
+            return {"results": [{"pk": "flow-" + path.rsplit("-t", 1)[1]}]}
+        if method == "GET":
+            return {"results": list(self.invites)}
+        if method == "DELETE":
+            self.deleted.append(path)
+            self.invites = [i for i in self.invites if f"/{i['pk']}/" not in path]
+            return None
+        self.posted.append(body)
+        self.invites.append({**body, "pk": f"pk{len(self.posted)}"})
+        return self.invites[-1]
+
+
+def test_the_converge_mints_once_writes_0600_and_never_prints_the_link(tmp_path, capsys, monkeypatch):
+    from datetime import datetime, timezone
+    inv = _mod("inv", "tools/nos-invite.py")
+    now, later = datetime(2026, 12, 6, tzinfo=timezone.utc), datetime(2026, 12, 10, tzinfo=timezone.utc)
+    fake, d, f = _Fake(), tmp_path / "inv", tmp_path / "inv/eva.k.url"
+    fake.invites.append({"name": "nos-invite-default-1a2b3c4d", "pk": "wing1"})   # Wing's: never ours to delete
+    assert "new link" in inv.invite(INVITED, fake, "https://auth.x", d, 72, now)
+    assert f.read_text() == "https://auth.x/if/flow/nos-invite-t2/?itoken=pk1\n"
+    assert (f.stat().st_mode & 0o777) == 0o600 and (d.stat().st_mode & 0o777) == 0o700
+    p = fake.posted[0]
+    assert p["single_use"] is True and p["flow"] == "flow-2" and p["expires"].startswith("2026-12-09")
+    assert p["fixed_data"] == {"username": "eva.k", "email": "eva@example.test", "name": "eva.k"}
+    assert p["name"] == "nos-invite-eva-k", "an invitation name is a slug"
+    assert "link kept" in inv.invite(INVITED, fake, "https://auth.x", d, 72, now) and len(fake.posted) == 1
+    assert "new link" in inv.invite(INVITED, fake, "https://auth.x", d, 72, later), "an expired link is replaced"
+    assert fake.deleted == ["/stages/invitation/invitations/pk1/"] and len(fake.posted) == 2
+    fake.users = [{"username": "eva.k", "last_login": "2026-12-10T10:00:00Z"}]
+    assert inv.invite(INVITED, fake, "https://auth.x", d, 72, later).startswith("ACTIVE")
+    assert not f.exists() and len(fake.posted) == 2, "an enrolled person gets no new link"
+    # main(): names and verdicts only — never the link, the itoken or the token.
+    fresh = _Fake()
+    monkeypatch.setattr(inv, "_call", lambda api, token, m, path, body=None: fresh(m, path, body))
+    monkeypatch.setenv("AUTHENTIK_TOKEN", "TOK-SECRET")
+    monkeypatch.setenv("NOS_INVITES", json.dumps([INVITED]))
+    assert inv.main(["--api", "http://a", "--public", "https://auth.x", "--dir", str(tmp_path / "m")]) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("eva.k: INVITED") and (tmp_path / "m/eva.k.url").is_file()
+    assert "itoken" not in printed and "pk1" not in printed and "TOK-SECRET" not in printed
+    task = yaml.safe_load((REPO / "tasks/identity-invites.yml").read_text())[0]
+    assert task["no_log"] is True and "selectattr('invite', 'true')" in task["environment"]["NOS_INVITES"]

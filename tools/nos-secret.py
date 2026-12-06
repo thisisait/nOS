@@ -104,7 +104,8 @@ def accounts() -> int:
             rows.append((svc, plan._render(env, i["name"]), m.group(1) if m else i.get("password_var"),
                          i.get("password_var")))
     for p in v.get("nos_extra_identities") or []:
-        rows.append(("authentik", p["name"], f"--user {p['name']} nos-identity password", None))
+        if not p.get("invite"):   # an invited person picks their own; nothing to read
+            rows.append(("authentik", p["name"], f"--user {p['name']} nos-identity password", None))
     w = max(len(r[0]) for r in rows)
     print(f"{'service'.ljust(w)}  login  →  tools/nos-secret.py <key>")
     for svc, login, key, var in rows:
