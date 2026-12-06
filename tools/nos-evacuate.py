@@ -39,9 +39,9 @@ BUILD_OUTPUT = ("node_modules", ".venv", "target", ".svelte-kit", "worktrees")  
 RESTORE = """Restore order on the reinstalled host (docs/host-evacuation.md):
   1. Mount the disk that held nos_data_root (and the Docker disk) at the SAME path as before.
   2. Copy home/ back, before anything else:  rsync -a <dest>/home/ ~/
-     (~/.nos: secrets.yml and the estate clone ~/.nos/estate with config.yml + credentials.yml;
+     (~/.nos: secrets.yml and the estate clone {estate} with config.yml + credentials.yml;
      ~/.ssh, organ homes, backups, and the mkcert CA when one was copied)
-  3. Bootstrap from the estate clone, it keeps that config.yml:  cd ~/.nos/estate && ./bootstrap.sh
+  3. Bootstrap from the estate clone, it keeps that config.yml:  cd {estate} && ./bootstrap.sh
   4. First converge from there:  ansible-playbook main.yml   (installs `nos`; the Keychain custody is
      rewritten from ~/.nos/secrets.yml, the medulla's pair is minted fresh)
   5. With apps built here, step 4 stops at the apps image preflight ("cannot be resolved"): Docker is up by
@@ -259,9 +259,11 @@ def main() -> int:
         print(f"   {name}: {image}\n      {build}")
     if not apps:
         print("   none (every installed app pulls from a registry)")
-    print(RESTORE)
+    est = ni.estate_dir()
+    restore = RESTORE.format(estate=f"~/{est.relative_to(home)}" if est.is_relative_to(home) else est)
+    print(restore)
     if a.confirm:
-        (dest / "RESTORE.txt").write_text(RESTORE + "".join(f"  build {n}: {b}\n" for n, _, _, b in apps))
+        (dest / "RESTORE.txt").write_text(restore + "".join(f"  build {n}: {b}\n" for n, _, _, b in apps))
         print(f"== {'INCOMPLETE: ' + str(bad) + ' problem(s) above' if bad else 'done'}; {dest}/RESTORE.txt")
     return 1 if (a.confirm and bad) else 0
 
