@@ -127,9 +127,9 @@ nos_test_users_enabled: false   # profiles/test-users.yml flips it
 # main.yml — read it with tools/nos-secret.py --user <name> nos-identity password.
 # Add realms: [authentik, unix] to also make the person a Linux host login
 # (roles/pazny.linux.users, home 0700) — the shared-workstation case.
-# Add invite: true instead to hand the person a one-time link and no password of
-# ours: the converge writes ~/.nos/invites/<name>.url (0600, 72 h, single use) and
-# you send it — docs/users-and-invitations.md §Converge invitations.
+# Add invite: true instead (tiers 2-4) to hand the person a one-time link and no
+# password of ours: the converge writes ~/.nos/invites/<name>.url (0600, 72 h,
+# single use), revokes it once undeclared — docs/users-and-invitations.md.
 nos_extra_identities: []
 # The operator's Authentik password is the derived one by default, and the
 # install's identity checks fail if it stops working. true = it is only the

@@ -244,15 +244,22 @@ def test_an_operator_who_owns_their_password_keeps_it(tmp_path):
     assert keep["attrs"]["groups"] == [("Find", ["authentik_core.group", ["name", "nos-admins"]])]
 
 
-# ── invite: true (row identity-invite-in-converge, ruling 2026-12-06) ──────────
+
+
+# ── invite: true (row identity-invite-in-converge, ruling "Strict" 2026-12-06) ─
 INVITED = {"name": "eva.k", "email": "Eva@Example.test", "tier": 2, "invite": True}
 
 
-def test_an_invited_person_gets_no_blueprint_account_and_no_derived_password(tmp_path):
+def test_an_invited_person_is_held_to_their_tier_only_once_they_exist(tmp_path):
     # Only the non-invited people have a leaf: a render that indexed eva's would fail.
     pw = {p["name"]: "pw" for p in PEOPLE}
     users = _render_users(tmp_path, PEOPLE + [INVITED], passwords=pw)
-    assert "eva.k" not in users and {"jana.novak", "petr"} <= set(users), "00 must leave eva to her invitation"
+    (keep,) = users["eva.k"]   # no created entry: her invitation creates her, with her own password
+    assert keep["state"] == "present" and "password" not in keep["attrs"]
+    assert keep["conditions"] == [("Find", ["authentik_core.user", ["username", "eva.k"]])], "absent → never created"
+    assert keep["attrs"]["is_active"] is True and keep["attrs"]["email"] == "eva@example.test"
+    assert keep["attrs"]["groups"] == [("Find", ["authentik_core.group", ["name", _tier_group(2)]])]
+    assert all("conditions" not in e for p in PEOPLE for e in users[p["name"]]), "only invitees are conditional"
     env = lp._jinja_env()
     loop = _task("[Identities] Derive each extra person's password (user scope)")["loop"]
     assert env.from_string(loop).render(nos_extra_identities=PEOPLE + [INVITED]) == str(PEOPLE)
@@ -264,15 +271,25 @@ def test_an_invited_person_gets_no_blueprint_account_and_no_derived_password(tmp
     assert not _accepts(PEOPLE + [{**INVITED, "realms": ["authentik", "unix"]}], tmp_path), "invite + unix login"
     assert not _accepts([{**INVITED, "invite": "yes"}], tmp_path), "invite is a boolean"
     assert not _accepts([{**INVITED, "invite": 1}], tmp_path), "1 would be skipped by 00 yet never invited"
+    assert not _accepts([{**INVITED, "tier": 1}], tmp_path), "tier 1 is never invited by link"
 
 
-def test_each_tier_flow_asks_only_a_password_and_grants_exactly_its_group(tmp_path):
+def test_each_tier_flow_asks_only_a_ruled_password_and_grants_exactly_its_group(tmp_path):
     _render_users(tmp_path, [])
     entries = yaml.load((tmp_path / "infra/authentik/blueprints/40-enrollment-flow.yaml").read_text(), _Loader)["entries"]
     named = {e["identifiers"].get("name"): e for e in entries}
     # No username/e-mail prompt: the invitee cannot retype what the invitation fixes.
-    assert [f[1][1][1] for f in named["nos-invite-password"]["attrs"]["fields"]] == ["password", "password_repeat"]
-    for n in (t["tier"] for t in CFG["authentik_rbac_tiers"]):
+    prompt = named["nos-invite-password"]["attrs"]
+    assert [f[1][1][1] for f in prompt["fields"]] == ["password", "password_repeat"]
+    assert prompt["validation_policies"] == [("Find", ["authentik_policies_password.passwordpolicy",
+                                                       ["name", "nos-password-policy"]])]
+    # 40 declares 50's policy so it imports alone; the two must stay one rule.
+    mfa = yaml.load(lp._jinja_env().from_string(
+        (PLUGIN / "blueprints/50-mfa-policy.yaml.j2").read_text()).render(enforce_mfa=True), _Loader)["entries"]
+    assert named["nos-password-policy"] == next(e for e in mfa if e["identifiers"].get("name") == "nos-password-policy")
+    slugs = {e["identifiers"]["slug"] for e in entries if e["model"] == "authentik_flows.flow"}
+    assert "nos-invite-t1" not in slugs and "nos-invite-write-t1" not in named, "tier 1 has no invite flow"
+    for n in (2, 3, 4):
         group = named[f"nos-invite-write-t{n}"]["attrs"]["create_users_group"]
         assert group == ("Find", ["authentik_core.group", ["name", _tier_group(n)]]), (n, group)
         stages = {e["identifiers"]["order"]: e["attrs"]["stage"][1][1][1] for e in entries
@@ -283,18 +300,22 @@ def test_each_tier_flow_asks_only_a_password_and_grants_exactly_its_group(tmp_pa
 
 
 class _Fake:
-    """Authentik's users/flows/invitations API, in memory."""
+    """Authentik's users/flows/invitations API, in memory; `fail` maps a path prefix to an HTTP code."""
 
     def __init__(self):
-        self.users, self.invites, self.posted, self.deleted = [], [], [], []
+        self.users, self.invites, self.posted, self.deleted, self.fail = [], [], [], [], {}
 
     def __call__(self, method, path, body=None):
+        import urllib.error
+        for pre, code in self.fail.items():
+            if path.startswith(pre):
+                raise urllib.error.HTTPError(path, code, "x", {}, None)
         if path.startswith("/core/users/"):
             return {"results": [u for u in self.users if path.endswith("=" + u["username"])]}
         if path.startswith("/flows/instances/"):
             return {"results": [{"pk": "flow-" + path.rsplit("-t", 1)[1]}]}
         if method == "GET":
-            return {"results": list(self.invites)}
+            return {"results": list(self.invites), "pagination": {"next": 0}}
         if method == "DELETE":
             self.deleted.append(path)
             self.invites = [i for i in self.invites if f"/{i['pk']}/" not in path]
@@ -304,25 +325,51 @@ class _Fake:
         return self.invites[-1]
 
 
-def test_the_converge_mints_once_writes_0600_and_never_prints_the_link(tmp_path, capsys, monkeypatch):
+def test_the_converge_mints_once_revokes_the_undeclared_and_never_prints_the_link(tmp_path, capsys, monkeypatch):
     from datetime import datetime, timezone
     inv = _mod("inv", "tools/nos-invite.py")
     now, later = datetime(2026, 12, 6, tzinfo=timezone.utc), datetime(2026, 12, 10, tzinfo=timezone.utc)
     fake, d, f = _Fake(), tmp_path / "inv", tmp_path / "inv/eva.k.url"
-    fake.invites.append({"name": "nos-invite-default-1a2b3c4d", "pk": "wing1"})   # Wing's: never ours to delete
-    assert "new link" in inv.invite(INVITED, fake, "https://auth.x", d, 72, now)
+    fake.invites.append({"name": "nos-invite-eva-k-1a2b3c4d", "pk": "wing1"})   # Wing's: never ours to revoke
+
+    def run(people, at=now):
+        rc = inv.run(people, fake, "https://auth.x", d, at)
+        return rc, capsys.readouterr().out
+
+    rc, out = run([INVITED])
+    assert rc == 0 and "new link" in out
     assert f.read_text() == "https://auth.x/if/flow/nos-invite-t2/?itoken=pk1\n"
     assert (f.stat().st_mode & 0o777) == 0o600 and (d.stat().st_mode & 0o777) == 0o700
     p = fake.posted[0]
     assert p["single_use"] is True and p["flow"] == "flow-2" and p["expires"].startswith("2026-12-09")
     assert p["fixed_data"] == {"username": "eva.k", "email": "eva@example.test", "name": "eva.k"}
-    assert p["name"] == "nos-invite-eva-k", "an invitation name is a slug"
-    assert "link kept" in inv.invite(INVITED, fake, "https://auth.x", d, 72, now) and len(fake.posted) == 1
-    assert "new link" in inv.invite(INVITED, fake, "https://auth.x", d, 72, later), "an expired link is replaced"
+    assert p["name"] == "nos-converge-invite-eva-k", "a slug, disjoint from Wing's nos-invite-<tenant>-<hex>"
+    assert run([INVITED]) == (0, f"eva.k: INVITED — link kept in {f}\n") and len(fake.posted) == 1
+    rc, out = run([INVITED], later)
+    assert rc == 0 and "new link" in out, "an expired link is replaced"
     assert fake.deleted == ["/stages/invitation/invitations/pk1/"] and len(fake.posted) == 2
+    # No longer declared: the invitation and the file go; Wing's stays.
+    rc, out = run([])
+    assert rc == 0 and "eva-k: REVOKED" in out and not f.exists() and [i["pk"] for i in fake.invites] == ["wing1"]
+    # Signed in: ACTIVE, no link, and a leftover invitation of theirs is revoked.
+    run([INVITED])
     fake.users = [{"username": "eva.k", "last_login": "2026-12-10T10:00:00Z"}]
-    assert inv.invite(INVITED, fake, "https://auth.x", d, 72, later).startswith("ACTIVE")
-    assert not f.exists() and len(fake.posted) == 2, "an enrolled person gets no new link"
+    rc, out = run([INVITED], later)
+    assert rc == 0 and "ACTIVE" in out and not f.exists() and [i["pk"] for i in fake.invites] == ["wing1"]
+    # Never signed in: HELD fails the run (the account may carry a derived password).
+    fake.users[0]["last_login"] = None
+    rc, out = run([INVITED])
+    assert rc == 1 and "HELD" in out
+    assert run([{**INVITED, "name": "bob", "tier": 1}])[0] == 1, "tier 1 refused by the tool too"
+    # A 4xx is final (rc 1, not retried); a 5xx is transport (rc 2); an unreadable list deletes nothing.
+    fake.users, fake.fail = [], {"/core/users/": 403}
+    assert run([INVITED])[0] == 1
+    fake.fail = {"/core/users/": 503}
+    assert run([INVITED])[0] == 2
+    d.mkdir(exist_ok=True)
+    f.write_text("x")
+    fake.fail, before = {"/stages/invitation/invitations/": 502}, list(fake.invites)
+    assert run([])[0] == 2 and f.exists() and fake.invites == before
     # main(): names and verdicts only — never the link, the itoken or the token.
     fresh = _Fake()
     monkeypatch.setattr(inv, "_call", lambda api, token, m, path, body=None: fresh(m, path, body))
@@ -334,3 +381,22 @@ def test_the_converge_mints_once_writes_0600_and_never_prints_the_link(tmp_path,
     assert "itoken" not in printed and "pk1" not in printed and "TOK-SECRET" not in printed
     task = yaml.safe_load((REPO / "tasks/identity-invites.yml").read_text())[0]
     assert task["no_log"] is True and "selectattr('invite', 'true')" in task["environment"]["NOS_INVITES"]
+    assert task["until"] == "_invites.rc != 2", "only transport/5xx is retried"
+
+
+def test_identity_status_reads_the_invite_state_from_authentik(monkeypatch):
+    ids = _mod("ids", "tools/identity-status.py")
+    answers: dict = {}
+    monkeypatch.setattr(ids, "_get", lambda url, headers: answers.get(url.split("?")[0].rsplit("/v3", 1)[1]))
+    future = "2099-01-01T00:00:00Z"
+    for users, invs, want in [
+        ([{"last_login": "2026-12-06T00:00:00Z"}], [], "ACTIVE"),
+        ([{"last_login": None}], [], "HELD"),
+        ([], [{"name": "nos-converge-invite-eva-k", "expires": future}], "INVITED"),
+        ([], [{"name": "nos-converge-invite-eva-k", "expires": "2020-01-01T00:00:00Z"}], "MISSING"),
+        ([], [{"name": "nos-invite-eva-k-1a2b3c4d", "expires": future}], "MISSING"),
+    ]:
+        answers.update({"/core/users/": {"results": users}, "/stages/invitation/invitations/": {"results": invs}})
+        assert ids.invite_state("http://a/api/v3", {}, "eva.k").startswith(want), want
+    answers.clear()
+    assert ids.invite_state("http://a/api/v3", {}, "eva.k").startswith(ids.UNKNOWN), "unreadable is never a verdict"

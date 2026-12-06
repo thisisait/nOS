@@ -4,24 +4,36 @@
   NOS_INVITES='[{"name": "jana", "email": "j@x", "tier": 2}]' AUTHENTIK_TOKEN=… \\
       tools/nos-invite.py --api http://127.0.0.1:9003/api/v3 --public https://auth.x --dir ~/.nos/invites
 
-Per person: an account exists → no link (a stale link file is removed); a live
-invitation with the same flow and fixed_data → its link is kept; otherwise a
-single-use, expiring invitation on nos-invite-t<tier> (blueprint 40) is minted.
-The link goes ONLY to <dir>/<name>.url (0600). Never printed: the link, the
-token, a response body. Exit 1 if any person failed.
+Per person (tiers 2-4 only): an account that signed in → ACTIVE, no link; one
+that never did → HELD (exit 1: it may still carry a password nOS derived); a
+live invitation with the same flow and fixed_data → its link is kept; otherwise
+a single-use invitation on nos-invite-t<tier> (blueprint 40) expiring in 72 h.
+Then every converge invitation (nos_identity.INVITE_PREFIX) and every
+<dir>/*.url not kept for a pending person is revoked. The link goes ONLY to
+<dir>/<name>.url (0600). Never printed: the link, the token, a response body.
+Exit 0 ok, 1 refused (a 4xx, a missing flow, HELD), 2 transport or 5xx (retried).
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
-import re
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nos_identity import INVITE_PREFIX, invite_label  # noqa: E402
+
+TTL_HOURS = 72   # ruling 2026-12-06: fixed, no knob
+INVITES = "/stages/invitation/invitations/"
+
+
+class Refused(Exception):
+    """A final verdict: retrying cannot change it."""
 
 
 def _call(api: str, token: str, method: str, path: str, body: dict | None = None):
@@ -36,45 +48,100 @@ def _when(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
-def invite(p: dict, call, public: str, folder: Path, ttl_hours: int, now: datetime) -> str:
-    name, q = p["name"], urllib.parse.quote
-    link_file = folder / f"{name}.url"
-    users = call("GET", f"/core/users/?username={q(name)}")["results"]
+def ours(call) -> list[dict]:
+    """Every converge invitation Authentik holds (all pages); raises when unreadable."""
+    out, page = [], 1
+    while page:
+        d = call("GET", f"{INVITES}?page_size=200&page={page}")
+        out += [i for i in d["results"] if str(i.get("name", "")).startswith(INVITE_PREFIX)]
+        page = (d.get("pagination") or {}).get("next") or 0
+    return out
+
+
+def invite(p: dict, call, public: str, folder: Path, now: datetime, held: list[dict]) -> tuple[str, str | None]:
+    """(verdict, pk of the invitation to keep or None). `held` = ours() rows."""
+    name, tier = p["name"], int(p["tier"])
+    if tier not in (2, 3, 4):
+        raise Refused("tier 1 is never invited by link (ruling 2026-12-06)")
+    users = call("GET", f"/core/users/?username={urllib.parse.quote(name)}")["results"]
     if users:
-        link_file.unlink(missing_ok=True)   # the single-use invitation is spent
+        (folder / f"{name}.url").unlink(missing_ok=True)
         if users[0].get("last_login"):
-            return "ACTIVE — has an account, no link"
-        return "HELD — an account that never signed in exists; no link (remove it in Authentik to re-invite)"
-    slug = f"nos-invite-t{int(p['tier'])}"
+            return "ACTIVE — has signed in, no link", None
+        raise Refused("HELD — an account that never signed in exists (it may carry a password nOS "
+                      "derived); remove it in Authentik and the next converge invites")
+    slug = f"nos-invite-t{tier}"
     flows = call("GET", f"/flows/instances/?slug={slug}")["results"]
     if not flows:
-        raise LookupError(f"flow {slug} missing (blueprint 40 not applied)")
-    flow = flows[0]["pk"]
+        raise Refused(f"flow {slug} missing — run `nos --tags authentik` (blueprint 40)")
+    flow, label = flows[0]["pk"], invite_label(name)
     want = {"username": name, "email": p["email"].lower(), "name": name}
-    label = "nos-invite-" + re.sub(r"[^a-z0-9]+", "-", name)
-    pk, verdict = None, "link kept"
-    for inv in call("GET", f"/stages/invitation/invitations/?name={q(label)}")["results"]:
-        if inv.get("name") != label:   # never delete on the server's filter semantics alone
-            continue
-        live = inv.get("single_use") and inv.get("flow") == flow and inv.get("fixed_data") == want \
-            and inv.get("expires") and _when(inv["expires"]) > now
-        if live and pk is None:
-            pk = inv["pk"]
-        else:
-            call("DELETE", f"/stages/invitation/invitations/{inv['pk']}/")
+    pk = next((i["pk"] for i in held if i.get("name") == label and i.get("single_use") and i.get("flow") == flow
+               and i.get("fixed_data") == want and i.get("expires") and _when(i["expires"]) > now), None)
+    verdict = "link kept"
     if pk is None:
-        pk = call("POST", "/stages/invitation/invitations/", {
-            "name": label, "flow": flow, "single_use": True, "fixed_data": want,
-            "expires": (now + timedelta(hours=ttl_hours)).isoformat()})["pk"]
+        pk = call("POST", INVITES, {"name": label, "flow": flow, "single_use": True, "fixed_data": want,
+                                    "expires": (now + timedelta(hours=TTL_HOURS)).isoformat()})["pk"]
         verdict = "new link"
-    link = f"{public}/if/flow/{slug}/?itoken={pk}\n"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.chmod(0o700)
+    link_file = folder / f"{name}.url"
     fd = os.open(link_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        f.write(link)
+        f.write(f"{public}/if/flow/{slug}/?itoken={pk}\n")
     os.chmod(link_file, 0o600)
-    return f"INVITED — {verdict} in {link_file}"
+    return f"INVITED — {verdict} in {link_file}", pk
+
+
+def _why(e: Exception) -> tuple[str, int]:
+    """A printable reason (never a body) and its exit code."""
+    if isinstance(e, Refused):
+        return str(e), 1
+    if isinstance(e, urllib.error.HTTPError):
+        return f"Authentik answered HTTP {e.code}", 2 if e.code >= 500 else 1
+    if isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError)):
+        return f"Authentik unreachable ({type(e).__name__})", 2
+    return type(e).__name__, 1
+
+
+def run(people: list[dict], call, public: str, folder: Path, now: datetime) -> int:
+    try:
+        held = ours(call)
+    except Exception as e:  # noqa: BLE001 — unreadable: revoke nothing, delete no file
+        why, rc = _why(e)
+        print(f"invitations: FAIL — {why}; nothing minted or revoked")
+        return rc
+    keep_pk, keep_names, rc = set(), set(), 0
+    for p in people:
+        try:
+            line, pk = invite(p, call, public, folder, now, held)
+            if pk is not None:
+                keep_pk.add(pk)
+                keep_names.add(p["name"])
+        except Exception as e:  # noqa: BLE001 — the type only; a message may carry a body
+            why, code = _why(e)
+            line, rc = f"FAIL — {why}", max(rc, code)
+            if code == 2:   # a transport failure keeps what the person holds; a refusal does not
+                keep_names.add(p.get("name", ""))
+                keep_pk.update(i["pk"] for i in held if i.get("name") == invite_label(p.get("name", "")))
+        print(f"{p.get('name', '?')}: {line}")
+    pending = {invite_label(n) for n in keep_names}
+    for i in held:
+        if i["pk"] in keep_pk:
+            continue
+        try:
+            call("DELETE", f"{INVITES}{i['pk']}/")
+            if i["name"] not in pending:
+                print(f"{i['name'][len(INVITE_PREFIX):]}: REVOKED — no longer invited")
+        except Exception as e:  # noqa: BLE001
+            why, code = _why(e)
+            print(f"{i['name'][len(INVITE_PREFIX):]}: FAIL — revoke: {why}")
+            rc = max(rc, code)
+    for f in sorted(folder.glob("*.url")) if folder.is_dir() else []:
+        if f.stem not in keep_names:
+            f.unlink()
+            print(f"{f.stem}: REVOKED — link file removed")
+    return rc
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -82,24 +149,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--api", required=True)
     ap.add_argument("--public", required=True)
     ap.add_argument("--dir", required=True)
-    ap.add_argument("--ttl-hours", type=int, default=72)
     a = ap.parse_args(argv)
     token = os.environ.get("AUTHENTIK_TOKEN", "")
     people = json.loads(os.environ.get("NOS_INVITES") or "[]")
     call = lambda m, path, body=None: _call(a.api.rstrip("/"), token, m, path, body)  # noqa: E731
-    failed = 0
-    for p in people:
-        try:
-            line = invite(p, call, a.public.rstrip("/"), Path(a.dir).expanduser(), a.ttl_hours,
-                          datetime.now(timezone.utc))
-        except urllib.error.HTTPError as e:
-            line, failed = f"FAIL — Authentik answered HTTP {e.code}", failed + 1
-        except LookupError as e:
-            line, failed = f"FAIL — {e}", failed + 1
-        except Exception as e:  # noqa: BLE001 — the type only; a message may carry a body
-            line, failed = f"FAIL — {type(e).__name__}", failed + 1
-        print(f"{p.get('name', '?')}: {line}")
-    return 1 if failed else 0
+    return run(people, call, a.public.rstrip("/"), Path(a.dir).expanduser(), datetime.now(timezone.utc))
 
 
 if __name__ == "__main__":

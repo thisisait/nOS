@@ -79,8 +79,11 @@ entries:
   # set ONCE (state: created — never updated): the person owns it after the
   # first sign-in. The second entry keeps group, e-mail and activation true
   # every run and carries no password. A missing leaf fails the render.
-  # invite: true people get no entry: their invitation (40) creates them.
-{% for u in nos_extra_identities | default([]) if not (u.invite | default(false)) %}
+  # invite: true people get no created entry: their invitation (40) creates
+  # them; once they exist the second entry holds their group and active flag
+  # (conditions: skipped while the user is absent, never created password-less).
+{% for u in nos_extra_identities | default([]) %}
+{% if not (u.invite | default(false)) %}
   - model: authentik_core.user
     state: created
     identifiers:
@@ -91,8 +94,13 @@ entries:
       password: "{{ nos_extra_identity_passwords[u.name] | mandatory('no derived password for ' ~ u.name) }}"
       path: "users"
       type: "internal"
+{% endif %}
   - model: authentik_core.user
     state: present
+{% if u.invite | default(false) %}
+    conditions:
+      - !Find [authentik_core.user, [username, "{{ u.name }}"]]
+{% endif %}
     identifiers:
       username: "{{ u.name }}"
     attrs:

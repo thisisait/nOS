@@ -15,7 +15,7 @@ Declared sources (the repo):
                           nos_test_users_enabled; off, a realm account of
                           theirs is LINGERING (retired by `nos -e retire_synthetic=true`)
   • nos_extra_identities  config.yml — the operator's own people (realm authentik);
-                          invite: true reads INVITED until the link is used, then ACTIVE
+                          invite: true reads INVITED / ACTIVE / HELD from Authentik itself
   • authentik_agent_clients — machine OIDC clients (counted, not re-typed)
   • Bone loopauth.IDENTITIES — the loop's token identities (counted)
 
@@ -41,14 +41,15 @@ import getpass
 import json
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SECRETS = Path.home() / ".nos/secrets.yml"
-INVITES = Path.home() / ".nos/invites"   # tools/nos-invite.py; existence only, never read
 sys.path.insert(0, str(REPO / "tools"))
-from nos_identity import SYNTHETIC_FLAG, default_config, operator_file, synthetic_identities  # noqa: E402
+from nos_identity import SYNTHETIC_FLAG, default_config, invite_label, operator_file, synthetic_identities  # noqa: E402
 
 OK, MISSING, UNDECLARED, UNKNOWN = "ok", "MISSING", "UNDECLARED", "?"
 NO_BINDING, OTHER_TIER = "NO BINDING", "OTHER TIER"
@@ -291,6 +292,23 @@ def _pages(url: str, headers: dict) -> list | None:
     return None
 
 
+def invite_state(base: str, headers: dict, name: str, now: datetime | None = None) -> str:
+    """An invite: true person as Authentik holds them: ACTIVE (signed in), HELD (an account that
+    never signed in), INVITED (their converge invitation is live), else MISSING; unreadable = UNKNOWN."""
+    q = urllib.parse.quote
+    users = _get(f"{base}/core/users/?username={q(name)}", headers)
+    invs = _get(f"{base}/stages/invitation/invitations/?name={q(invite_label(name))}", headers)
+    if not isinstance(users, dict) or not isinstance(invs, dict):
+        return f"{UNKNOWN} (unreadable)"
+    if users.get("results"):
+        return "ACTIVE" if users["results"][0].get("last_login") else "HELD (an account that never signed in)"
+    now = now or datetime.now(timezone.utc)
+    if any(i.get("name") == invite_label(name) and i.get("expires")
+           and datetime.fromisoformat(i["expires"].replace("Z", "+00:00")) > now for i in invs.get("results") or []):
+        return "INVITED (link not yet used)"
+    return MISSING
+
+
 def binding_rows(apps: list, binds: list, declared: dict, merged: dict) -> list[dict]:
     """One row per application Authentik holds: declared tier, what is bound, and the verdict. OK is exactly
     the declared tier's policy and nothing else; an application nothing is bound to is open to every
@@ -409,10 +427,12 @@ def main() -> int:
                 held = realms.get(realm)
                 if held is None:
                     marks.append(f"{realm}={UNKNOWN} (realm unreadable)")
+                elif realm == "authentik" and ident.get("invite"):
+                    marks.append(f"{realm}=" + invite_state(
+                        f"http://127.0.0.1:{_port(merged, 'authentik_port', 9003)}/api/v3",
+                        {"Authorization": f"Bearer {secrets.get('authentik_bootstrap_token') or ''}"}, ident["name"]))
                 elif ident["name"] in held:
-                    marks.append(f"{realm}={'ACTIVE' if ident.get('invite') else OK}")
-                elif ident.get("invite") and (INVITES / f"{ident['name']}.url").is_file():
-                    marks.append(f"{realm}=INVITED (link in ~/.nos/invites, not yet used)")
+                    marks.append(f"{realm}={OK}")
                 else:
                     marks.append(f"{realm}={MISSING}")
             tier = str(ident.get("tier", "?"))

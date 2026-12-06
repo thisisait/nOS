@@ -187,7 +187,7 @@ converge instead of a password nOS derives:
 nos_extra_identities:
   - name: jana            # lowercase; becomes the Authentik username
     email: jana@example.org
-    tier: 2               # 1 admin, 2 manager, 3 user, 4 guest
+    tier: 2               # 2 manager, 3 user, 4 guest — tier 1 is refused
     invite: true          # a link, never a password of ours
 ```
 
@@ -198,16 +198,24 @@ invitation that expires in 72 h, on the tier's own flow `nos-invite-t<tier>`
 The converge prints only the person's name and a verdict, never the link.
 You send the link yourself; nOS sends no mail.
 
-The person opens it and chooses only a password: the username, e-mail and
-name are the declared ones, and they land in exactly their tier's group.
-After that `tools/identity-status.py` reads `authentik=ACTIVE` (before:
-`INVITED`), the next converge removes the spent link file and mints nothing.
-An unused link that expired is replaced on the next converge.
+The person opens it and chooses only a password, held to `nos-password-policy`
+(`mfa_password_min_length`, mixed case, a digit, a symbol, zxcvbn): the
+username, e-mail and name are the declared ones, and they land in exactly
+their tier's group. Once the account exists, blueprint 00 keeps their group,
+e-mail and active flag as declared, so `config.yml` stays the source.
 
-Limits: an invited person is not a `unix` login (refused), is not walked by
-the first-login pass, and blueprint 00 does not manage them, so a later tier
-change is made in Authentik. A person who already has an account (e.g. from
-before `invite: true`) gets no link: remove the account to re-invite.
+`tools/identity-status.py` asks Authentik: `INVITED` (their invitation is
+live), `ACTIVE` (they signed in), `HELD` (an account that never signed in).
+Every converge (tags `identities` or `authentik`) also revokes: the
+invitation and link file of anyone no longer declared with `invite: true`,
+or who has signed in. A link opened but not finished is spent (Authentik
+deletes a single-use invitation as it opens); the next converge mints a new one.
+
+Limits: tier 1 (admins) is never invited by link (main.yml refuses it). An
+invited person is not a `unix` login, is not walked by the first-login pass,
+and has no derived password. A person who already has an account that never
+signed in (e.g. created before `invite: true`, on a derived password) reads
+`HELD` and fails the converge until you remove that account in Authentik.
 
 ## Pinned contracts (anatomy gates)
 
