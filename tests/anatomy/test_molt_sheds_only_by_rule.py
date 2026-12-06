@@ -72,6 +72,15 @@ def test_molt_sheds_by_rule_and_keeps_the_rest(tmp_path):
     assert all(p.exists() for p in kept), [str(p) for p in kept if not p.exists()]
 
 
+def test_an_unresolved_protected_path_refuses_confirm(tmp_path):
+    h = tmp_path / "home"
+    (h / "estate" / ".git").mkdir(parents=True)
+    (h / "estate" / "config.yml").write_text('nos_data_root: "{{ nope }}"\n')
+    old = mk(h / ".cache/nos-cargo-target/b", True)
+    rc, plan, _ = molt(h, "--confirm")
+    assert rc == 2 and "nos_data_root" in plan["unknown"] and old.exists()
+
+
 def test_an_unrenderable_root_is_unknown_never_a_path():
     spec = importlib.util.spec_from_file_location("storage_status", REPO / "tools" / "storage-status.py")
     mod = importlib.util.module_from_spec(spec)

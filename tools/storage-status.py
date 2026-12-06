@@ -135,9 +135,12 @@ def plan_kind(name: str, k: dict, merged: dict, home: str, guard: dict, now: flo
         errs += e
         if molt.get("age_of") == "parent":
             parent = os.path.dirname(p)
-            for s in os.scandir(parent):
-                if s.path != p:
-                    newest = max(newest, s.stat(follow_symlinks=False).st_mtime)
+            try:  # a live job writes beside its tmp: a sibling may vanish mid-scan
+                for s in os.scandir(parent):
+                    if s.path != p:
+                        newest = max(newest, s.stat(follow_symlinks=False).st_mtime)
+            except OSError:
+                errs += 1
         ent = {"path": p, "kb": kb, "age_days": round((now - newest) / DAY, 1), "shed": False, "why": ""}
         row["entries"].append(ent)
         if not pats or molt.get("by") == "owner" or not molt.get("age_days"):

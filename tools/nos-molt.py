@@ -63,7 +63,8 @@ def main() -> int:
     held = open_paths()
     for k in rep["kinds"]:
         for e in k["entries"]:
-            if e["shed"] and held and any(reader._within(h, e["path"]) for h in held):
+            # lsof and /proc name resolved paths: compare against the entry's realpath
+            if e["shed"] and held and any(reader._within(h, os.path.realpath(e["path"])) for h in held):
                 e.update(shed=False, why="held open by a running process")
     shed = [(k, e) for k in rep["kinds"] for e in k["entries"] if e["shed"]]
     unknown = [g for g, p in rep["protected"].items() if not p] + ([] if held is not None else ["open files"])

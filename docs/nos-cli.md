@@ -140,9 +140,9 @@ Never `git worktree remove` by hand: it deletes every worktree nested inside the
 
 ## `nos molt` — shed what grows outside the estate
 
-`nos molt` lists what the storage genome (`state/genome/storage.yml`) would shed: job scratch untouched for
-14 days, nOS build caches untouched for 14 days, one-way copies older than 30 days unless the newest of their
-service, exit-audit entries untouched for 90 days. Transcripts are Claude Code's to shed (`cleanupPeriodDays`).
+`nos molt` lists what the storage genome (`state/genome/storage.yml`, the one place the kinds, budgets and
+day counts live) would shed: idle job scratch, idle nOS build caches, one-way copies past their age unless the
+newest of their service, idle exit-audit entries. Transcripts are Claude Code's to shed (`cleanupPeriodDays`).
 Anything a running process holds open is kept. `nos molt --confirm` removes the list, re-checking each entry
 (no symlink, inside its root, clear of nos_data_root, stacks_dir, restic_repo and ~/.nos); a protected path or
 open-file answer that does not resolve exits 2 and removes nothing. `tools/storage-status.py` shows each kind
