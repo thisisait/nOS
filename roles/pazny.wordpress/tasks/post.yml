@@ -55,6 +55,19 @@
   changed_when: true
   failed_when: false
 
+# Earlier root wp-cli runs left root-owned dirs in wp-content on Linux; hand
+# them back to www-data once. The read-only mu-plugins mount is pruned.
+- name: "[pazny.wordpress Post] Return root-owned wp-content to www-data (Linux)"
+  ansible.builtin.command: >
+    {{ docker_bin }} compose -p iiab exec -T wordpress
+    find /var/www/html/wp-content -path /var/www/html/wp-content/mu-plugins -prune
+    -o -user root -print -exec chown www-data:www-data {} +
+  register: _wp_chown
+  changed_when: _wp_chown.stdout | length > 0
+  when:
+    - ansible_facts['system'] == 'Linux'
+    - _wp_container.stdout | default('') | length > 0
+
 - name: "[pazny.wordpress Post] Run WordPress auto-install (first-run only)"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
