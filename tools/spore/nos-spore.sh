@@ -13,6 +13,8 @@
 #     --accept-loss   seal although LOST rows exist (they are listed in the image's HOST file)
 #   tools/spore/nos-spore.sh --list   # the paths it seals, one per line (nos evacuate copies the rest)
 #   NOS_SPORE_PASSFILE=<file>         # rehearsals and tests only: hdiutil reads the passphrase from it
+#   NOS_SPORE_CARRIED=<paths>         # newline-separated, from nos evacuate: a non-git dir under one is
+#                                     # copied in the open there, so it is not a LOST row
 #
 # Seal again after every blank and right before a reset: a blank re-mints the secret master.
 # EXPERIMENTAL (2026-11-03): review before a reset; it writes under --to, plus one line to
@@ -63,6 +65,11 @@ estate=("$EST/config.yml" "$EST/credentials.yml")
 for f in "$EST"/*.bak.yml; do
   [ -f "$f" ] && estate+=("$f")
 done
+# The main checkout's own (gitignored) config.yml + credentials.yml, read by a converge run from it:
+# sealed when present, placed back by germinate after the checkout is restored.
+SRC="${NOS_SRC_DIR:-$HOME/projects/nOS}"
+checkout=()
+[ "$SRC" = "$EST" ] || for f in "$SRC/config.yml" "$SRC/credentials.yml"; do [ ! -f "$f" ] || checkout+=("$f"); done
 
 missing=0
 # Home trees: SSH keys, and the mkcert CA every estate certificate chains to.
@@ -79,7 +86,7 @@ if command -v mkcert >/dev/null 2>&1; then
   esac
 fi
 if [ "$LIST" = 1 ]; then
-  for f in "${files[@]}" "${estate[@]}" ${homedirs[@]+"${homedirs[@]}"}; do [ ! -e "$f" ] || echo "$f"; done
+  for f in "${files[@]}" "${estate[@]}" ${checkout[@]+"${checkout[@]}"} ${homedirs[@]+"${homedirs[@]}"}; do [ ! -e "$f" ] || echo "$f"; done
   exit 0
 fi
 echo "== files (into the encrypted image)"
@@ -87,6 +94,7 @@ for f in "${files[@]}" "${estate[@]}"; do
   if [ -f "$f" ]; then printf '  %-8s %s\n' "$(du -h "$f" | cut -f1)" "${f/#$HOME/~}"; add_kb "$f"
   else printf '  MISSING  %s\n' "${f/#$HOME/~}"; missing=$((missing + 1)); fi
 done
+for f in ${checkout[@]+"${checkout[@]}"}; do printf '  %-8s %s (the checkout'"'"'s own)\n' "$(du -h "$f" | cut -f1)" "${f/#$HOME/~}"; add_kb "$f"; done
 [ -z "$canote" ] || echo "$canote"
 for d in ${homedirs[@]+"${homedirs[@]}"}; do printf '  %-8s %s/\n' "$(du -sh "$d" | cut -f1)" "${d/#$HOME/~}"; add_kb "$d"; done
 
@@ -154,8 +162,10 @@ for g in "${gits[@]}"; do
   [ "$nwt" = 0 ] || echo "         $nwt worktree(s) recorded, recreated by germinate"
 done
 # A directory under the projects dir that is no git repo is not carried: named, never skipped.
+carried() { local c; while IFS= read -r c; do [ -n "$c" ] || continue; case "$1/" in "$c"/*) return 0 ;; esac; done <<< "${NOS_SPORE_CARRIED:-}"; return 1; }
 for d in "$PROJECTS"/*; do
   [ -e "$d/.git" ] && continue
+  if carried "$d"; then echo "  open   ${d/#$HOME/~}: not a git repo, copied in the open by nos evacuate"; continue; fi
   lost+=("${d/#$HOME/~}: not a git repo ($(du -sh "$d" 2>/dev/null | cut -f1)), not carried"); echo "  LOST   ${lost[${#lost[@]}-1]}"
 done
 for r in ${changes[@]+"${changes[@]}"}; do
@@ -171,24 +181,26 @@ repo="$(grep -E '^restic_repo:' "$EST/config.yml" 2>/dev/null | sed 's/^restic_r
 echo "  last backup run: ${last} h ago; restic repo: ${repo:-not set in config.yml}"
 lastblank="$(tail -1 "$NOS_HOME/blank-runs.jsonl" 2>/dev/null | sed -n 's/.*"started": *"\([^"]*\)".*/\1/p')"
 echo "  last blank: ${lastblank:-none recorded} (a spore sealed before it holds a secret master that no longer opens this estate)"
-stale=0
-if [ "${last#\?}" != "$last" ] || [ "$last" -ge 6 ]; then echo "  STALE: the last backup is older than 6 h: run the backup (and backup-verify), then seal"; stale=1; fi
+stale=0 restic=ok
+if [ "${last#\?}" != "$last" ] || [ "$last" -ge 6 ]; then echo "  STALE: ${last}: every source green and < 6 h, backup-verify green and <= 8 d; run the backup (and backup-verify), then seal"; stale=1; fi
 case "$repo" in
-  "") echo "  REFUSE: restic_repo is empty: no service data would survive the reset"; stale=1 ;;
-  /*) [ -d "$repo" ] || { echo "  MISSING: the restic repo $repo is not reachable"; stale=1; } ;;
-  *) echo "  (a remote repo: reachability is not checked from here)" ;;
+  "") echo "  REFUSE: restic_repo is empty: no service data would survive the reset"; stale=1 restic=unset ;;
+  /*) [ -d "$repo" ] || { echo "  MISSING: the restic repo $repo is not reachable"; stale=1 restic=unreachable; } ;;
+  *) echo "  (a remote repo: reachability is not checked from here)"; restic=remote ;;
 esac
 
 echo "== DataTables: exported into the image by tools/keap-tables.py export"
 size_mb=$((kb * 2 / 1024)); [ "$size_mb" -ge 2048 ] || size_mb=2048
 if [ "$CONFIRM" = 0 ]; then
   echo ""
+  # One line for nos evacuate to read (backup= the last run in hours, or ?<why> from backup-fresh.py).
+  echo "PRECONDITIONS missing=${missing} lost=${#lost[@]} restic=${restic} backup=${last}"
   echo "DRY RUN: nothing written. ${missing} file(s) missing, ${#repos[@]} repo(s) recorded, ${#changes[@]} tree(s) with local changes, ${#lost[@]} LOST, backup stale=${stale}, image ${size_mb} MB."
   echo "Seal it: $0 --to $TO --confirm   (asks a new passphrase; keep it off this machine)"
   exit 0
 fi
 [ "$missing" = 0 ] || { echo "REFUSE: ${missing} file(s) missing; fix or say why before sealing" >&2; exit 3; }
-[ "$stale" = 0 ] || { echo "REFUSE: the backup is older than 6 h, or its repo is unset or unreachable; run the backup first: a spore does not carry service data" >&2; exit 3; }
+[ "$stale" = 0 ] || { echo "REFUSE: the backup is not fresh (last: ${last}; restic repo: ${restic}); run the backup and backup-verify, set or mount restic_repo, then seal: a spore does not carry service data" >&2; exit 3; }
 [ "${#lost[@]}" = 0 ] || [ "$ACCEPT_LOSS" = 1 ] || { echo "REFUSE: ${#lost[@]} LOST row(s) above; commit them, or pass --accept-loss to seal without them" >&2; exit 3; }
 
 # ── Seal ──
@@ -207,6 +219,7 @@ hd attach "$IMG" -mountpoint "$MNT" -nobrowse >/dev/null; attached="$MNT"
 umask 077
 mkdir -p "$MNT/nos" "$MNT/estate" "$MNT/trees" "$MNT/home" "$MNT/keap-tables"
 for f in "${files[@]}"; do cp -p "$f" "$MNT/nos/"; done
+for f in ${checkout[@]+"${checkout[@]}"}; do mkdir -p "$MNT/checkout"; cp -p "$f" "$MNT/checkout/"; done
 for f in "${estate[@]}"; do
   rel="${f#"$EST"/}"; mkdir -p "$MNT/estate/$(dirname "$rel")"; cp -p "$f" "$MNT/estate/$rel"
 done
