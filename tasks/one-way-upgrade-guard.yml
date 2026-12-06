@@ -76,7 +76,8 @@
     - owg_copy_without_container | default(false) | bool
 
 # Every converge without the container made a full copy (review 11-28b #3): none when nothing in the
-# data changed (ctime: a restore keeps mtimes) since the last `-unknown-` copy. Retention stays the operator's.
+# data changed (ctime: a restore keeps mtimes) since the last `-unknown-` copy. Retention: `nos molt` (operator-run)
+# sheds a copy only past 30 days and never the newest of its <name>-<version>; `-unknown-` copies are never shed.
 - name: "[one-way {{ owg_name }}] No container: has the data changed since the last cold copy"
   ansible.builtin.shell: |
     set -o pipefail  # no -e: no copy yet is an empty answer, not a failure

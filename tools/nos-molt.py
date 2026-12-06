@@ -2,11 +2,12 @@
 """`nos molt`: shed what grows outside the estate, by the storage genome's rules (row storage-genome-molt).
 
 Dry run by default: the plan tools/storage-status.py computes from state/genome/storage.yml (the same
-code, so the reader and the plan cannot disagree), minus any entry a running process holds open
-(lsof through tools/nos_host.py, /proc on Linux). `--confirm` removes the listed entries: each is
-re-checked first (not a symlink, inside its kind's root, clear of nos_data_root, stacks_dir,
-restic_repo and ~/.nos). A protected path that does not render, or no open-file answer, is UNKNOWN:
---confirm exits 2 and removes nothing. Exit 1 when a removal failed.
+code; the plan also keeps any entry a running process holds open: lsof through tools/nos_host.py,
+/proc on Linux). Only build caches and one-way copies are shed (operator 2026-12-06). `--confirm`
+re-checks each entry (not a symlink, inside its kind's root, clear of nos_data_root, stacks_dir,
+restic_repo and ~/.nos), removes it and appends {time, kind, path, bytes, result} to
+~/.nos/events/molt.jsonl. A protected path that does not render, no open-file answer or an
+unwritable record is UNKNOWN: --confirm exits 2 and removes nothing. Exit 1 when a removal failed.
 
     Usage: tools/nos-molt.py [--json] [--confirm]
 """
@@ -18,6 +19,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
@@ -85,7 +87,14 @@ def main() -> int:
         return 0
     if unknown:
         return 2
-    guard = [os.path.realpath(p) for p in rep["protected"].values()]
+    record = os.path.join(os.path.expanduser("~"), ".nos", "events", "molt.jsonl")
+    try:  # ~/.nos holds runtime logs, never persistent data (the filesystem doctrine, One root)
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        log = open(record, "a", encoding="utf-8")  # noqa: SIM115 — held across the removals
+    except OSError as err:
+        print(f"record {record} unwritable ({err}): removes nothing", file=sys.stderr)
+        return 2
+    guard = reader.guard_paths(rep["protected"])
     rc = 0
     for k, e in shed:
         p, root = e["path"], os.path.realpath(k["root"])
@@ -95,16 +104,21 @@ def main() -> int:
             print(f"kept {p}: changed since the plan (symlink, outside its root or protected)", file=sys.stderr)
             rc = 1
             continue
+        isdir, result = os.path.isdir(p), "removed"
         try:
-            if os.path.isdir(p):
+            if isdir:
                 shutil.rmtree(p)
-                if (k["molt"] or {}).get("age_of") == "parent":
-                    os.mkdir(p, 0o700)  # the job keeps an empty scratch dir to resume into
             else:
                 os.remove(p)
-        except OSError as err:
-            print(f"kept {p}: {err}", file=sys.stderr)
+        except OSError as err:  # rmtree stops mid-tree: what it took before the error is gone
+            result = "partly removed" if isdir else "kept"
+            print(f"{result} {p}: {err}", file=sys.stderr)
             rc = 1
+        if result != "kept":
+            log.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": k["kind"], "path": p,
+                                  "bytes": e["kb"] * 1024 if result == "removed" else None, "result": result}) + "\n")
+            log.flush()
+    log.close()
     return rc
 
 

@@ -4,8 +4,9 @@
 The kinds, roots, budgets and molt rules are state/genome/storage.yml (the one list). Per kind: size
 (disk blocks, hard links once: what `du -sk` counts), budget, OVER when past it, and what `nos molt`
 would shed by the rule with the size that would be left. A root that does not render (a config var
-that needs a filter, a relative or $HOME path) or a tree it cannot read is UNKNOWN, never ok.
-Protected paths (nos_data_root, stacks_dir, restic_repo, ~/.nos) are never planned for shedding.
+that needs a filter, a relative or $HOME path) or a tree it cannot read is UNKNOWN, never ok, and an
+UNKNOWN kind sheds nothing. Protected paths (nos_data_root, stacks_dir, restic_repo, ~/.nos) are never
+planned for shedding; a remote restic_repo prints as its scheme only (a URL may carry user:pass).
 Exit 0 whatever it finds.
 
     Usage: tools/storage-status.py [--json]
@@ -63,11 +64,16 @@ def render(text: str, merged: dict, home: str) -> str | None:
 def protected(merged: dict, home: str) -> dict[str, str | None]:
     """The estate's own homes; None = it did not render (the limb refuses to act)."""
     out = {n: render(str(merged.get(n, "")), merged, home) for n in ("nos_data_root", "stacks_dir")}
-    restic = render(str(merged.get("restic_repo", "")), merged, home)
-    if restic:
-        out["restic_repo"] = restic
+    if merged.get("restic_repo"):  # set but unrenderable = None; a remote (s3:, sftp:...) = its scheme
+        restic = render(str(merged["restic_repo"]), merged, home)
+        out["restic_repo"] = restic if not restic or os.path.isabs(restic) else restic.split(":", 1)[0] + ": (remote)"
     out["~/.nos"] = os.path.join(home, ".nos")
     return out
+
+
+def guard_paths(guard: dict) -> list[str]:
+    """The protected paths that are local: a remote repo cannot sit under a molt root."""
+    return [os.path.realpath(p) for p in guard.values() if p and os.path.isabs(p)]
 
 
 def measure(path: str) -> tuple[int, float, int]:
@@ -129,48 +135,44 @@ def plan_kind(name: str, k: dict, merged: dict, home: str, guard: dict, now: flo
         return row
     pats = k.get("entries") or []
     paths = sorted({p for pat in pats for p in glob.glob(os.path.join(glob.escape(root), pat))}) if pats else [root]
-    errs, services, kept_newest = 0, owg_services(), {}
+    errs, services, kept_newest, protect = 0, owg_services(), {}, guard_paths(guard)
     for p in paths:
         kb, newest, e = measure(p)
         errs += e
-        if molt.get("age_of") == "parent":
-            parent = os.path.dirname(p)
-            try:  # a live job writes beside its tmp: a sibling may vanish mid-scan
-                for s in os.scandir(parent):
-                    if s.path != p:
-                        newest = max(newest, s.stat(follow_symlinks=False).st_mtime)
-            except OSError:
-                errs += 1
         ent = {"path": p, "kb": kb, "age_days": round((now - newest) / DAY, 1), "shed": False, "why": ""}
         row["entries"].append(ent)
         if not pats or molt.get("by") == "owner" or not molt.get("age_days"):
             ent["why"] = "the owner sheds it"
             continue
         rp = os.path.realpath(p)
-        hit = [g for g, gp in guard.items() if gp and (_within(rp, os.path.realpath(gp)) or _within(os.path.realpath(gp), rp))]
         if os.path.islink(p) or not _within(rp, real) or rp == real:
             ent["why"] = "a symlink or outside its root: kept"
-        elif hit:
-            ent["why"] = f"protected ({', '.join(hit)})"
-        elif molt.get("keep_newest_per") == "service":
-            m = STAMP.search(os.path.basename(p))
-            svc = next((s for s in services if os.path.basename(p).startswith(s + "-")), None)
-            if not m or not svc:
-                ent["why"] = "name not <service>-<version>-<stamp>.tar.gz: kept"
+        elif any(_within(rp, g) or _within(g, rp) for g in protect):
+            ent["why"] = "protected"
+        elif molt.get("keep_newest_per") == "version":
+            base = os.path.basename(p)
+            m = STAMP.search(base)
+            svc = next((s for s in services if base.startswith(s + "-")), None)
+            ver = base[len(svc) + 1:m.start()] if m and svc else ""
+            if not ver or ver == "unknown":  # each -unknown- copy may be a different data state
+                ent["why"] = "name not <service>-<version>-<stamp>.tar.gz, or version unknown: kept"
                 continue
             made = datetime.strptime(m.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).timestamp()
-            ent.update(service=svc, age_days=round((now - made) / DAY, 1))
-            if svc not in kept_newest or made > kept_newest[svc][0]:
-                kept_newest[svc] = (made, ent)
+            ent.update(copy_of=f"{svc}-{ver}", age_days=round((now - made) / DAY, 1))
+            if ent["copy_of"] not in kept_newest or made > kept_newest[ent["copy_of"]][0]:
+                kept_newest[ent["copy_of"]] = (made, ent)
         else:
             ent["shed"] = ent["age_days"] >= molt["age_days"]
             ent["why"] = f"untouched {ent['age_days']} d (rule {molt['age_days']} d)"
-    for svc, (_, newest_ent) in kept_newest.items():
+    for copy_of, (_, newest_ent) in kept_newest.items():
         for ent in row["entries"]:
-            if ent.get("service") == svc:
+            if ent.get("copy_of") == copy_of:
                 ent["shed"] = ent is not newest_ent and ent["age_days"] >= molt["age_days"]
-                ent["why"] = (f"newest copy of {svc}" if ent is newest_ent
-                              else f"{ent['age_days']} d old, a newer {svc} copy exists (rule {molt['age_days']} d)")
+                ent["why"] = (f"newest copy of {copy_of}" if ent is newest_ent
+                              else f"{ent['age_days']} d old, a newer {copy_of} copy exists (rule {molt['age_days']} d)")
+    if errs:  # an age read from part of a tree is a guess: an UNKNOWN kind sheds nothing
+        for ent in (e for e in row["entries"] if e["shed"]):
+            ent.update(shed=False, why="kind UNKNOWN: kept")
     row["size_kb"] = sum(e["kb"] for e in row["entries"])
     row["shed_kb"] = sum(e["kb"] for e in row["entries"] if e["shed"])
     row["after_kb"] = row["size_kb"] - row["shed_kb"]

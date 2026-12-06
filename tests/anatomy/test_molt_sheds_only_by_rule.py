@@ -1,8 +1,9 @@
 """`nos molt --confirm` removes only what the storage genome's rules shed, on a fake HOME.
 
-WHY. tools/nos-molt.py deletes trees outside the estate (job scratch, build caches, one-way
-copies). Removing the newest one-way copy of a service, a job a session still writes, a
-symlinked or held-open path, or anything under nos_data_root loses data nobody can regrow.
+WHY. tools/nos-molt.py deletes trees outside the estate. Operator 2026-12-06: it sheds only build
+caches and one-way copies, and keeps the newest copy of each <service>-<version> (the last copy from
+before a one-way migration). Job scratch (worktrees, authored docs), the exit audit, a held-open or
+symlinked path, anything under nos_data_root, or a kind it could not fully read is never removed.
 The fake HOME and estate config keep every path under tmp; the dry run is checked first.
 """
 
@@ -15,6 +16,8 @@ import pathlib
 import subprocess
 import sys
 import time
+
+import pytest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOL = REPO / "tools" / "nos-molt.py"
@@ -33,60 +36,86 @@ def mk(path: pathlib.Path, old: bool = False) -> pathlib.Path:
 def molt(home, *args):
     env = {**os.environ, "HOME": str(home), "NOS_ESTATE_DIR": str(home / "estate")}
     r = subprocess.run([sys.executable, str(TOOL), "--json", *args], env=env, capture_output=True, text=True)
-    return r.returncode, json.loads(r.stdout), r.stderr
+    return r.returncode, json.loads(r.stdout), r.stderr + r.stdout
+
+
+def estate(h, config):
+    (h / "estate" / ".git").mkdir(parents=True)
+    (h / "estate" / "config.yml").write_text(config)
 
 
 def test_molt_sheds_by_rule_and_keeps_the_rest(tmp_path):
-    h = tmp_path / "home"
-    (h / "estate" / ".git").mkdir(parents=True)
-    (h / "estate" / "config.yml").write_text(f"nos_data_root: {h}/.cache/nos-cargo-data\n")
-    gone = [mk(h / ".claude/jobs/old/tmp/a", True), mk(h / ".cache/nos-cargo-target/b", True),
-            mk(h / "backups/pre-upgrade/jellyfin-10.1-20250101T000000Z.tar.gz", True),
-            mk(h / "nos-exit-audit/drill/c", True)]
-    mk(h / ".claude/jobs/old/state.json", True)
-    os.utime(h / ".claude/jobs/old/tmp/a", (OLD, OLD))
-    kept = [mk(h / ".claude/jobs/live/tmp/a", True), mk(h / ".claude/jobs/live/state.json"),  # parent fresh
+    h, ow = tmp_path / "home", "backups/pre-upgrade/"
+    estate(h, f"nos_data_root: {h}/.cache/nos-cargo-data\nrestic_repo: rest:https://u:pw@host/r\n")
+    gone = [mk(h / ".cache/nos-cargo-target/b", True),
+            mk(h / (ow + "jellyfin-10.1-20250101T000000Z.tar.gz"), True)]  # a newer 10.1 copy exists
+    kept = [mk(h / ".claude/jobs/old/tmp/a", True), mk(h / ".claude/jobs/old/state.json", True),  # report only
+            mk(h / "nos-exit-audit/drill/c", True),  # report only
             mk(h / ".claude/projects/p/s.jsonl", True), mk(h / ".claude/projects/p/memory/m.md", True),
             mk(h / ".cache/nos-cargo/b"), mk(h / ".cache/huggingface/b", True),
             mk(h / ".cache/nos-cargo-data/svc", True),  # nos_data_root
-            mk(h / "backups/pre-upgrade/jellyfin-10.2-20250201T000000Z.tar.gz", True),  # newest jellyfin
-            mk(h / "backups/pre-upgrade/rustfs-1.0-20250101T000000Z.tar.gz", True),  # only rustfs
-            mk(h / "backups/pre-upgrade/nobody-1.0-20250101T000000Z.tar.gz", True),  # no such service
-            mk(h / "backups/pre-upgrade/n8n-1.0-20250101T000000Z.tar.gz.part", True),
+            mk(h / (ow + "jellyfin-10.1-20250115T000000Z.tar.gz"), True),  # last copy before the migration
+            mk(h / (ow + "jellyfin-10.2-20250201T000000Z.tar.gz"), True),  # newest jellyfin
+            mk(h / (ow + "rustfs-1.0-20250101T000000Z.tar.gz"), True),  # only rustfs
+            mk(h / (ow + "spacetimedb-unknown-20250101T000000Z.tar.gz"), True),  # version unknown
+            mk(h / (ow + "spacetimedb-unknown-20250201T000000Z.tar.gz"), True),
+            mk(h / (ow + "nobody-1.0-20250101T000000Z.tar.gz"), True),  # no such service
+            mk(h / (ow + "n8n-1.0-20250101T000000Z.tar.gz.part"), True),
             mk(h / ".cache/nos-cargo-held/f", True), mk(tmp_path / "outside/f", True)]
     (h / ".cache/nos-cargo-link").symlink_to(tmp_path / "outside")
     holder = open(h / ".cache/nos-cargo-held/f")  # noqa: SIM115 — held open across the run
 
     try:
-        rc, plan, err = molt(h)
-        assert rc == 0, err
-        assert all(p.startswith(str(tmp_path)) for p in plan["shed"]), plan["shed"]
-        assert sorted(plan["shed"]) == sorted(str(p.parent) if "nos-exit-audit" in str(p) or "jobs" in str(p)
-                                              or "cargo" in str(p) else str(p) for p in gone), plan["shed"]
-        rc, _, err = molt(h, "--confirm")
-        assert rc == 0, err
+        rc, plan, out = molt(h)
+        assert rc == 0, out
+        assert "u:pw" not in out and plan["protected"]["restic_repo"].startswith("rest:")
+        assert sorted(plan["shed"]) == sorted(str(p.parent) if "cargo" in str(p) else str(p) for p in gone), plan["shed"]
+        rc, _, out = molt(h, "--confirm")
+        assert rc == 0, out
     finally:
         holder.close()
     assert not any(p.exists() for p in gone), [str(p) for p in gone if p.exists()]
-    assert (h / ".claude/jobs/old/tmp").is_dir() and (h / ".claude/jobs/old/state.json").exists()
     assert all(p.exists() for p in kept), [str(p) for p in kept if not p.exists()]
+    record = [json.loads(ln) for ln in (h / ".nos/events/molt.jsonl").read_text().splitlines()]
+    assert sorted(r["path"] for r in record) == sorted(plan["shed"]) and all(r["bytes"] > 0 for r in record)
 
 
-def test_an_unresolved_protected_path_refuses_confirm(tmp_path):
+@pytest.mark.parametrize("var", ["nos_data_root", "restic_repo"])
+def test_an_unresolved_protected_path_refuses_confirm(tmp_path, var):
     h = tmp_path / "home"
-    (h / "estate" / ".git").mkdir(parents=True)
-    (h / "estate" / "config.yml").write_text('nos_data_root: "{{ nope }}"\n')
+    estate(h, f'{var}: "{{{{ nope }}}}"\n')
     old = mk(h / ".cache/nos-cargo-target/b", True)
     rc, plan, _ = molt(h, "--confirm")
-    assert rc == 2 and "nos_data_root" in plan["unknown"] and old.exists()
+    assert rc == 2 and var in plan["unknown"] and old.exists()
 
 
-def test_an_unrenderable_root_is_unknown_never_a_path():
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 dir")
+def test_a_kind_read_in_part_sheds_nothing(tmp_path):
+    mod = _reader()
+    mk(tmp_path / "c/old/f", True)
+    (tmp_path / "c/old/sub").mkdir()
+    (tmp_path / "c/old/sub").chmod(0)  # its fresh files cannot be seen: the age is a guess
+    try:
+        row = mod.plan_kind("k", {"root": str(tmp_path / "c"), "entries": ["*"], "budget_gb": 1,
+                                  "molt": {"age_days": 14}}, {}, "/h", {}, time.time() + 200 * 86400)
+    finally:
+        (tmp_path / "c/old/sub").chmod(0o700)
+    assert row["status"] == "UNKNOWN" and row["entries"] and not any(e["shed"] for e in row["entries"])
+
+
+def _reader():
     spec = importlib.util.spec_from_file_location("storage_status", REPO / "tools" / "storage-status.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+def test_an_unrenderable_root_is_unknown_never_a_path():
+    mod = _reader()
     assert mod.render("{{ no_such_var }}/x", {}, "/h") is None
     assert mod.render("{{ x | bool }}", {"x": "true"}, "/h") is None  # an Ansible filter we lack
     row = mod.plan_kind("k", {"root": "{{ no_such_var }}", "entries": ["*"], "budget_gb": 1,
                               "molt": {"age_days": 1}}, {}, "/h", {}, time.time())
     assert row["status"] == "UNKNOWN" and row["entries"] == []
+
+
