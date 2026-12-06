@@ -24,7 +24,7 @@
 - name: "[pazny.wordpress Devlog] Check devlog bot user exists"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user get {{ wordpress_devlog_bot_user }}
+    exec -T --user www-data wordpress wp user get {{ wordpress_devlog_bot_user }}
     --field=ID --allow-root 2>/dev/null
   register: _wp_devlog_user
   changed_when: false
@@ -33,7 +33,7 @@
 - name: "[pazny.wordpress Devlog] Create devlog bot user (author role)"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user create {{ wordpress_devlog_bot_user }}
+    exec -T --user www-data wordpress wp user create {{ wordpress_devlog_bot_user }}
     devlog-bot@{{ tenant_domain | default('dev.local') }}
     --role=author --display_name="nOS Devlog" --porcelain --allow-root
   when: _wp_devlog_user.rc | default(1) != 0
@@ -50,7 +50,7 @@
 - name: "[pazny.wordpress Devlog] Check bot capabilities"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user list-caps {{ wordpress_devlog_bot_user }}
+    exec -T --user www-data wordpress wp user list-caps {{ wordpress_devlog_bot_user }}
     --allow-root 2>/dev/null
   register: _wp_devlog_caps
   changed_when: false
@@ -59,7 +59,7 @@
 - name: "[pazny.wordpress Devlog] Grant manage_categories to the bot"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user add-cap {{ wordpress_devlog_bot_user }}
+    exec -T --user www-data wordpress wp user add-cap {{ wordpress_devlog_bot_user }}
     manage_categories --allow-root
   when: "'manage_categories' not in (_wp_devlog_caps.stdout | default(''))"
   changed_when: true
@@ -68,7 +68,7 @@
 - name: "[pazny.wordpress Devlog] List bot Application Passwords"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user application-password list
+    exec -T --user www-data wordpress wp user application-password list
     {{ wordpress_devlog_bot_user }} --fields=name --format=json --allow-root 2>/dev/null
   register: _wp_devlog_pw_list
   changed_when: false
@@ -89,7 +89,7 @@
 - name: "[pazny.wordpress Devlog] Delete stale app passwords (re-mint pair)"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user application-password delete
+    exec -T --user www-data wordpress wp user application-password delete
     {{ wordpress_devlog_bot_user }} --all --allow-root
   when:
     - _wp_devlog_pw_stale | bool
@@ -100,7 +100,7 @@
 - name: "[pazny.wordpress Devlog] Mint the Application Password"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user application-password create
+    exec -T --user www-data wordpress wp user application-password create
     {{ wordpress_devlog_bot_user }} {{ wordpress_devlog_app_name }}
     --porcelain --allow-root
   when: _wp_devlog_pw_stale | bool

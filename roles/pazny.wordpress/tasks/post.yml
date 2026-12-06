@@ -20,6 +20,9 @@
 # Also installs + activates the `openid-connect-generic` plugin when Authentik
 # is enabled. The mu-plugin (oidc-bootstrap.php) then configures it from the
 # compose env vars — so WP has true native SSO, not proxy-auth.
+#
+# wp runs as www-data (Apache's user): as root it left uploads/YYYY/MM
+# root-owned and the first media upload 500'd on Linux (CI 2026-12-06).
 # ==============================================================================
 
 - name: "[pazny.wordpress Post] Check if WordPress container is running"
@@ -34,7 +37,7 @@
 - name: "[pazny.wordpress Post] Check if WordPress is already installed"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp core is-installed --allow-root 2>/dev/null
+    exec -T --user www-data wordpress wp core is-installed --allow-root 2>/dev/null
   register: _wp_installed
   changed_when: false
   failed_when: false
@@ -55,7 +58,7 @@
 - name: "[pazny.wordpress Post] Run WordPress auto-install (first-run only)"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp core install --allow-root
+    exec -T --user www-data wordpress wp core install --allow-root
     --url="https://{{ wordpress_domain | default('wordpress' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}"
     --title="Dev WordPress"
     --admin_user="{{ wordpress_admin_user | default('admin') }}"
@@ -76,7 +79,7 @@
 - name: "[pazny.wordpress Post] Reconverge admin password (state-declarative UPDATE)"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp user update
+    exec -T --user www-data wordpress wp user update
     {{ wordpress_admin_user | default('admin') }}
     --user_pass={{ wordpress_admin_password | quote }}
     --user_email={{ wordpress_admin_email | quote }}
@@ -97,7 +100,7 @@
 - name: "[pazny.wordpress Post] Check if openid-connect-generic plugin is active"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp plugin is-active daggerhart-openid-connect-generic --allow-root 2>/dev/null
+    exec -T --user www-data wordpress wp plugin is-active daggerhart-openid-connect-generic --allow-root 2>/dev/null
   register: _wp_oidc_active
   changed_when: false
   failed_when: false
@@ -108,7 +111,7 @@
 - name: "[pazny.wordpress Post] Install + activate openid-connect-generic plugin (native OIDC)"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp plugin install daggerhart-openid-connect-generic
+    exec -T --user www-data wordpress wp plugin install daggerhart-openid-connect-generic
     --activate --allow-root
   when:
     - install_authentik | default(false)
@@ -127,7 +130,7 @@
 - name: "[pazny.wordpress Post] Verify openid-connect-generic plugin is active (SSO gate)"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp plugin is-active daggerhart-openid-connect-generic --allow-root
+    exec -T --user www-data wordpress wp plugin is-active daggerhart-openid-connect-generic --allow-root
   when:
     - install_authentik | default(false)
     - _wp_container.stdout | default('') | length > 0
@@ -140,7 +143,7 @@
 - name: "[pazny.wordpress Post] Check active theme"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp theme is-active {{ wordpress_theme }} --allow-root 2>/dev/null
+    exec -T --user www-data wordpress wp theme is-active {{ wordpress_theme }} --allow-root 2>/dev/null
   register: _wp_theme_active
   changed_when: false
   failed_when: false
@@ -151,7 +154,7 @@
 - name: "[pazny.wordpress Post] Install + activate theme"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp theme install {{ wordpress_theme }} --activate --allow-root
+    exec -T --user www-data wordpress wp theme install {{ wordpress_theme }} --activate --allow-root
   when:
     - wordpress_theme | default('') | length > 0
     - _wp_container.stdout | default('') | length > 0
@@ -163,7 +166,7 @@
 - name: "[pazny.wordpress Post] Check extra plugins active"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp plugin is-active {{ item }} --allow-root 2>/dev/null
+    exec -T --user www-data wordpress wp plugin is-active {{ item }} --allow-root 2>/dev/null
   register: _wp_extra_active
   loop: "{{ wordpress_extra_plugins | default([]) }}"
   changed_when: false
@@ -173,7 +176,7 @@
 - name: "[pazny.wordpress Post] Install + activate extra plugins"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
-    exec -T wordpress wp plugin install {{ item.item }} --activate --allow-root
+    exec -T --user www-data wordpress wp plugin install {{ item.item }} --activate --allow-root
   loop: "{{ _wp_extra_active.results | default([]) }}"
   loop_control:
     label: "{{ item.item | default('') }}"
@@ -191,9 +194,9 @@
   # lines, so the `if` body ran as four commands ("wp: command not found",
   # blank 2026-09-29). Gate: test_wordpress_portal_journey.py
   ansible.builtin.shell: |
-    existing=$({{ docker_bin }} compose -p iiab exec -T wordpress wp post list --allow-root --post_type=page --name={{ item.slug }} --format=ids)
+    existing=$({{ docker_bin }} compose -p iiab exec -T --user www-data wordpress wp post list --allow-root --post_type=page --name={{ item.slug }} --format=ids)
     if [ -z "$existing" ]; then
-      {{ docker_bin }} compose -p iiab exec -T wordpress wp post create --allow-root --post_type=page --post_status=publish --post_name={{ item.slug }} --post_title={{ item.title | quote }} --post_content={{ item.content | quote }}
+      {{ docker_bin }} compose -p iiab exec -T --user www-data wordpress wp post create --allow-root --post_type=page --post_status=publish --post_name={{ item.slug }} --post_title={{ item.title | quote }} --post_content={{ item.content | quote }}
     fi
   loop: "{{ wordpress_portal_pages | default([]) }}"
   loop_control:

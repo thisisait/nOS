@@ -24,11 +24,14 @@ sequence:
     expect_state: running
 
   # Phase 2 — WordPress core install (first-run only) + admin reconverge
+  # wp runs as www-data: as root, `wp core install` made uploads/YYYY/MM
+  # root-owned and Apache's first upload 500'd on Linux (CI iiab-cms 2026-12-06).
   - id: check_wp_installed
     when: "_wp_container.state == 'running'"
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: wp core is-installed --allow-root
     register: _wp_installed
 
@@ -50,6 +53,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: >
       wp core install --allow-root
       --url="https://{{ wordpress_domain }}"
@@ -66,6 +70,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: >
       wp user update {{ wordpress_admin_user | default('admin') }}
       --user_pass={{ wordpress_admin_password | quote }}
@@ -80,6 +85,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: wp plugin is-active daggerhart-openid-connect-generic --allow-root
     register: _wp_oidc_active
 
@@ -91,6 +97,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: >
       wp plugin install daggerhart-openid-connect-generic
       --activate --allow-root
@@ -108,6 +115,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: wp plugin is-active daggerhart-openid-connect-generic --allow-root
     register: _wp_oidc_verify
 
@@ -116,6 +124,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: >
       bash -lc 'ids=$(wp post list --allow-root --post_type=page --name=statements --format=ids);
       [ -n "$ids" ] || wp post create --allow-root --post_type=page --post_status=publish
@@ -127,6 +136,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: >
       bash -lc 'ids=$(wp post list --allow-root --post_type=page --name=documents --format=ids);
       [ -n "$ids" ] || wp post create --allow-root --post_type=page --post_status=publish
@@ -138,6 +148,7 @@ sequence:
     runner: docker_exec
     container: wordpress
     compose_project: iiab
+    user: www-data
     cmd: >
       bash -lc 'ids=$(wp post list --allow-root --post_type=page --name=contact --format=ids);
       [ -n "$ids" ] || wp post create --allow-root --post_type=page --post_status=publish
