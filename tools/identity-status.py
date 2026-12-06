@@ -14,7 +14,8 @@ Declared sources (the repo):
                           kind synthetic, declared only while
                           nos_test_users_enabled; off, a realm account of
                           theirs is LINGERING (retired by `nos -e retire_synthetic=true`)
-  • nos_extra_identities  config.yml — the operator's own people (realm authentik)
+  • nos_extra_identities  config.yml — the operator's own people (realm authentik);
+                          invite: true reads INVITED until the link is used, then ACTIVE
   • authentik_agent_clients — machine OIDC clients (counted, not re-typed)
   • Bone loopauth.IDENTITIES — the loop's token identities (counted)
 
@@ -45,6 +46,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SECRETS = Path.home() / ".nos/secrets.yml"
+INVITES = Path.home() / ".nos/invites"   # tools/nos-invite.py; existence only, never read
 sys.path.insert(0, str(REPO / "tools"))
 from nos_identity import SYNTHETIC_FLAG, default_config, operator_file, synthetic_identities  # noqa: E402
 
@@ -408,7 +410,9 @@ def main() -> int:
                 if held is None:
                     marks.append(f"{realm}={UNKNOWN} (realm unreadable)")
                 elif ident["name"] in held:
-                    marks.append(f"{realm}={OK}")
+                    marks.append(f"{realm}={'ACTIVE' if ident.get('invite') else OK}")
+                elif ident.get("invite") and (INVITES / f"{ident['name']}.url").is_file():
+                    marks.append(f"{realm}=INVITED (link in ~/.nos/invites, not yet used)")
                 else:
                     marks.append(f"{realm}={MISSING}")
             tier = str(ident.get("tier", "?"))

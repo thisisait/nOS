@@ -1656,10 +1656,13 @@
           - (item.email | default('') | string | regex_search('^[^@ ]+@[^@ ]+[.][^@ ]+$')) is not none
           - (item.tier | default(0) | int) in [1, 2, 3, 4]
           - (item.realms | default(['authentik']) | reject('in', ['authentik', 'unix']) | list | length) == 0
+          - (item.invite | default(false)) is boolean
+          - not (item.invite | default(false)) or 'unix' not in (item.realms | default(['authentik']))
         fail_msg: >-
           nos_extra_identities: {{ item }} needs a lowercase name (letters, digits, . _ -,
           starting with a letter), an e-mail, and a tier 1-4 (1 admin, 2 manager, 3 user, 4 guest);
-          realms, when given, are authentik and/or unix (a Linux host login).
+          realms, when given, are authentik and/or unix (a Linux host login); invite is true or
+          false, and an invited person (no password of ours) cannot be a unix login.
         quiet: true
       loop: "{{ nos_extra_identities | default([]) }}"
       tags: ['always']
@@ -1702,7 +1705,10 @@
         purpose: "password"
         v1_suffix: "identity_{{ item.name }}"
       register: _nos_extra_leaves
-      loop: "{{ nos_extra_identities | default([]) }}"
+      # invite: true people choose their own (tools/nos-invite.py); no leaf to leak.
+      # Ansible's templar raises on a test over a missing key: guard with 'defined'.
+      loop: "{{ nos_extra_identities | default([]) | rejectattr('invite', 'defined') | list
+                + nos_extra_identities | default([]) | selectattr('invite', 'defined') | rejectattr('invite') | list }}"
       loop_control:
         label: "{{ item.name }}"
       no_log: true
@@ -3507,6 +3513,15 @@
       ansible.builtin.import_tasks: tasks/login-hint.yml
       when: install_authentik | default(false) | bool
       tags: ['always']
+
+    # After the handler flush (40's tier flows exist); `authentik` so --tags authentik mints too.
+    - name: "[Identities] Invited people get a one-time link"
+      ansible.builtin.import_tasks: tasks/identity-invites.yml
+      when:
+        - install_authentik | default(false) | bool
+        - nos_docker_ready | default(true) | bool
+        - nos_extra_identities | default([]) | selectattr('invite', 'defined') | selectattr('invite', 'true') | list | length > 0
+      tags: ['identities', 'authentik']
 
     # After smoke: a failed account walk must not hide the smoke verdict.
     - name: "[Identities] Declared accounts exist in every SSO app"

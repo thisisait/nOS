@@ -79,7 +79,8 @@ entries:
   # set ONCE (state: created — never updated): the person owns it after the
   # first sign-in. The second entry keeps group, e-mail and activation true
   # every run and carries no password. A missing leaf fails the render.
-{% for u in nos_extra_identities | default([]) %}
+  # invite: true people get no entry: their invitation (40) creates them.
+{% for u in nos_extra_identities | default([]) if not (u.invite | default(false)) %}
   - model: authentik_core.user
     state: created
     identifiers:
