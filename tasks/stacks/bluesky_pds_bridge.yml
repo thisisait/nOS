@@ -64,23 +64,7 @@
   failed_when: false
   no_log: true
 
-# ── 3. Fetch existing PDS accounts ──────────────────────────────────────────
-
-- name: "[PDS Bridge] List existing PDS accounts"
-  ansible.builtin.shell: >
-    {{ docker_bin }} compose -p infra exec -T bluesky-pds
-    goat pds admin account list
-    --pds-host http://localhost:3000
-    --admin-password "{{ bluesky_pds_admin_password }}" 2>&1
-  register: _pds_bridge_existing
-  changed_when: false
-  failed_when: false
-  no_log: true
-  when:
-    - _pds_bridge_health.status | default(0) == 200
-    - _pds_bridge_token | default('') | length >= 10
-
-# ── 4. Filter users to provision ────────────────────────────────────────────
+# ── 3. Filter users to provision ────────────────────────────────────────────
 
 - name: "[PDS Bridge] Filter eligible Authentik users"
   ansible.builtin.set_fact:
@@ -113,7 +97,7 @@
   #      lowercase + alnum + hyphen only, must start with alnum, and
   #      length floor of 20 chars (Bluesky PDS-internal handle limit
   #      <= 20; conservative pre-flight reject is cheaper than letting
-  #      goat CLI reject with stderr we'd then have to parse).
+  #      createAccount reject with a 400).
   ansible.builtin.set_fact:
     _pds_bridge_to_create: >-
       {{ _pds_bridge_eligible | default([])
@@ -127,37 +111,23 @@
          | list }}
   when: _pds_bridge_eligible | default([]) | length > 0
 
-# Filter out users that already have PDS accounts.
-#
-# IMPORTANT: the previous form used a `>-` YAML folded-scalar block with a
-# Jinja for-loop that built `new_list` via `namespace`/`set _ = new_list.append(user)`.
-# That approach renders the result as a STRING ('[<dict>, <dict>]' literal),
-# which breaks `loop:` consumers downstream with "loop value must resolve
-# to a 'list', not 'str'". Surfaced 2026-05-02 during the first pazny.eu
-# production blank when 4 new agent SSO users (nos-tester + nos-inspektor +
-# nos-librarian + nos-scout) hit this bridge for the first time.
-#
-# Fix: build a JSON-array string with the for-loop, then round-trip through
-# `from_json` so set_fact stores a real Python list. The substring match
-# semantics are preserved exactly — "<username>.<hostname>" not in goat
-# list-accounts stdout. `joiner(',')` handles the comma between items.
+# goat's `account list` prints DID/status/rev, never a handle: ask the PDS per
+# user (resolveHandle 200 = has an account, 400 HandleNotFound = absent).
+- name: "[PDS Bridge] Ask the PDS which handles exist"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.identity.resolveHandle?handle={{ (item.username ~ '.' ~ _pds_hostname) | urlencode }}"
+    status_code: [200, 400]
+  register: _pds_bridge_known
+  loop: "{{ _pds_bridge_to_create | default([]) }}"
+  loop_control:
+    label: "{{ item.username }}"
+
 - name: "[PDS Bridge] Check which users need provisioning"
   ansible.builtin.set_fact:
-    _pds_bridge_new_users: "{{ _pds_filtered_json | from_json }}"
-  vars:
-    _pds_filtered_json: |-
-      {%- set existing = _pds_bridge_existing.stdout | default('') -%}
-      [
-      {%- set comma = joiner(',') -%}
-      {%- for user in _pds_bridge_to_create | default([]) -%}
-      {%-   if (user.username ~ '.' ~ _pds_hostname) not in existing -%}
-      {{ comma() }}{{ user | to_json }}
-      {%-   endif -%}
-      {%- endfor -%}
-      ]
+    _pds_bridge_new_users: "{{ _pds_bridge_known.results | selectattr('status', 'equalto', 400) | map(attribute='item') | list }}"
   when: _pds_bridge_to_create | default([]) | length > 0
 
-# ── 5. Provision PDS accounts ──────────────────────────────────────────────
+# ── 4. Provision PDS accounts ──────────────────────────────────────────────
 
 # ── P1b uid-collision guard. slugifyUid folds dash-runs and trims dashes, so
 # two DISTINCT Authentik usernames (`pazny` / `pazny-` / `paz--ny`) can share
@@ -240,13 +210,26 @@
   when: _pds_bridge_new_users | default([]) | length > 0
   no_log: true
   changed_when: _pds_bridge_created.status == 200
-  # A taken handle is idempotent; an invalid one is skipped, not fatal.
+  # A 4xx is our request's defect, except an invalid or taken handle/email. A 5xx
+  # (502 = PLC outage, nothing left behind) warns below (operator 2026-12-06).
   failed_when:
-    - _pds_bridge_created.status != 200
-    - (_pds_bridge_created.json.error | default('')) not in ['InvalidHandle', 'HandleNotAvailable']
-    - "'already' not in (_pds_bridge_created.json.message | default('') | lower)"
+    - _pds_bridge_created.status >= 400
+    - _pds_bridge_created.status < 500
+    - (_pds_bridge_created.json | default({})).error | default('') != 'InvalidHandle'
+    - "'already taken' not in ((_pds_bridge_created.json | default({})).message | default(''))"
 
-# ── 6. Summary ──────────────────────────────────────────────────────────────
+# ── 5. Summary ──────────────────────────────────────────────────────────────
+
+- name: "[PDS Bridge] WARNING: accounts not registered"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: no PDS account for
+      {{ _pds_bridge_failed | map(attribute='item.item.username') | join(', ') }}
+      ({{ _pds_bridge_failed | map(attribute='status') | join(', ') }}; PLC {{ bluesky_pds_plc_url }}).
+      The next converge retries.
+  vars:
+    _pds_bridge_failed: "{{ _pds_bridge_created.results | default([]) | rejectattr('skipped', 'defined') | rejectattr('status', 'equalto', 200) | list }}"
+  when: _pds_bridge_failed | length > 0
 
 - name: "[PDS Bridge] Summary"
   ansible.builtin.debug:
