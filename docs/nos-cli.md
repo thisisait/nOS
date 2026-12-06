@@ -146,7 +146,8 @@ each service version (operator 2026-12-06). Job scratch, transcripts and the exi
 removed. Anything a running process holds open, or in a kind it could not fully read, is kept.
 `nos molt --confirm` removes the list, re-checking each entry (no symlink, inside its root, clear of
 nos_data_root, stacks_dir, restic_repo and ~/.nos), and appends each removal to `~/.nos/events/molt.jsonl`; a
-protected path, open-file answer or record that does not resolve exits 2 and removes nothing.
+protected path, molt rule, open-file answer or record that does not resolve exits 2 and removes nothing; a
+record line that fails to write stops it before the next removal (exit 1).
 `tools/storage-status.py` shows each kind against its budget.
 
 ## `nos panic` — cut the edge of what a critical advisory hits

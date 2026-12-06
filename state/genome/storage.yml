@@ -9,6 +9,7 @@
 #   molt.keep_newest_per  version: the newest copy of each <service>-<version> stays at any age, so the
 #                         last copy from before a one-way migration survives (`-unknown-` copies all stay)
 #   molt.by: owner        its owner sheds it; nos molt only measures
+# Any other key or value makes the kind UNKNOWN: it sheds nothing and `nos molt --confirm` exits 2.
 version: 1
 kinds:
   claude-jobs-tmp:

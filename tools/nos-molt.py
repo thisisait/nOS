@@ -6,14 +6,16 @@ code; the plan also keeps any entry a running process holds open: lsof through t
 /proc on Linux). Only build caches and one-way copies are shed (operator 2026-12-06). `--confirm`
 re-checks each entry (not a symlink, inside its kind's root, clear of nos_data_root, stacks_dir,
 restic_repo and ~/.nos), removes it and appends {time, kind, path, bytes, result} to
-~/.nos/events/molt.jsonl. A protected path that does not render, no open-file answer or an
-unwritable record is UNKNOWN: --confirm exits 2 and removes nothing. Exit 1 when a removal failed.
+~/.nos/events/molt.jsonl. A protected path that does not render, a molt rule the reader does not
+know, no open-file answer or an unwritable record is UNKNOWN: --confirm exits 2 and removes nothing.
+Exit 1 when a removal failed, or when its record line did not write (it stops there).
 
     Usage: tools/nos-molt.py [--json] [--confirm]
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -70,8 +72,16 @@ def main() -> int:
                 e.update(shed=False, why="held open by a running process")
     shed = [(k, e) for k in rep["kinds"] for e in k["entries"] if e["shed"]]
     unknown = [g for g, p in rep["protected"].items() if not p] + ([] if held is not None else ["open files"])
+    unknown += [f"{k['kind']} {k['rule_error']}" for k in rep["kinds"] if k.get("rule_error")]
     if rep["status"] == "UNKNOWN" and not rep["kinds"]:
         unknown.append(rep.get("why", "no kinds"))
+    record, log = os.path.join(os.path.expanduser("~"), ".nos", "events", "molt.jsonl"), None
+    if a.confirm and not unknown:
+        try:  # ~/.nos holds runtime logs, never persistent data (the filesystem doctrine, One root)
+            os.makedirs(os.path.dirname(record), exist_ok=True)
+            log = open(record, "a", encoding="utf-8")  # noqa: SIM115 — held across the removals
+        except OSError as err:
+            unknown.append(f"record {record} unwritable ({err.strerror})")
 
     if a.json:
         print(json.dumps({**rep, "unknown": unknown, "shed": [e["path"] for _, e in shed]}, indent=2))
@@ -79,20 +89,13 @@ def main() -> int:
         for k, e in shed:
             print(f"{k['kind']:16} {reader.gb(e['kb']):>7}  {e['path']}  ({e['why']})")
         if unknown:
-            print(f"UNKNOWN: {', '.join(unknown)} did not resolve; --confirm removes nothing")
+            print(f"UNKNOWN: {'; '.join(unknown)}: --confirm removes nothing")
         verb = "removing" if a.confirm and not unknown else "would remove (dry run; --confirm to act)"
         print(f"{verb}: {len(shed)} entr(ies), {reader.gb(sum(e['kb'] for _, e in shed))}")
 
     if not a.confirm:
         return 0
     if unknown:
-        return 2
-    record = os.path.join(os.path.expanduser("~"), ".nos", "events", "molt.jsonl")
-    try:  # ~/.nos holds runtime logs, never persistent data (the filesystem doctrine, One root)
-        os.makedirs(os.path.dirname(record), exist_ok=True)
-        log = open(record, "a", encoding="utf-8")  # noqa: SIM115 — held across the removals
-    except OSError as err:
-        print(f"record {record} unwritable ({err}): removes nothing", file=sys.stderr)
         return 2
     guard = reader.guard_paths(rep["protected"])
     rc = 0
@@ -115,10 +118,17 @@ def main() -> int:
             print(f"{result} {p}: {err}", file=sys.stderr)
             rc = 1
         if result != "kept":
-            log.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": k["kind"], "path": p,
-                                  "bytes": e["kb"] * 1024 if result == "removed" else None, "result": result}) + "\n")
-            log.flush()
-    log.close()
+            try:
+                log.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": k["kind"],
+                                      "path": p, "bytes": e["kb"] * 1024 if result == "removed" else None,
+                                      "result": result}) + "\n")
+                log.flush()
+            except OSError as err:  # a full home volume is why molt runs: stop, never remove unrecorded
+                print(f"{result} but not recorded: {p} ({err.strerror}); stopped, the rest kept", file=sys.stderr)
+                rc = 1
+                break
+    with contextlib.suppress(OSError):  # a failed write leaves its line buffered: close flushes it again
+        log.close()
     return rc
 
 
