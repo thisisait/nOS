@@ -45,9 +45,12 @@ overridden to `{{ external_storage_root }}/uptime-kuma`
   `roles/pazny.uptime_kuma/files/kuma2.py` (python-socketio) from `roles/pazny.uptime_kuma/files/setup-monitors.py`, which logs in
   with the admin user + password.
 - **What a monitor probes:** a forward_auth service with a container upstream is probed
-  on the fabric (`http://<svc>:<port><health path>`, shared_net), never through the gate.
-  The SEC-02 gated-net members and host daemons keep the edge URL with redirects off:
-  the gate's 302 proves router + outpost only, not the app.
+  on the fabric (`http://<svc>:<port><health path>`, shared_net), never through the gate,
+  when its role's compose joins `iiab_net` or the shared network.
+  The SEC-02 gated-net members, host daemons and manifest apps keep the edge URL with
+  redirects off: the gate's 302 proves router + outpost only, not the app.
+  A fabric-probed host has no Kuma check of its router or certificate; the edge
+  certificate is judged by `tools/crypto-status.py`.
 - **Bot account: none.** No `openclaw-bot`, and no `~/agents/tokens/` directory exists
   anywhere in this repo. Credentials come from `~/.nos/secrets.yml`.
 

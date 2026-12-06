@@ -3,7 +3,7 @@
 # pazny.uptime_kuma/tasks/monitors.yml
 #
 # Auto-configure Uptime Kuma after container startup:
-#   1. install uptime-kuma-api + PyYAML
+#   1. install the Socket.IO client + PyYAML
 #   2. wait for the web UI
 #   3. load state/manifest.yml → derive the canonical monitor set
 #   4. add DB TCP probes (MariaDB / PostgreSQL / Redis),
@@ -17,8 +17,7 @@
 - name: "[pazny.uptime_kuma] Install the Socket.IO client + PyYAML"
   # ansible.builtin.pip imports `packaging` controller-side; that fails
   # on PEP-668 Homebrew Python 3.14. Shell out to pip directly with
-  # --break-system-packages so --user installs land cleanly. The
-  # downstream setup-monitors.py invocation runs under the same
+  # --break-system-packages. The downstream setup-monitors.py invocation runs under the same
   # interpreter so the packages resolve.
   #
   # WAS `uptime-kuma-api`, dropped 2026-08-04. That library supports Uptime
@@ -33,6 +32,12 @@
   register: _kuma_pip
   failed_when: false
   changed_when: "'Successfully installed' in (_kuma_pip.stdout | default(''))"
+
+# Here, not at the end: the FAIL below stops the play before a later WARN prints.
+- name: "[pazny.uptime_kuma] WARN: pip install failed"
+  ansible.builtin.debug:
+    msg: "Socket.IO client pip install failed (rc {{ _kuma_pip.rc }}): {{ _kuma_pip.stderr | default('') | trim }}"
+  when: (_kuma_pip.rc | default(0)) != 0
 
 - name: "[pazny.uptime_kuma] Wait for API to be ready"
   ansible.builtin.uri:
@@ -229,11 +234,12 @@
     # ── forward_auth: probe the backend on the fabric, not through the gate ──
     # Following the outpost's 302 walked Authentik's authorize flow every 60 s
     # (930 of 1852 Traefik requests, authorize p95 5 s under load, 2026-12-06) and
-    # ended on the login page. Kuma shares shared_net/iiab_net with these backends;
-    # the SEC-02 gated-net members (Kuma must never join) stay on the edge.
+    # ended on the login page. Only where the role's compose joins a net Kuma is on
+    # (iiab_net / shared); SEC-02 gated-net members never do and stay on the edge.
     _proxy: "{{ (_kuma_auth_modes.get(svc.id, 'proxy') == 'proxy') and not _unrouted }}"
     _cu: "{{ _kuma_upstreams.get(svc.id, {}) }}"
-    _fabric: "{{ _proxy and _cu.port is defined and svc.id not in ['calibre_web', 'face', 'keap', 'firefly'] }}"
+    _compose: "{{ lookup('file', playbook_dir ~ '/roles/pazny.' ~ svc.id ~ '/templates/compose.yml.j2', errors='ignore') | default('', true) }}"
+    _fabric: "{{ _proxy and _cu.port is defined and (_compose is search('^ +- +(iiab_net|.*stacks_shared_network)', multiline=True)) }}"
     _m:
       name: "{{ svc.id | replace('_', ' ') | title }}"
       type: "http"
@@ -296,6 +302,8 @@
       interval: 60
       maxretries: 2
       ignore_tls: true
+      # Same as Tier-1: stop at the gate's 302 instead of walking the authorize flow.
+      maxredirects: "{{ 0 if (svc.auth_mode | default('proxy')) == 'proxy' else 10 }}"
       # 401 covers proxy-auth gate redirect-then-block before login
       accepted_statuscodes: ["200-299", "301", "302", "308", "401", "403"]
       expiry_notification: "{{ uptime_kuma_tls_expiry_monitors | default(true) }}"
@@ -416,7 +424,6 @@
   failed_when: false
   no_log: true
   when:
-    - not (_kuma_pip.failed | default(false))
     - _kuma_ready.status | default(0) | int in [200, 301, 302]
     - not (_kuma_needs_setup | default(false) | bool)
     - not (_kuma_auth_disabled | default(false))   # login() is moot once auth is off
@@ -453,7 +460,6 @@
   failed_when: false
   no_log: true
   when:
-    - not (_kuma_pip.failed | default(false))
     - _kuma_ready.status | default(0) | int in [200, 301, 302]
     - not (_kuma_needs_setup | default(false) | bool)
     - uptime_kuma_auto_monitors | default(true)
@@ -520,11 +526,6 @@
     - _kuma_spec.monitors | length > 0
     - uptime_kuma_auto_monitors | default(true)
     - uptime_kuma_fail_on_unconfigured | default(true)
-
-- name: "[pazny.uptime_kuma] WARN: pip install failed"
-  ansible.builtin.debug:
-    msg: "Socket.IO client pip install failed (rc {{ _kuma_pip.rc }}): {{ _kuma_pip.stderr | default('') | trim }}"
-  when: (_kuma_pip.rc | default(0)) != 0
 
 # ── Single-SSO: disable Kuma's internal login (Authentik gate is the only one) ─
 # Kuma v1 has NO OIDC; behind the Authentik forward_auth gate its own login is a
