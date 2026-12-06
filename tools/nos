@@ -158,6 +158,25 @@ if [ "${1:-}" = "push" ]; then
   exec "$NOS_SRC/tools/nos-push" "$@"
 fi
 
+# A python that can import PyYAML (and $1, e.g. jinja2), printed; nothing when none can. The bare
+# `python3` on PATH may lack PyYAML (pyenv shim vs the ansible venv), so resolve one that HAS
+# it: a recorded NOS_PY (written by tasks/nos-cli.yml) first, then python3/python3.13, then
+# the interpreter ansible itself runs under — which always has PyYAML and Jinja2.
+_py_with() {
+  local _c _apy
+  for _c in "${NOS_PY:-}" python3 python3.13; do
+    [ -n "$_c" ] && command -v "$_c" >/dev/null 2>&1 \
+      && "$_c" -c "import yaml${1:+, $1}" >/dev/null 2>&1 && { echo "$_c"; return 0; }
+  done
+  if command -v ansible >/dev/null 2>&1; then
+    # ansible --version prints the interpreter as the paren group starting with
+    # '/' (the version/compiler parens do not); grab that.
+    _apy="$(ansible --version 2>/dev/null | grep -oE '\(/[^)]+\)' | tail -1 | tr -d '()')" || true
+    [ -n "$_apy" ] && [ -x "$_apy" ] && "$_apy" -c "import yaml${1:+, $1}" >/dev/null 2>&1 && echo "$_apy"
+  fi
+  return 0
+}
+
 # ── `nos stacks|cc|ci|smoke [args]` — the daily limbs by name (row cli-limbs-more-verbs) ─────
 # Each runs its tool from $NOS_SRC with the caller's arguments, refusals and exit code intact.
 # The tools/ paths stay: scripts, memories and docs name them (the one-release shim period).
@@ -172,7 +191,9 @@ case "${1:-}" in
   # The one door for removing worktrees (row worktree-prune-only-door): dry run unless --confirm.
   worktrees) shift; exec "$NOS_SRC/tools/worktree-prune.py" "$@" ;;
   # What grows outside the estate, shed by the storage genome (row storage-genome-molt): dry run unless --confirm.
-  molt)   shift; exec "$NOS_SRC/tools/nos-molt.py" "$@" ;;
+  molt)   shift; _py="$(_py_with jinja2)"
+          [ -n "$_py" ] || { echo "nos molt: found no python3 with PyYAML and Jinja2. Set NOS_PY." >&2; exit 69; }
+          exec "$_py" "$NOS_SRC/tools/nos-molt.py" "$@" ;;
   # The immune system's panic (row immune-panic-mode): the plan unless --confirm; edge sanctions only.
   panic)  shift; exec "$NOS_SRC/tools/nos-panic.py" "$@" ;;
 esac
@@ -238,22 +259,8 @@ DTT
   [ -f "$NOS_SRC/tools/$tool" ] || {
     echo "nos dtt: $NOS_SRC/tools/$tool not found — is NOS_SRC ($NOS_SRC) a nOS checkout, pulled?" >&2
     exit 69; }
-  # The dtt tools read nested YAML (frontmatter, the table def, task-types), so
-  # they need a python with PyYAML. The bare `python3` on PATH may lack it
-  # (pyenv shim vs the ansible venv), so resolve one that HAS it: a recorded
-  # NOS_PY (written by tasks/nos-cli.yml) first, then python3/python3.13, then
-  # the interpreter ansible itself runs under — which always has PyYAML.
-  DTT_PY=""
-  for _c in "${NOS_PY:-}" python3 python3.13; do
-    [ -n "$_c" ] && command -v "$_c" >/dev/null 2>&1 \
-      && "$_c" -c 'import yaml' >/dev/null 2>&1 && { DTT_PY="$_c"; break; }
-  done
-  if [ -z "$DTT_PY" ] && command -v ansible >/dev/null 2>&1; then
-    # ansible --version prints the interpreter as the paren group starting with
-    # '/' (the version/compiler parens do not); grab that.
-    _apy="$(ansible --version 2>/dev/null | grep -oE '\(/[^)]+\)' | tail -1 | tr -d '()')"
-    [ -n "$_apy" ] && [ -x "$_apy" ] && "$_apy" -c 'import yaml' >/dev/null 2>&1 && DTT_PY="$_apy"
-  fi
+  # The dtt tools read nested YAML (frontmatter, the table def, task-types): _py_with.
+  DTT_PY="$(_py_with)"
   [ -n "$DTT_PY" ] || { echo "nos dtt: found no python3 with PyYAML (the dtt tools need it). Set NOS_PY, or pip install pyyaml." >&2; exit 69; }
   if [ -n "${NOS_DTT_TABLE:-}" ]; then
     NOS_ROADMAP_TABLE_ID="$("$DTT_PY" "$NOS_SRC/tools/dtt-table.py" resolve "$NOS_DTT_TABLE")" || exit $?
