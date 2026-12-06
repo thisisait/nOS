@@ -359,7 +359,7 @@ def _authentik_entry(app_name, record, fqdn, auth_mode, secrets_):
     return common
 
 
-def _kuma_monitor(app_name, record, fqdn):
+def _kuma_monitor(app_name, record, fqdn, auth_mode):
     """Pseudo-manifest entry the existing pazny.uptime_kuma role consumes
     via the runtime fact extension (see C3)."""
     return {
@@ -367,6 +367,7 @@ def _kuma_monitor(app_name, record, fqdn):
         "domain_var": "__inline__",
         "_resolved_domain": fqdn,
         "install_flag": "__always__",
+        "auth_mode": auth_mode,  # proxy = forward_auth: the monitor stops at the gate
         "stack": "apps",
         "category": (record.get("meta") or {}).get("category", "app"),
     }
@@ -540,7 +541,7 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
         "registry_entry": _registry_entry(name, record, fqdn),
         "wing_system": _wing_system(name, record, fqdn, auth_mode, rbac_tier),
         "authentik_entry": authentik,
-        "kuma_monitor": _kuma_monitor(name, record, fqdn),
+        "kuma_monitor": _kuma_monitor(name, record, fqdn, auth_mode),
         "smoke_entry": _smoke_entry(name, fqdn),
         "gdpr": record.get("gdpr") or {},
         "secrets_used": secrets_used,
