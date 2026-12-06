@@ -155,24 +155,24 @@ def excludes(src: Path, prune: tuple[str, ...], sealed: list[Path], pruned: list
     return out
 
 
-#: A source path in an rsync error line: openrsync `error: <path>: open (2) in <cwd>: ...` (rc 23),
-#: GNU rsync `file has vanished: "<path>"` (rc 24).
-ERR_PATH = re.compile(r'error: (/.+?): \w+ \(\d+\) in |file has vanished: "(/.+)"')
+#: A source file gone when rsync opened it: openrsync `error: <path>: open (2) in <cwd>: No such file or
+#: directory` (rc 23, also its code for an unreadable file), GNU rsync `file has vanished: "<path>"` (rc 24).
+VANISHED = re.compile(r'error: (/.+?): \w+ \(\d+\) in .*: No such file or directory$|file has vanished: "(/.+)"')
 
 
 def rsync(src: Path, dst: Path, ex: list[str], dry: bool) -> tuple[int, list[str], list[str]]:
     """(rc, the files rsync would still copy, or its error lines; the source files that vanished meanwhile).
-    rc 23/24 where every error names a source path that no longer exists counts as 0: openrsync gives 23
-    for a vanished file and for an unreadable one alike, so the source decides. A dir's own line is not a file."""
+    rc 23/24 where every error is a source file gone at open counts as 0 (a SQLite -wal may be back by
+    now: the re-check lists it as changed). A dir's own line is not a file."""
     args = ["/usr/bin/rsync" if Path("/usr/bin/rsync").exists() else "rsync", "-a", *(["-n", "-i"] if dry else [])]
     for x in ex:
         args += ["--exclude", x]
     a, b = (f"{src}/", f"{dst}/") if src.is_dir() else (str(src), str(dst))
-    r = subprocess.run([*args, a, b], capture_output=True, text=True, errors="replace")
+    r = subprocess.run([*args, a, b], capture_output=True, text=True, errors="replace", env={**os.environ, "LC_ALL": "C"})
     rc, gone, err = r.returncode, [], []
     for ln in r.stderr.splitlines() if rc in (23, 24) else []:
-        m = ERR_PATH.search(ln)
-        if m and Path(m[1] or m[2]).is_relative_to(src) and not os.path.lexists(m[1] or m[2]):
+        m = VANISHED.search(ln)
+        if m and Path(m[1] or m[2]).is_relative_to(src):
             gone.append(m[1] or m[2])
         elif ln.strip() and not re.match(r"rsync (warning|error): some files", ln):  # GNU's closing summary
             err.append(ln)
@@ -359,6 +359,7 @@ def main() -> int:
                 bad += 1
                 print(f"!! backup.sh {'absent at ' + str(bsh) if rc is None else 'exited ' + str(rc)}: the copy still runs")
         if seal:
+            old = None
             if redo:  # the spore never overwrites an image: the old one moves aside, nothing is deleted
                 old = dest / time.strftime("spore.superseded-%Y%m%dT%H%M%SZ", time.gmtime())
                 old.mkdir(mode=0o700)
@@ -372,7 +373,8 @@ def main() -> int:
             else:
                 bad += 1
                 print(f"!! the spore did not seal (rc={rc}, above; the seal also exports the DataTables, so KEAP must be"
-                      f" up): the secrets are NOT in {dest}; the open copy still runs")
+                      f" up): the secrets are NOT in {dest}/spore" + (f" (the earlier seal is in {old})" if old else "")
+                      + "; the open copy still runs")
         for src, prune in items:
             dst = dest / "home" / src.relative_to(home)
             dst.parent.mkdir(parents=True, exist_ok=True)
