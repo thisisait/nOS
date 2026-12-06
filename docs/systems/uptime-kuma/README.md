@@ -41,9 +41,13 @@ overridden to `{{ external_storage_root }}/uptime-kuma`
 ## API Access
 
 - **Base URL:** `https://uptime.dev.local` (loopback: `http://127.0.0.1:3001`)
-- **Auth method:** WebSocket (socket.io). nOS drives it through the `uptime_kuma_api`
-  Python library from `roles/pazny.uptime_kuma/files/setup-monitors.py`, which logs in
+- **Auth method:** WebSocket (socket.io). nOS drives it through
+  `roles/pazny.uptime_kuma/files/kuma2.py` (python-socketio) from `roles/pazny.uptime_kuma/files/setup-monitors.py`, which logs in
   with the admin user + password.
+- **What a monitor probes:** a forward_auth service with a container upstream is probed
+  on the fabric (`http://<svc>:<port><health path>`, shared_net), never through the gate.
+  The SEC-02 gated-net members and host daemons keep the edge URL with redirects off:
+  the gate's 302 proves router + outpost only, not the app.
 - **Bot account: none.** No `openclaw-bot`, and no `~/agents/tokens/` directory exists
   anywhere in this repo. Credentials come from `~/.nos/secrets.yml`.
 
