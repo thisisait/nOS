@@ -2,7 +2,7 @@
 # ==============================================================================
 # pazny.bluesky_pds/tasks/post.yml
 #
-# Post-start: admin account create + password reconverge via goat CLI.
+# Post-start: admin account create + password reconverge over XRPC.
 # Handle is configurable via bluesky_pds_admin_handle (default: pazny.bsky.dev.lan).
 # "pds", "admin", "root" etc. are reserved by AT Protocol — never use those.
 # ==============================================================================
@@ -57,26 +57,64 @@
   register: _pds_create
   when: _pds_invite is not skipped
   changed_when: _pds_create.status == 200
+  failed_when: false
   no_log: true
+
+# A 4xx is our request's defect: fail with the PDS's words. A PLC outage is a
+# 502 UpstreamFailure that leaves nothing behind: warn, the next converge
+# retries (operator 2026-12-06: a failed registration warns, never fatal).
+- name: "[pazny.bluesky_pds Post] Refuse a rejected admin account request"
+  ansible.builtin.fail:
+    msg: "createAccount {{ _pds_create.status }}: {{ (_pds_create.json | default({})).error | default('') }} {{ (_pds_create.json | default({})).message | default('') }}"
+  when:
+    - _pds_create is not skipped
+    - _pds_create.status >= 400
+    - _pds_create.status < 500
+
+- name: "[pazny.bluesky_pds Post] WARNING: admin account not registered"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ bluesky_pds_admin_handle }} was not created ({{ _pds_create.status }}
+      {{ (_pds_create.json | default({})).error | default('no answer') }}: {{ (_pds_create.json | default({})).message | default('') }};
+      PLC {{ bluesky_pds_plc_url }}). The next converge retries.
+  when:
+    - _pds_create is not skipped
+    - _pds_create.status != 200
+    - _pds_create.status < 400 or _pds_create.status >= 500
 
 - name: "[pazny.bluesky_pds Post] Account creation result"
   ansible.builtin.debug:
     msg: "{{ bluesky_pds_admin_handle }} -> {{ _pds_create.json.did }}"
-  when: _pds_create is not skipped
+  when:
+    - _pds_create is not skipped
+    - _pds_create.status == 200
 
 # ── Reconverge admin password (idempotent) ─────────────────────────────
+# A session probe first: updateAccountPassword revokes every session, so it
+# runs only when the password no longer logs in (401 AuthenticationRequired).
+# The image's busybox wget gives the update a real exit code.
+- name: "[pazny.bluesky_pds Post] Probe the admin password"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.server.createSession"
+    method: POST
+    body_format: json
+    body:
+      identifier: "{{ bluesky_pds_admin_handle }}"
+      password: "{{ bluesky_pds_admin_password }}"
+    status_code: [200, 401]
+  register: _pds_pw_probe
+  when: _pds_admin_known.status | default(0) == 200
+  no_log: true
+
 - name: "[pazny.bluesky_pds Post] Reconverge admin account password"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p infra exec -T bluesky-pds
-    goat pds admin account update-password
-    --pds-host http://localhost:3000
-    --admin-password "{{ bluesky_pds_admin_password }}"
-    --handle "{{ bluesky_pds_admin_handle }}"
-    --new-password "{{ bluesky_pds_admin_password }}" 2>&1
+    wget -q -O /dev/null
+    --header 'content-type: application/json'
+    --header {{ ('authorization: Basic ' ~ ('admin:' ~ bluesky_pds_admin_password) | b64encode) | quote }}
+    --post-data {{ {'did': _pds_admin_known.json.did, 'password': bluesky_pds_admin_password} | to_json | quote }}
+    http://localhost:3000/xrpc/com.atproto.admin.updateAccountPassword
   register: _pds_pw_update
-  when:
-    - _pds_health.status | default(0) == 200
-    - _pds_admin_known.status | default(0) == 200
+  when: (_pds_pw_probe.json | default({})).error | default('') == 'AuthenticationRequired'
   changed_when: (_pds_pw_update is defined) and (_pds_pw_update.rc | default(1) == 0)
-  failed_when: false
   no_log: true

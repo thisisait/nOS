@@ -76,6 +76,9 @@ install_qgis_server: false
 install_metabase: false
 install_superset: false
 install_bluesky_pds: false
+# No CI run publishes a DID to the public plc.directory (operator 2026-12-06):
+# a PLC that refuses inside the container, so account creation takes the warn path.
+bluesky_pds_plc_url: "http://127.0.0.1:1"
 install_paperclip: false         # Requires PostgreSQL Docker
 install_authentik: true          # both dependencies are enabled above
 install_infisical: false         # Requires PostgreSQL + Redis Docker

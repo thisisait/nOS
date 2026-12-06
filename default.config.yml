@@ -1538,6 +1538,7 @@ bluesky_pds_version: "0.4"               # ghcr.io/bluesky-social/pds (no semver
 bluesky_pds_invite_required: true      # Invite-only registration (true = closed PDS)
 bluesky_pds_email_smtp_url: ""         # SMTP URL for PDS notifications (empty = disabled)
 bluesky_pds_email_from: ""             # Email sender (default: noreply@<bluesky_pds_hostname>)
+bluesky_pds_plc_url: "https://plc.directory"  # DID registry each new account is published to
 
 # ==============================================================================
 # nOS face – the unified web-desktop shell (the FACE of the nOS anatomy).
