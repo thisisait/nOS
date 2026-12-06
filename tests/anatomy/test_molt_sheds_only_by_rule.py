@@ -119,3 +119,26 @@ def test_an_unrenderable_root_is_unknown_never_a_path():
     assert row["status"] == "UNKNOWN" and row["entries"] == []
 
 
+def test_a_config_that_does_not_parse_never_prints_its_restic_credential(tmp_path):
+    h = tmp_path / "home"
+    estate(h, 'restic_repo: "rest:https://u:pw@host/r\nfoo: [1,\n')  # PyYAML's error text quotes this line
+    rc, plan, out = molt(h, "--confirm")
+    assert rc == 2 and plan["unknown"] and "u:pw" not in out, out
+
+
+def test_an_unknown_molt_rule_refuses_confirm(tmp_path, monkeypatch):
+    h, genome = tmp_path / "home", tmp_path / "storage.yml"
+    estate(h, "x: 1\n")
+    old = mk(h / ".cache/nos-cargo-target/b", True)
+    genome.write_text("kinds:\n  build-caches:\n    root: \"{{ ansible_facts['env']['HOME'] }}/.cache\"\n"
+                      "    entries: [\"nos-cargo*\"]\n    budget_gb: 1\n    molt: { age_days: 14, keep_newst_per: version }\n")
+    spec = importlib.util.spec_from_file_location("nos_molt", TOOL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.reader.GENOME = genome  # a typo in a rule key must never fall through to the age rule
+    for k, v in {"HOME": str(h), "NOS_ESTATE_DIR": str(h / "estate")}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(sys, "argv", ["nos-molt", "--confirm"])
+    assert mod.main() == 2 and old.exists()
+
+
