@@ -165,8 +165,9 @@ Traefik, Wing, the face) is never cut. Lift one with `tools/nos-sanction.py <id>
 `--confirm` runs `~/.nos/backup.sh`, seals the secrets (`secrets.yml`, `config.yml` + `credentials.yml`,
 `~/.ssh`, the mkcert CA) by calling the spore into `<dest>/spore/` (you type its passphrase), copies the rest
 (`~/.nos`, the organ homes, backups, the seed repo, the source of each app you built here) with `rsync -a`
-into `<dest>/home/`, names what changed during the copy and writes `<dest>/RESTORE.txt`. The set, the tips
-and the restore order: [host-evacuation.md](host-evacuation.md).
+into `<dest>/home/`, names what changed during the copy and writes `<dest>/RESTORE.txt`. A precondition of
+the seal that does not hold (a LOST row, no restic repo, an old restore drill) is named with how to meet it,
+and `--confirm` refuses before writing. The set, the tips and the restore order: [host-evacuation.md](host-evacuation.md).
 
 ## `nos push` — push this checkout (not a converge)
 
