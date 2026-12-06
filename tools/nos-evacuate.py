@@ -251,10 +251,13 @@ def main() -> int:
     for n in notes:
         print(f"   {n}")
     bad = sum(n.startswith("!!") for n in notes)
-    img = dest / "spore" / "nos-spore.sparsebundle"
+    img, done = dest / "spore" / "nos-spore.sparsebundle", dest / ".spore-sealed"  # done: the seal exited 0
     spore = ["bash", str(SPORE), "--to", str(dest / "spore")]
-    if img.exists():
-        print(f"== spore already sealed: {img} (move it aside to seal again)")
+    if done.exists():
+        print(f"== spore sealed at {done.read_text().strip()}: {img} (move both aside to seal again)")
+    elif img.exists():
+        bad += 1
+        print(f"!! {img} is an UNFINISHED seal (it never exited 0): the secrets are NOT safe; move it aside, then --confirm")
     else:
         print("== spore (sealed part)")
         if subprocess.run(spore, env=env).returncode:
@@ -276,7 +279,9 @@ def main() -> int:
                 print(f"!! backup.sh {'absent at ' + str(bsh) if rc is None else 'exited ' + str(rc)}: the copy still runs")
         if not img.exists():
             rc = subprocess.run([*spore, "--confirm", *(["--accept-loss"] if a.accept_loss else [])], env=env).returncode
-            if rc:
+            if rc == 0:
+                done.write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
+            else:
                 bad += 1
                 print(f"!! the spore did not seal (rc={rc}, above): the secrets are NOT in {dest}; the open copy still runs")
         for src, prune in items:
@@ -297,7 +302,8 @@ def main() -> int:
         for x in (diff if rc or a.confirm else []):
             print(f"      {x}")
         for x in pruned:
-            print(f"      not copied (build output by its name): {x}")
+            why = "a worktree dir: the spore records the worktrees" if x.endswith("worktrees") else "build output by its name"
+            print(f"      not copied ({why}): {x}")
     print("== locally built app images")
     for name, image, src, build in apps:
         bad += src is None

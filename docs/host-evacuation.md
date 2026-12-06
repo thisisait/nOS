@@ -51,7 +51,8 @@ refuses with exit 2 instead of copying a partial set.
   meanwhile (a live log, a SQLite `-wal`) without failing the run; `--confirm` again copies the
   difference. Live databases are restored from the backup dumps, not from this copy.
 - **A retry does not repeat the slow parts:** `backup.sh` runs once per destination (`--backup`
-  runs it again) and an existing spore is never overwritten (move it aside to seal again).
+  runs it again) and a spore that sealed is not redone. An image left by a failed seal is named
+  UNFINISHED and the run stays incomplete until you move it aside and seal again.
 - **The spore refuses LOST rows** (a directory under `~/projects` that is no git repo, a worktree
   with uncommitted changes). Read them, commit what matters, then pass `--accept-loss`.
 - **The Keychain is not copied.** The first converge writes the secret custody back from the
