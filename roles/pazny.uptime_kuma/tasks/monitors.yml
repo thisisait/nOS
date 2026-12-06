@@ -26,8 +26,10 @@
   # to 2.2.1 on 2026-07-24 and every call went out of range in one step.
   # files/kuma2.py speaks to the same Socket.IO handlers directly, so the
   # dependency is now the plain transport the library was built on.
+  # No --user: pip refuses it when the user site is disabled (PYTHONNOUSERSITE,
+  # CI 2026-12-06: 0 monitors) and falls back to it alone when site is read-only.
   ansible.builtin.command:
-    cmd: "{{ ansible_python_interpreter | default('python3') }} -m pip install --quiet --disable-pip-version-check --user --break-system-packages python-socketio websocket-client PyYAML"
+    cmd: "{{ ansible_python_interpreter | default('python3') }} -m pip install --quiet --disable-pip-version-check --break-system-packages python-socketio websocket-client PyYAML"
   register: _kuma_pip
   failed_when: false
   changed_when: "'Successfully installed' in (_kuma_pip.stdout | default(''))"
@@ -406,11 +408,9 @@
 
 - name: "[pazny.uptime_kuma] Auto-create monitors / notifications / status page"
   ansible.builtin.command:
-    # MUST be the SAME interpreter the install task used (l.24), else
-    # uptime-kuma-api (installed --user into that interpreter's site) is not
-    # importable here → setup-monitors.py prints "SKIP: uptime-kuma-api not
-    # installed" and creates ZERO monitors. Bare `python3` (PATH) diverged from
-    # ansible_python_interpreter on macOS → the all-on blank made 0/48 monitors.
+    # MUST be the SAME interpreter the install task used, else python-socketio
+    # is not importable here and ZERO monitors are created. Bare `python3` (PATH)
+    # diverged from ansible_python_interpreter on macOS → 0/48 monitors.
     argv:
       - "{{ ansible_python_interpreter | default('python3') }}"
       - "{{ uptime_kuma_data_dir }}/setup-monitors.py"
@@ -508,8 +508,8 @@
 
 - name: "[pazny.uptime_kuma] WARN: pip install failed"
   ansible.builtin.debug:
-    msg: "uptime-kuma-api pip install failed: {{ _kuma_pip.msg | default('unknown') }}. Monitors were not created."
-  when: _kuma_pip.failed | default(false)
+    msg: "Socket.IO client pip install failed (rc {{ _kuma_pip.rc }}): {{ _kuma_pip.stderr | default('') | trim }}"
+  when: (_kuma_pip.rc | default(0)) != 0
 
 # ── Single-SSO: disable Kuma's internal login (Authentik gate is the only one) ─
 # Kuma v1 has NO OIDC; behind the Authentik forward_auth gate its own login is a
