@@ -158,25 +158,6 @@
   when: _pds_bridge_to_create | default([]) | length > 0
 
 # ── 5. Provision PDS accounts ──────────────────────────────────────────────
-# CLI shape change (2026-05-02 production blank revealed):
-# Modern goat (v0.x as shipped in ghcr.io/bluesky-social/pds:0.4) refactored
-# the admin subcommand tree:
-#   - OLD: `goat pds admin invite create --uses 1` + `account create --invite-code <c>`
-#   - NEW: `goat pds admin create-invites --count N --uses N`  (separate)
-#          `goat pds admin account create` — auto-generates an invite code
-#                                            internally; --invite-code flag
-#                                            removed entirely.
-#
-# We adopt the new shape: just call `account create` with handle / email /
-# password and let goat handle the invite ceremony itself. Drops the
-# previous "mint invite per user" + "build invite map" steps (~40 lines)
-# without changing the user-visible outcome — accounts still get
-# provisioned, idempotently, on hosts where bluesky_pds_invite_required
-# is true.
-#
-# bluesky_pds_invite_required is now informational (PDS-side config); the
-# bridge no longer needs to consult it because the goat CLI does the
-# right thing either way.
 
 # ── P1b uid-collision guard. slugifyUid folds dash-runs and trims dashes, so
 # two DISTINCT Authentik usernames (`pazny` / `pazny-` / `paz--ny`) can share
@@ -224,42 +205,46 @@
   when: _pds_bridge_new_users | default([]) | length > 0
   no_log: true
 
+# goat >= 0.2.5 dials createAccount through an SSRF guard that refuses every
+# private address ("::1 is not a public IP address", CI 2026-12-06), so the
+# bridge speaks the two XRPC calls goat made: an admin invite, then the account.
+- name: "[PDS Bridge] Mint an invite code for the new accounts"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.server.createInviteCode"
+    method: POST
+    url_username: admin
+    url_password: "{{ bluesky_pds_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: { useCount: "{{ _pds_bridge_leaves.results | default([]) | length | int }}" }
+  register: _pds_bridge_invite
+  when: _pds_bridge_new_users | default([]) | length > 0
+  no_log: true
+
 - name: "[PDS Bridge] Create PDS account"
-  # SEC: username is regex-hardened in step 4; email is operator/Authentik-
-  # sourced and reaches the shell, so `| quote` it (and the handle/password)
-  # to close the shell-injection hole. no_log keeps the admin password +
-  # per-user password out of the telemetry callback (cmd + stdout).
-  ansible.builtin.shell: >
-    {{ docker_bin }} compose -p infra exec -T bluesky-pds
-    goat pds admin account create
-    --pds-host http://localhost:3000
-    --admin-password {{ bluesky_pds_admin_password | quote }}
-    --handle {{ (item.item.username ~ '.' ~ _pds_hostname) | quote }}
-    --email {{ (item.item.email | default(item.item.username ~ '@' ~ _pds_hostname)) | quote }}
-    --password {{ item.value | quote }} 2>&1
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.server.createAccount"
+    method: POST
+    body_format: json
+    body:
+      handle: "{{ item.item.username ~ '.' ~ _pds_hostname }}"
+      email: "{{ item.item.email | default(item.item.username ~ '@' ~ _pds_hostname, true) }}"
+      password: "{{ item.value }}"
+      inviteCode: "{{ _pds_bridge_invite.json.code }}"
+    status_code: [200, 400]
   register: _pds_bridge_created
-  # Loops over the derivation results: item.item is the user row, item.value
-  # the P1b-derived password (v1 byte-identical to the old concatenation).
+  # item.item is the user row, item.value the P1b-derived password.
   loop: "{{ _pds_bridge_leaves.results | default([]) }}"
   loop_control:
     label: "{{ item.item.username }}.{{ _pds_hostname }}"
   when: _pds_bridge_new_users | default([]) | length > 0
   no_log: true
-  changed_when: "'did:' in (_pds_bridge_created.stdout | default(''))"
-  # Real error guard: treat output as failure UNLESS either (a) a DID was
-  # returned (success), (b) the handle is already taken (idempotent), or
-  # (c) the handle is invalid per AT Proto / Bluesky-internal rules
-  # (skip-with-log: an ephemeral or otherwise-unprovisionable identity
-  # shouldn't abort the whole playbook — the step-4 filter SHOULD catch
-  # these, but accepting `InvalidHandle:` as a recognized class makes the
-  # bridge robust to future Bluesky tightenings of the rule).
+  changed_when: _pds_bridge_created.status == 200
+  # A taken handle is idempotent; an invalid one is skipped, not fatal.
   failed_when:
-    - _pds_bridge_created is defined
-    - _pds_bridge_created.rc is defined
-    - _pds_bridge_created.rc != 0
-    - "'did:' not in (_pds_bridge_created.stdout | default(''))"
-    - "'InvalidHandle' not in (_pds_bridge_created.stdout | default(''))"
-    - "'already' not in (_pds_bridge_created.stdout | default('') | lower)"
+    - _pds_bridge_created.status != 200
+    - (_pds_bridge_created.json.error | default('')) not in ['InvalidHandle', 'HandleNotAvailable']
+    - "'already' not in (_pds_bridge_created.json.message | default('') | lower)"
 
 # ── 6. Summary ──────────────────────────────────────────────────────────────
 
@@ -268,8 +253,8 @@
     msg: >-
       Authentik->PDS: {{ _pds_bridge_new_users | default([]) | length }} users to provision,
       {{ _pds_bridge_created.results | default([])
-         | selectattr('stdout', 'defined')
-         | selectattr('stdout', 'search', 'did:')
+         | selectattr('status', 'defined')
+         | selectattr('status', 'equalto', 200)
          | list | length }} created successfully.
       Handles: {{ _pds_bridge_new_users | default([]) | map(attribute='username') | list | join(', ') }}
   when: _pds_bridge_new_users | default([]) | length > 0
