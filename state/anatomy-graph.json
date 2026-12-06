@@ -2100,9 +2100,9 @@
     "effector:nos-molt": {
       "kind": "effector",
       "source": "tools/nos-molt.py",
-      "title": "`nos molt`: sheds what the storage genome's rules name (`state/genome/storage.yml`, the plan storage-status.py computes) minus anything a running process holds open; dry run by default, `--confirm` removes after re-checking each entry (no symlink, inside its root, clear of nos_data_root, stacks_dir, restic_repo, ~/.nos). A protected path or open-file answer that does not resolve = UNKNOWN, exit 2, nothing removed. Operator-run.",
+      "title": "`nos molt`: sheds build caches and old one-way copies by the storage genome's rules (`state/genome/storage.yml`, the plan storage-status.py computes) minus anything a running process holds open; dry run by default, `--confirm` removes after re-checking each entry (no symlink, inside its root, clear of nos_data_root, stacks_dir, restic_repo, ~/.nos) and appends each removal to `~/.nos/events/molt.jsonl`. A protected path, open-file answer or record that does not resolve = UNKNOWN, exit 2, nothing removed. Operator-run.",
       "anchor": "02.02.04",
-      "description": "Effector tools/nos-molt.py: `nos molt`: sheds what the storage genome's rules name (`state/genome/storage.yml`, the plan storage-status.py computes) minus anything a running process holds open; dry run by default, `--confirm` removes after re-checking each entry (no symlink, inside its root, clear of nos_data_root, stacks_dir, restic_repo, ~/.nos). A protected path or open-file answer that does not resolve = UNKNOWN, exit 2, nothing removed. Operator-run."
+      "description": "Effector tools/nos-molt.py: `nos molt`: sheds build caches and old one-way copies by the storage genome's rules (`state/genome/storage.yml`, the plan storage-status.py computes) minus anything a running process holds open; dry run by default, `--confirm` removes after re-checking each entry (no symlink, inside its root, clear of nos_data_root, stacks_dir, restic_repo, ~/.nos) and appends each removal to `~/.nos/events/molt.jsonl`. A protected path, open-file answer or record that does not resolve = UNKNOWN, exit 2, nothing removed. Operator-run."
     },
     "effector:nos-ops-harness": {
       "kind": "effector",
@@ -4144,9 +4144,9 @@
     "reader:storage-status": {
       "kind": "reader",
       "source": "tools/storage-status.py",
-      "title": "READER: each storage kind nOS and its agents grow outside the estate (`state/genome/storage.yml`: job scratch, transcripts, build caches, one-way copies, the exit audit), its size (disk blocks, as `du -sk`) against its budget, OVER when past it, and what `nos molt` would shed with the size left; an unrenderable root or unreadable tree is UNKNOWN; `--json`.",
+      "title": "READER: each storage kind nOS and its agents grow outside the estate (`state/genome/storage.yml`: job scratch, transcripts, build caches, one-way copies, the exit audit), its size (disk blocks, as `du -sk`) against its budget, OVER when past it, and what `nos molt` would shed with the size left; an unrenderable root or unreadable tree is UNKNOWN and sheds nothing; a remote restic_repo prints as its scheme; `--json`.",
       "anchor": "02.02.04",
-      "description": "Reader tools/storage-status.py: READER: each storage kind nOS and its agents grow outside the estate (`state/genome/storage.yml`: job scratch, transcripts, build caches, one-way copies, the exit audit), its size (disk blocks, as `du -sk`) against its budget, OVER when past it, and what `nos molt` would shed with the size left; an unrenderable root or unreadable tree is UNKNOWN; `--json`."
+      "description": "Reader tools/storage-status.py: READER: each storage kind nOS and its agents grow outside the estate (`state/genome/storage.yml`: job scratch, transcripts, build caches, one-way copies, the exit audit), its size (disk blocks, as `du -sk`) against its budget, OVER when past it, and what `nos molt` would shed with the size left; an unrenderable root or unreadable tree is UNKNOWN and sheds nothing; a remote restic_repo prints as its scheme; `--json`."
     },
     "reader:stuck-status": {
       "kind": "reader",
