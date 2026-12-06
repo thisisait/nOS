@@ -31,7 +31,8 @@ EVAL = re.compile(r"is undefined|has no attribute|Finalization of task args|Erro
                   r"|Could not find or access|Unable to retrieve file contents|Could not find specified file"
                   r"|template error|Syntax error in template|No filter named|No test named"
                   r"|couldn't resolve module/action|conflicting action statements")
-FATAL = re.compile(r"^fatal: \[[^\]]+\]: FAILED! => (\{.*\})\s*$")
+# a looped task fails per item (`failed: [h] (item=x) => {...}`) and prints no `fatal:` line
+FATAL = re.compile(r"^(?:fatal: \[[^\]]+\]: FAILED!|failed: \[[^\]]+\] \(item=.*?\)) => (\{.*\})\s*$")
 TASK = re.compile(r"^TASK \[(.*)\] \*+")
 
 
