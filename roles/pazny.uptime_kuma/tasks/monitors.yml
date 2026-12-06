@@ -111,9 +111,8 @@
     - uptime_kuma_fail_on_unconfigured | default(true)
 
 # Is Kuma's internal login already disabled (the Authentik forward_auth gate is
-# the single SSO)? Read it early so the API-login-based password reconverge +
-# monitor setup below SKIP when auth is off — their login() would just fail
-# against a disableAuth=true Kuma and burn the retry budget for nothing.
+# the single SSO)? Read it early: the password reconverge skips when auth is off,
+# while monitor setup runs on (Kuma logs its socket in at connect, kuma2 autoLogin).
 # Deployed FIRST because the disableAuth read below needs it. This reader used
 # to be an inline `sqlite3 /app/data/kuma.db "SELECT …"`, which CREATES the
 # database file when it is missing — and did, leaving a 0-byte kuma.db that
@@ -463,7 +462,6 @@
     - _kuma_ready.status | default(0) | int in [200, 301, 302]
     - not (_kuma_needs_setup | default(false) | bool)
     - uptime_kuma_auto_monitors | default(true)
-    - not (_kuma_auth_disabled | default(false))   # API login() fails once auth is off
 
 - name: "[pazny.uptime_kuma] Monitor setup output"
   ansible.builtin.debug:

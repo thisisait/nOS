@@ -37,6 +37,8 @@ overridden to `{{ external_storage_root }}/uptime-kuma`
 - **Kuma's own login is DISABLED by default** (`uptime_kuma_disable_internal_auth: true`,
   applied only when `install_authentik` is on) so the Authentik gate is the single
   sign-in. The admin password above still exists for the playbook's own API login.
+  With login off, Kuma logs the playbook's socket in at connect (`autoLogin`), so
+  the monitor sync still runs on every converge.
 
 ## API Access
 

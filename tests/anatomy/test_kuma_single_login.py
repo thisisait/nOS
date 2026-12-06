@@ -6,8 +6,9 @@ Authentik" wart). The role disables Kuma's internal login (disableAuth=true) so
 the embedded outpost is the only sign-in. Pinned here:
   - the disable runs gated on install_authentik (never leave Kuma open without
     the gate) + an opt-out flag, and is idempotent (skips when already disabled);
-  - it runs AFTER the API-login monitor setup, and that setup SKIPS when auth is
-    already off (its login() would fail) — so monitor auto-setup isn't broken;
+  - it runs AFTER the monitor setup, and that setup RUNS when auth is already off:
+    Kuma logs the socket in at connect (kuma2 autoLogin), so every converge syncs;
+    only the password reconverge skips then;
   - the flag defaults true in the role.
 """
 from __future__ import annotations
@@ -41,11 +42,13 @@ def test_disable_runs_after_monitor_setup():
         "monitor setup must run before auth is disabled (its login needs auth on)"
 
 
-def test_setup_skips_when_auth_already_off():
-    # On a re-converge auth is already off; the password reconverge + monitor
-    # setup must skip (their login() would fail and burn the retry budget).
-    assert MON.count("not (_kuma_auth_disabled | default(false))") >= 3, \
-        "reconverge + monitor-setup + the disable task must all key off _kuma_auth_disabled"
+def test_setup_runs_when_auth_already_off():
+    # Ruling <date>: a skipped sync never reached a live estate (fabric URLs, review
+    # 2026-12-06). Only the password reconverge + the disable key off the flag.
+    setup = MON[MON.find("Auto-create monitors"):MON.find("Monitor setup output")]
+    assert "_kuma_auth_disabled" not in setup, "monitor setup must run with auth off"
+    assert MON.count("not (_kuma_auth_disabled | default(false))") >= 2, \
+        "reconverge + the disable task must key off _kuma_auth_disabled"
     assert "Read current disableAuth setting" in MON, \
         "auth-disabled state must be read early to gate the login-based tasks"
 
