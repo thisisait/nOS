@@ -2,64 +2,78 @@
 
 A reinstall of macOS (or a new system disk) erases your home directory. nOS can rebuild every
 container, image and organ from the repo, but not the things only this host holds: the secret
-store, your `config.yml` and `credentials.yml`, the backups, your keys, the organ stores and
-the source of apps you built yourself. `nos evacuate` copies exactly those to a disk that
-survives the reinstall.
+store, your `config.yml` and `credentials.yml`, your keys, the backups, the organ stores and the
+source of apps you built yourself. `nos evacuate` carries them to a disk that survives the
+reinstall, in two parts:
+
+- **`<dest>/spore/` — the secrets, sealed.** The tool calls the spore
+  ([`tools/spore/nos-spore.sh`](../tools/spore/nos-spore.sh), rehearsal in
+  [`REHEARSAL.md`](../tools/spore/REHEARSAL.md)): an AES-256 image whose passphrase you type.
+  It holds `secrets.yml`, `config.yml` + `credentials.yml` from where the converge reads them
+  (the estate clone, or the main checkout when there is no clone), `~/.ssh`, the mkcert CA, the
+  OpenTofu state, the board keys and every repo's branches. `nos-spore.sh --list` names its files.
+- **`<dest>/home/` — everything else, in the open.** Nothing the spore seals is copied here.
 
 ```bash
-nos evacuate /Volumes/MyDisk/pre-reinstall            # dry run: what it would copy, writes nothing
-nos evacuate /Volumes/MyDisk/pre-reinstall --confirm  # backup.sh, copy, check the copy, RESTORE.txt
+nos evacuate /Volumes/MyDisk/pre-reinstall            # dry run: the spore's inventory and the open set
+nos evacuate /Volumes/MyDisk/pre-reinstall --confirm  # backup.sh, seal (asks a passphrase), copy, check
 ```
 
-## What it copies, and why that set
+macOS only for now: the spore needs `hdiutil` and refuses a destination that `diskutil` does not
+report as external (exit 2, nothing written).
+
+## What the open part copies, and why that set
 
 The list is read from the estate, not typed into the tool:
 
-- **What a full removal would take** (`tasks/removal-set.yml`, the `remove=all` source set):
-  `~/.nos` (secrets, `state.yml`, the estate clone with `config.yml` + `credentials.yml`),
-  the organ homes (`~/wing`, `~/keap`, `~/cortex`, `~/thalamus`, …), `~/backups`, `~/.acme.sh`.
-  A path on another disk than your home (for example `nos_data_root` already on an external SSD)
-  is named and skipped: the reinstall does not touch it.
-- **Yours, that nOS uses:** `~/.ssh`, `~/agents`, the roadmap seed repo (`NOS_SEED_DIR`).
-- **The mkcert CA, only when `tenant_domain` is local** (`.local`, `.lan`, …). A public domain
-  has public certificates and no local CA to keep.
+- **What a full removal takes from your home** (`tasks/removal-set.yml`, the `_uninstall_source`
+  set): `~/.nos` (without the sealed files), the organ homes (`~/wing`, `~/keap`, `~/cortex`,
+  `~/thalamus`, …), `~/backups`, `~/.acme.sh`. A path on another disk than your home (for example
+  `nos_data_root` already on an external SSD) is named and skipped. Data directories in your home
+  outside `nos_data_root` (`~/n8n`, `~/projects/wordpress`, …) are not copied: they come back from
+  the backup, so a failed `backup.sh` is a problem to fix, not to skip.
+- **Yours, that nOS uses:** `~/agents`, `~/.cache/nos-roadmap-loop` and `~/nos-exit-audit` when
+  present, the roadmap seed repo (`NOS_SEED_DIR`).
 - **Your own apps, only if you have any:** for each installed `apps/<name>.yml` whose image has
   no registry (you built it here), its source checkout and the build line. The source is found
   by matching the app's `meta.homepage` against `~/projects/*`; when that fails the tool says
-  UNKNOWN and you pass `--app-source <name>=<dir>`. An image written without a registry
-  (`nginx:1.27` rather than `docker.io/nginx:1.27`) reads as built here too. Build output
-  (`node_modules`, `.venv`, `target`, `worktrees`) is not copied, and each skipped directory is printed.
+  UNKNOWN and you pass `--app-source <name>=<dir>`. Directories named `node_modules`, `.venv`,
+  `target`, `.svelte-kit` or `worktrees` are not copied (never inside `.git`); each is printed.
 
-Everything else in your home (dotfiles, other projects, editor and assistant settings) is yours
-to copy; nOS does not guess at it.
+If the derivation comes out empty or a path does not render (an undefined variable), the tool
+refuses with exit 2 instead of copying a partial set.
 
-## Tips from the first real drill (2026-12-06)
+## Tips
 
-- **Run the dry run twice.** After `--confirm` the tool runs it again by itself; anything that
-  changed during the copy (a live log, the seed repo) shows as MISSING and the exit is 1. Run
-  `--confirm` again: it copies only the difference.
-- **It never deletes**, at the source or the destination, and skips sockets and pipes
-  (`~/.nos/thalamus.sock`): macOS `rsync` is openrsync, which has no `--info` and must be told
-  to exclude them.
-- **Pick a destination on another disk.** The tool warns when the destination is on the disk
-  that holds your home. A destination it creates gets mode 0700 (it holds your secrets); an
-  existing one keeps its mode, with a warning when others can read it.
+- **The open copy holds backup dumps and keys of the backup tools.** Keep that disk as safe as
+  the host; a destination the tool creates gets mode 0700.
+- **Running organs keep writing.** The re-check after the copy names each file that changed
+  meanwhile (a live log, a SQLite `-wal`) without failing the run; `--confirm` again copies the
+  difference. Live databases are restored from the backup dumps, not from this copy.
+- **A retry does not repeat the slow parts:** `backup.sh` runs once per destination (`--backup`
+  runs it again) and an existing spore is never overwritten (move it aside to seal again).
+- **The spore refuses LOST rows** (a directory under `~/projects` that is no git repo, a worktree
+  with uncommitted changes). Read them, commit what matters, then pass `--accept-loss`.
 - **The Keychain is not copied.** The first converge writes the secret custody back from the
   restored `~/.nos/secrets.yml` and mints the medulla's pair fresh.
+- **A plaintext copy you made by hand before this tool** (the 2026-12-06 drill copied
+  `secrets.yml` and `credentials.yml` in the open) is yours to delete once the reinstall is done.
 
 ## Restore order after the reinstall
 
-The tool prints this and writes it, with your build lines, to `<dest>/RESTORE.txt`.
+The tool prints this and writes it, with your build lines, to `<dest>/RESTORE.txt`. It is read
+from the playbook and the spore, and has not yet been rehearsed end to end on a reinstalled host.
 
 1. Mount the disk that held `nos_data_root` (and the Docker disk) at the same path as before.
-2. Copy home back before anything else: `rsync -a <dest>/home/ ~/`.
-3. Bootstrap from the estate clone, which keeps its `config.yml`: `cd ~/.nos/estate && ./bootstrap.sh`.
-4. First converge from there: `ansible-playbook main.yml` (it installs `nos`).
+2. Grow the sealed part back: `bash <dest>/spore/germinate.sh --confirm` (the passphrase). It
+   places `~/.nos`, `~/.ssh`, the CA, every repo and the estate clone with its `config.yml`.
+3. Then the open part, never over what step 2 placed: `rsync -a --ignore-existing <dest>/home/ ~/`.
+4. First converge from the estate clone: `ansible-playbook main.yml` (it installs `nos`).
 5. Your own apps: step 4 stops at the apps image preflight ("Tier-2 image(s) cannot be resolved")
    while a locally built image is missing. Docker is installed by then: run each build line, then `nos` again.
-6. Only for service data that was lost: [restore-runbook.md](restore-runbook.md).
-   Then check: `tools/red-status.py` and `nos smoke --strict`.
+6. Service data: [restore-runbook.md](restore-runbook.md). Then check: `tools/red-status.py` and
+   `nos smoke --strict`.
 
-Exit codes: 0 done (or a dry run); 1 incomplete (backup.sh failed, a copy failed, an app source
-is unknown or a file is still missing); 64 a usage error (the destination lies inside a source,
-`--app-source` without `=`).
+Exit codes: 0 done (or a dry run); 1 incomplete (`backup.sh`, the seal or a copy failed, an app
+source is unknown); 2 refused (see above, or `config.yml` and `credentials.yml` resolve to
+different directories); 64 a usage error.

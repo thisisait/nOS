@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""`nos evacuate <dest>`: copy what a host reinstall erases and the estate cannot re-derive.
+"""`nos evacuate <dest>`: carry what a host reinstall erases and the estate cannot re-derive.
 
-Row host-evacuation (operator 2026-12-06). The set is derived, not typed:
-  tasks/removal-set.yml `_uninstall_source` (what remove=all takes: ~/.nos, organ homes, backups, acme),
-  rendered against the layers and this $HOME; a path on another disk than $HOME (nos_data_root on an SSD)
-  is already safe and only named. Plus ~/.ssh, ~/agents (user content), the seed repo (NOS_SEED_DIR),
-  the mkcert CA only when tenant_domain is local, and the source of every installed apps/*.yml whose
-  image has no registry (built here), with its build line.
+Row host-evacuation (operator 2026-12-06). Two parts, one destination:
+  <dest>/spore/  the secrets, SEALED by tools/spore/nos-spore.sh (AES-256 image, passphrase typed
+                 by you): secrets.yml, config.yml + credentials.yml where the converge resolves
+                 them (nos_identity.operator_file), ~/.ssh, the mkcert CA and the rest `--list` names.
+  <dest>/home/   everything else, copied in the open: tasks/removal-set.yml `_uninstall_source`
+                 rendered against the layers and this $HOME (a path on another disk is only named),
+                 ~/agents, ~/.cache/nos-roadmap-loop, ~/nos-exit-audit, the seed repo (NOS_SEED_DIR)
+                 and the source of every installed apps/*.yml whose image has no registry.
 
-  nos evacuate <dest>             dry run: each source and how many files it would copy; writes nothing
-  nos evacuate <dest> --confirm   ~/.nos/backup.sh first, then rsync -a (never --delete), then the dry run
-                                  again: anything still missing is printed and exits 1; RESTORE.txt at <dest>
-
-Sockets, fifos and devices are excluded by name (macOS rsync is openrsync). Nothing is ever deleted.
-Exit: 0 done / dry run; 1 incomplete (backup.sh failed, a copy failed, a source unknown or still missing);
-64 usage (dest inside a source).
+  nos evacuate <dest>             dry run: the spore's inventory, each open source and its file count
+  nos evacuate <dest> --confirm   backup.sh (once per dest; --backup reruns it), seal the spore (once per
+                                  dest), rsync -a (never --delete), re-check; RESTORE.txt at <dest>
+Exit: 0 done / dry run; 1 incomplete (backup.sh, the seal or a copy failed, an app source unknown);
+2 refused (the derivation came out empty or unrendered, the spore refuses the dest, config.yml and
+credentials.yml resolve to different dirs); 64 usage.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ import platform
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import jinja2
@@ -32,38 +34,45 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 import nos_identity as ni  # noqa: E402
+from nos_sso import mkcert_root_ca  # noqa: E402
 
-#: Rebuildable trees inside a source repo (seed, app sources): not copied.
-BUILD_OUTPUT = ("node_modules", ".venv", "target", ".svelte-kit", "worktrees")  # each pruned dir is printed
+SPORE = REPO / "tools" / "spore" / "nos-spore.sh"
+#: Rebuildable trees inside a source repo (seed, app sources): not copied, never pruned inside .git.
+BUILD_OUTPUT = ("node_modules", ".venv", "target", ".svelte-kit", "worktrees")
 
-RESTORE = """Restore order on the reinstalled host (docs/host-evacuation.md):
+RESTORE = """Restore order on the reinstalled host (docs/host-evacuation.md; not yet rehearsed end to end):
   1. Mount the disk that held nos_data_root (and the Docker disk) at the SAME path as before.
-  2. Copy home/ back, before anything else:  rsync -a <dest>/home/ ~/
-     (~/.nos: secrets.yml and the estate clone {estate} with config.yml + credentials.yml;
-     ~/.ssh, organ homes, backups, and the mkcert CA when one was copied)
-  3. Bootstrap from the estate clone, it keeps that config.yml:  cd {estate} && ./bootstrap.sh
-  4. First converge from there:  ansible-playbook main.yml   (installs `nos`; the Keychain custody is
+  2. Grow the secrets and repos back from the spore (its passphrase):  bash {dest}/spore/germinate.sh --confirm
+     (~/.nos secrets, config.yml + credentials.yml into the estate clone {estate}, ~/.ssh, the CA, every repo)
+  3. Then the open copy, never over what step 2 placed:  rsync -a --ignore-existing {dest}/home/ ~/
+  4. First converge:  cd {estate} && ansible-playbook main.yml   (installs `nos`; the Keychain custody is
      rewritten from ~/.nos/secrets.yml, the medulla's pair is minted fresh)
   5. With apps built here, step 4 stops at the apps image preflight ("cannot be resolved"): Docker is up by
      then, so run each build line below, then  nos  again
-  6. Only for service data that was lost: docs/restore-runbook.md. Verify: tools/red-status.py, nos smoke --strict.
+  6. Service data in $HOME outside nos_data_root comes back from the backup: docs/restore-runbook.md.
+     Verify: tools/red-status.py, nos smoke --strict.
 """
 
+
+class Refuse(Exception):
+    """The derivation cannot be trusted: exit 2, never 'done'."""
+
+
 def ctx(home: Path) -> dict:
-    """The layers (config.yml last) with the Jinja rendered against this $HOME."""
+    """The layers (config.yml last) with the Jinja rendered against this $HOME; an undefined name stays unrendered."""
     raw: dict = {}
     for p in ni.layer_paths():
         doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
         raw.update(doc if isinstance(doc, dict) else {})
     out = {k: v for k, v in raw.items() if isinstance(v, (str, int, bool, list))}
     out["ansible_facts"] = {"env": {"HOME": str(home)}, "machine": platform.machine(), "system": platform.system()}
-    env = jinja2.Environment()
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
     for _ in range(6):
         for k, v in list(out.items()):
             if isinstance(v, str) and "{{" in v:
                 try:
                     out[k] = env.from_string(v).render(out)
-                except Exception:  # noqa: BLE001 — unrenderable stays as written; its path reads UNKNOWN
+                except Exception:  # noqa: BLE001 — stays as written; a path using it is refused
                     continue
     return out
 
@@ -72,15 +81,11 @@ def uninstall_source(c: dict) -> list[str]:
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
     for t in yaml.safe_load((REPO / "tasks/removal-set.yml").read_text(encoding="utf-8")) or []:
         facts = t.get("ansible.builtin.set_fact") or {}
-        if "_uninstall_source" in facts:
-            out = []
-            for x in facts["_uninstall_source"]:
-                try:
-                    out.append(env.from_string(x).render(c))
-                except Exception:  # noqa: BLE001
-                    out.append(x)
-            return out
-    return []
+        for x in facts.get("_uninstall_source") or []:
+            try:
+                yield env.from_string(x).render(c)
+            except Exception:  # noqa: BLE001
+                yield x
 
 
 def local_image(ref: str) -> bool:
@@ -125,142 +130,182 @@ def _read(p: Path) -> str:
         return ""
 
 
-def specials(src: Path, prune: tuple[str, ...], pruned: list | None = None) -> list[str]:
-    """Anchored excludes for every socket, fifo or device under src (rsync must neither copy nor follow them)."""
-    out = []
+def excludes(src: Path, prune: tuple[str, ...], sealed: list[Path], pruned: list) -> list[str]:
+    """Anchored rsync excludes: what the spore seals, each pruned build dir (appended to pruned; never
+    inside .git), and every socket, fifo or device (rsync must neither copy nor follow them)."""
+    out = [f"/{s.relative_to(src)}{'/' if s.is_dir() else ''}" for s in sealed if s.is_relative_to(src)]
     for root, dirs, files in os.walk(src):
-        if pruned is not None:
-            pruned += [str(Path(root, d).relative_to(src)) for d in dirs if d in prune]
-        dirs[:] = [d for d in dirs if d not in prune]
+        rel = Path(root).relative_to(src)
+        if ".git" not in rel.parts:
+            cut = [d for d in dirs if d in prune]
+            pruned += [str(rel / d) for d in cut]
+            out += [f"/{rel / d}/" for d in cut]
+            dirs[:] = [d for d in dirs if d not in prune]
         for f in files:
-            p = Path(root) / f
             try:
-                mode = os.lstat(p).st_mode
+                mode = os.lstat(Path(root, f)).st_mode
             except OSError:
                 continue
             if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
-                out.append("/" + str(p.relative_to(src)))
+                out.append(f"/{rel / f}")
     return out
 
 
-def rsync(src: Path, dst: Path, prune: tuple[str, ...], dry: bool, pruned: list | None = None) -> tuple[int, list[str]]:
+def rsync(src: Path, dst: Path, ex: list[str], dry: bool) -> tuple[int, list[str]]:
     """(rc, the files rsync would still copy; on rc != 0 its last stderr lines). A dir's own line is not a file."""
-    args = ["/usr/bin/rsync" if Path("/usr/bin/rsync").exists() else "rsync", "-a"]
-    args += ["-n", "-i"] if dry else []
-    for x in [*prune, *(specials(src, prune, pruned) if src.is_dir() else [])]:
+    args = ["/usr/bin/rsync" if Path("/usr/bin/rsync").exists() else "rsync", "-a", *(["-n", "-i"] if dry else [])]
+    for x in ex:
         args += ["--exclude", x]
     a, b = (f"{src}/", f"{dst}/") if src.is_dir() else (str(src), str(dst))
     r = subprocess.run([*args, a, b], capture_output=True, text=True, errors="replace")
     if r.returncode:
         return r.returncode, r.stderr.strip().splitlines()[-3:]
-    return 0, [ln for ln in r.stdout.splitlines() if dry and ln[1:2] != "d" and ln.strip()]
+    return 0, [ln.split(" ", 1)[-1] for ln in r.stdout.splitlines() if dry and ln[1:2] != "d" and ln.strip()]
 
 
-def plan(home: Path, given: dict[str, str]) -> tuple[list[tuple[str, Path, tuple[str, ...]]], list[str], list]:
-    """(sources to copy, notes, app rows)."""
+def operator_dir() -> Path:
+    """The dir config.yml and credentials.yml resolve to, as the converge reads them."""
+    cfg, cred = ni.operator_file("config.yml"), ni.operator_file("credentials.yml")
+    if not cfg.is_file():
+        raise Refuse(f"no config.yml where the converge reads it ({cfg})")
+    if cred.is_file() and cred.parent != cfg.parent:
+        raise Refuse(f"config.yml ({cfg}) and credentials.yml ({cred}) resolve to different dirs; put them together")
+    return cfg.parent
+
+
+def plan(home: Path, given: dict[str, str], sealed: list[Path]) -> tuple[list[tuple[Path, tuple[str, ...]]], list[str], list]:
+    """(open sources with their prune names, notes, app rows)."""
     c = ctx(home)
+    derived = list(uninstall_source(c))
+    if not derived:
+        raise Refuse("tasks/removal-set.yml yields no _uninstall_source: the set cannot be derived")
     notes, items = [], []
     hdev = home.stat().st_dev
-    paths = [*uninstall_source(c), str(home / ".ssh"), str(home / "agents")]
+    paths = [*derived, *(str(home / p) for p in ("agents", ".cache/nos-roadmap-loop", "nos-exit-audit"))]
     seed = Path(os.environ.get("NOS_SEED_DIR") or home / "projects" / "nos-seed").expanduser()
     tenant = str(c.get("tenant_domain") or "")
+    if "{{" in tenant or not tenant:
+        raise Refuse(f"tenant_domain did not render: {tenant!r}")
     if ni.is_local_host(tenant):
-        caroot = os.environ.get("CAROOT") or str(home / "Library" / "Application Support" / "mkcert")
-        paths.append(caroot)
-        notes.append(f"mkcert CA: tenant_domain {tenant} is local, its CA is copied" if Path(caroot).is_dir()
-                     else f"!! tenant_domain {tenant} is local but there is no mkcert CA at {caroot}")
+        ca = mkcert_root_ca()
+        notes.append(f"mkcert CA: tenant_domain {tenant} is local; the spore seals {Path(ca).parent}" if ca
+                     else f"!! tenant_domain {tenant} is local but `mkcert -CAROOT` holds no rootCA.pem")
     else:
-        notes.append(f"mkcert CA: tenant_domain {tenant or 'UNKNOWN'} is public, no local CA to keep")
+        notes.append(f"mkcert CA: tenant_domain {tenant} is public, no local CA to keep")
     apps = app_sources(c, home, given)
     srcs = [seed, *(s for _, _, s, _ in apps if s)]
     for p in [*paths, *map(str, srcs)]:
         if "{{" in p or not p.startswith("/"):
-            notes.append(f"!! UNKNOWN path (did not render), copy it yourself if it is on this disk: {p}")
-            continue
+            raise Refuse(f"a path did not render (an undefined variable): {p}")
         path = Path(p.rstrip("/"))
         if not path.exists() and not path.is_symlink():
             continue
         if path.lstat().st_dev != hdev:
             notes.append(f"already off this disk, not copied: {path}")
-            continue
-        if not path.is_relative_to(home):
+        elif not path.is_relative_to(home):
             notes.append(f"outside $HOME, not copied (the converge installs it, or copy it yourself): {path}")
-            continue
-        prune = BUILD_OUTPUT if path in srcs else ()
-        items.append((str(path), path, prune))
-    keep = []  # drop a path nested inside another listed one
-    for s, path, prune in sorted(set(items), key=lambda i: i[0]):
-        if not any(path.is_relative_to(k) for _, k, _ in keep):
-            keep.append((s, path, prune))
-    return [(s, p, pr) for s, p, pr in keep], notes, apps
-
-
-def target(dest: Path, home: Path, src: Path) -> Path:
-    return dest / "home" / src.relative_to(home)
+        elif any(path.is_relative_to(s) for s in sealed):
+            notes.append(f"sealed in the spore, not copied in the open: {path}")
+        else:
+            items.append((path, BUILD_OUTPUT if path in srcs else ()))
+    keep: list = []  # drop a path nested inside another listed one
+    for path, prune in sorted(set(items)):
+        if not any(path.is_relative_to(k) for k, _ in keep):
+            keep.append((path, prune))
+    return keep, notes, apps
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="nos evacuate", description=__doc__.split("\n\n")[0])
     ap.add_argument("dest")
-    ap.add_argument("--confirm", action="store_true", help="run backup.sh, copy, verify (default: dry run)")
+    ap.add_argument("--confirm", action="store_true", help="backup.sh, seal the spore, copy, verify (default: dry run)")
+    ap.add_argument("--backup", action="store_true", help="run backup.sh again although this dest already had it")
+    ap.add_argument("--accept-loss", action="store_true", help="passed to the spore: seal although LOST rows exist")
     ap.add_argument("--app-source", action="append", default=[], metavar="APP=PATH",
                     help="the source dir of a locally built app the homepage does not find")
     a = ap.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)  # the spore and rsync write to the same terminal
     home = Path.home()
     dest = Path(a.dest).expanduser().resolve()
     if any("=" not in x for x in a.app_source):
         print("nos evacuate: --app-source takes APP=PATH", file=sys.stderr)
         return 64
     given = dict(x.split("=", 1) for x in a.app_source)
-    items, notes, apps = plan(home, given)
-    for _, src, _ in items:
+    try:
+        est = operator_dir()
+        env = {**os.environ, "NOS_ESTATE_DIR": str(est)}  # the spore seals config + credentials from there
+        lst = subprocess.run(["bash", str(SPORE), "--list"], env=env, capture_output=True, text=True)
+        sealed = [Path(x) for x in lst.stdout.splitlines() if x.strip()]
+        if lst.returncode or not sealed:
+            raise Refuse(f"nos-spore.sh --list gave rc={lst.returncode} and {len(sealed)} path(s)")
+        items, notes, apps = plan(home, given, sealed)
+    except Refuse as e:
+        print(f"nos evacuate: REFUSE: {e}", file=sys.stderr)
+        return 2
+    for src, _ in items:
         if dest.is_relative_to(src.resolve()):
             print(f"nos evacuate: {dest} lies inside a source ({src}); pick a dest outside it", file=sys.stderr)
             return 64
-    probe = next((p for p in [dest, *dest.parents] if p.exists()), Path("/"))
-    if probe.stat().st_dev == home.stat().st_dev:
-        print(f"WARNING: {dest} is on the same disk as {home}: a reinstall erases it too")
     print(f"== nos evacuate -> {dest} ({'COPY' if a.confirm else 'dry run, nothing written'})")
+    print(f"   config.yml + credentials.yml resolve to {est}")
     for n in notes:
         print(f"   {n}")
     bad = sum(n.startswith("!!") for n in notes)
+    img = dest / "spore" / "nos-spore.sparsebundle"
+    spore = ["bash", str(SPORE), "--to", str(dest / "spore")]
+    if img.exists():
+        print(f"== spore already sealed: {img} (move it aside to seal again)")
+    else:
+        print("== spore (sealed part)")
+        if subprocess.run(spore, env=env).returncode:
+            print("nos evacuate: REFUSE: the spore refuses this dest (above); nothing was written", file=sys.stderr)
+            return 2
     if a.confirm:
-        bsh = home / ".nos" / "backup.sh"
-        rc = subprocess.run([str(bsh)]).returncode if bsh.is_file() else None
-        if rc != 0:
-            bad += 1
-            print(f"!! backup.sh {'absent at ' + str(bsh) if rc is None else 'exited ' + str(rc)}: the copy still runs")
-        if not dest.exists():
-            dest.mkdir(parents=True, mode=0o700)  # it holds secrets.yml; an existing dir keeps its mode
-        elif dest.stat().st_mode & 0o077:
-            print(f"WARNING: {dest} is readable by others; the copy holds secrets.yml and credentials.yml")
-        for _, src, prune in items:
-            dst = target(dest, home, src)
+        if dest.exists() and dest.stat().st_mode & 0o077:
+            print(f"WARNING: {dest} is readable by others; the open copy holds the backup dumps")
+        dest.mkdir(parents=True, exist_ok=True, mode=0o700)
+        bsh, ran = home / ".nos" / "backup.sh", dest / ".backup-ran"
+        if ran.exists() and not a.backup:
+            print(f"== backup.sh ran for this dest at {ran.read_text().strip()}; --backup runs it again")
+        else:
+            rc = subprocess.run([str(bsh)]).returncode if bsh.is_file() else None
+            if rc == 0:
+                ran.write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
+            else:
+                bad += 1
+                print(f"!! backup.sh {'absent at ' + str(bsh) if rc is None else 'exited ' + str(rc)}: the copy still runs")
+        if not img.exists():
+            rc = subprocess.run([*spore, "--confirm", *(["--accept-loss"] if a.accept_loss else [])], env=env).returncode
+            if rc:
+                bad += 1
+                print(f"!! the spore did not seal (rc={rc}, above): the secrets are NOT in {dest}; the open copy still runs")
+        for src, prune in items:
+            dst = dest / "home" / src.relative_to(home)
             dst.parent.mkdir(parents=True, exist_ok=True)
-            rc, err = rsync(src, dst, prune, dry=False)
-            if rc != 0:
+            rc, err = rsync(src, dst, excludes(src, prune, sealed, []), dry=False)
+            if rc not in (0, 24):  # 24: a source file vanished mid-copy (a rotated log): the re-check names the rest
                 bad += 1
                 print(f"!! rsync rc={rc}: {src}\n      " + "\n      ".join(err))
-    for _, src, prune in items:
+    print("== open copy" + (" (re-check: a file named here changed during the copy; --confirm again copies it)"
+                            if a.confirm else ""))
+    for src, prune in items:
         pruned: list = []
-        rc, missing = rsync(src, target(dest, home, src), prune, dry=True, pruned=pruned)
-        state = "ok" if rc == 0 and not missing else ("MISSING" if a.confirm else "to copy")
-        if rc != 0:
-            state = f"rsync rc={rc}"
-        if a.confirm and state != "ok":
-            bad += 1  # a file that changed during the copy lands here: --confirm again copies the difference
-        print(f"   {state:8} {len(missing) if rc == 0 else 0:6} files  {src}")
-        for x in (missing if rc else pruned):
-            print(f"      {'' if rc else 'build output, not copied: '}{x}")
+        rc, diff = rsync(src, dest / "home" / src.relative_to(home), excludes(src, prune, sealed, pruned), dry=True)
+        bad += bool(rc and a.confirm)
+        state = f"rsync rc={rc}" if rc else ("ok" if not diff else ("changed" if a.confirm else "to copy"))
+        print(f"   {state:8} {0 if rc else len(diff):6} files  {src}")
+        for x in (diff if rc or a.confirm else []):
+            print(f"      {x}")
+        for x in pruned:
+            print(f"      not copied (build output by its name): {x}")
     print("== locally built app images")
     for name, image, src, build in apps:
-        if src is None:
-            bad += 1
+        bad += src is None
         print(f"   {name}: {image}\n      {build}")
     if not apps:
         print("   none (every installed app pulls from a registry)")
-    est = ni.estate_dir()
-    restore = RESTORE.format(estate=f"~/{est.relative_to(home)}" if est.is_relative_to(home) else est)
+    restore = RESTORE.format(dest=dest, estate=f"~/{ni.estate_dir().relative_to(home)}"
+                             if ni.estate_dir().is_relative_to(home) else ni.estate_dir())
     print(restore)
     if a.confirm:
         (dest / "RESTORE.txt").write_text(restore + "".join(f"  build {n}: {b}\n" for n, _, _, b in apps))
