@@ -141,12 +141,13 @@ Never `git worktree remove` by hand: it deletes every worktree nested inside the
 ## `nos molt` — shed what grows outside the estate
 
 `nos molt` lists what the storage genome (`state/genome/storage.yml`, the one place the kinds, budgets and
-day counts live) would shed: idle job scratch, idle nOS build caches, one-way copies past their age unless the
-newest of their service, idle exit-audit entries. Transcripts are Claude Code's to shed (`cleanupPeriodDays`).
-Anything a running process holds open is kept. `nos molt --confirm` removes the list, re-checking each entry
-(no symlink, inside its root, clear of nos_data_root, stacks_dir, restic_repo and ~/.nos); a protected path or
-open-file answer that does not resolve exits 2 and removes nothing. `tools/storage-status.py` shows each kind
-against its budget.
+day counts live) would shed: idle nOS build caches and one-way copies past their age, except the newest copy of
+each service version (operator 2026-12-06). Job scratch, transcripts and the exit audit are measured, never
+removed. Anything a running process holds open, or in a kind it could not fully read, is kept.
+`nos molt --confirm` removes the list, re-checking each entry (no symlink, inside its root, clear of
+nos_data_root, stacks_dir, restic_repo and ~/.nos), and appends each removal to `~/.nos/events/molt.jsonl`; a
+protected path, open-file answer or record that does not resolve exits 2 and removes nothing.
+`tools/storage-status.py` shows each kind against its budget.
 
 ## `nos panic` — cut the edge of what a critical advisory hits
 
