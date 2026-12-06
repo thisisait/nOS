@@ -12,6 +12,31 @@
 # — called from stack-up.yml az PO compose up.
 # ==============================================================================
 
+# 3.x drops nodes (Function, Cron, Item Lists...): a workflow using one stops activating.
+# Only 2.49+ shows them (Settings > Migration Report), so an older 2.x refuses the jump
+# unless the operator acknowledges it (ruling 2026-12-05). Before the guard: nothing stopped.
+- name: "[pazny.n8n] Which n8n tag runs now"
+  ansible.builtin.shell: >
+    {{ docker_bin }} ps -a --filter "label=com.docker.compose.service=n8n"
+    --format '{{ '{{' }}.Image{{ '}}' }}'
+  register: _n8n_running
+  changed_when: false
+  check_mode: false
+
+- name: "[pazny.n8n] 2.x below 2.49 does not jump to 3.x unread"
+  ansible.builtin.assert:
+    that: not (_old_2x and _to_3 and not (n8n_v3_ack | bool))
+    fail_msg: >-
+      n8n {{ _tag }} runs here and n8n_version {{ n8n_version }} crosses to 3.x, which removes nodes;
+      {{ _tag }} cannot show which workflows use them. Nothing was changed. Hold n8n_version at 2.49.9 in
+      config.yml, converge, read Settings > Migration Report, then drop the hold. Or set n8n_v3_ack: true
+      in config.yml to jump anyway (the one-way guard keeps a cold copy of the 2.x data).
+    quiet: true
+  vars:
+    _tag: "{{ ((_n8n_running.stdout | trim).splitlines() or [''])[0].split(':') | last }}"
+    _old_2x: "{{ _tag is match('^2\\.\\d+\\.\\d+$') and _tag is version('2.49.0', '<') }}"
+    _to_3: "{{ n8n_version is version('3.0.0', '>=') }}"
+
 # Each release migrates database.sqlite on first boot ("n8n only migrates a
 # database forward", v3.0 notes): rollback is this cold copy under the old tag.
 - name: "[pazny.n8n] One-way upgrade guard"
