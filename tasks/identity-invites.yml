@@ -1,8 +1,8 @@
 ---
-# nos_extra_identities with invite: true: a single-use, expiring Authentik
-# invitation per person with no account yet, on their tier's flow (blueprint 40);
-# the link lands in ~/.nos/invites/<name>.url (0600) and nowhere else. The
-# operator sends it; nothing here mails. Only names and verdicts are printed.
+# nos_extra_identities with invite: true: a single-use, 72 h Authentik invitation
+# per person with no account yet, on their tier's flow (blueprint 40); the link
+# lands in ~/.nos/invites/<name>.url (0600) and nowhere else. Anyone no longer
+# invited (or signed in) loses theirs. Only names and verdicts are printed.
 - name: "[Identities] Each invited person has a one-time link"
   ansible.builtin.command:
     argv:
@@ -15,14 +15,13 @@
     AUTHENTIK_TOKEN: "{{ authentik_bootstrap_token }}"
     NOS_INVITES: "{{ nos_extra_identities | default([]) | selectattr('invite', 'defined') | selectattr('invite', 'true') | list | to_json }}"
   register: _invites
-  # A blank's boot scan may not have applied 40 yet: the flow lookup retries.
-  # ignore_errors: exhausted retries still fail the task; the assert below names why.
-  until: _invites.rc == 0
-  retries: 5
+  # rc 2 = transport or 5xx; a 4xx, a missing flow or HELD (rc 1) is final.
+  until: _invites.rc != 2
+  retries: 3
   delay: 20
-  changed_when: "'new link' in _invites.stdout"
+  changed_when: "'new link' in _invites.stdout or 'REVOKED' in _invites.stdout"
   failed_when: false
-  ignore_errors: true
+  ignore_errors: true   # exhausted retries still fail the task; the assert below names why
   no_log: true   # env carries the API token
 
 - name: "[Identities] Invitations per person"
@@ -32,5 +31,5 @@
 - name: "[Identities] Every invited person has a link or an account"
   ansible.builtin.assert:
     that: _invites.rc | default(1) == 0
-    fail_msg: "An invitation could not be minted — see the FAIL lines above."
+    fail_msg: "An invitation could not be minted or revoked — see the FAIL lines above."
     quiet: true

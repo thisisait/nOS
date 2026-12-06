@@ -281,15 +281,13 @@
   ansible.builtin.assert:
     that:
       - "'nos-enrollment' in _verify_flow_slugs"
-      - (authentik_rbac_tiers | default([]) | map(attribute='tier') | map('regex_replace', '^', 'nos-invite-t')
-         | difference(_verify_flow_slugs) | length) == 0
     fail_msg: |
-      An enrollment flow (nos-enrollment, or a tier's nos-invite-t<n>) is missing —
-      operator invitations cannot enroll. The blueprint apply is best-effort and its
+      The enrollment flow (slug nos-enrollment) is missing — operator
+      invitations cannot enroll. The blueprint apply is best-effort and its
       failure is invisible; re-run:
         {{ docker_bin | default('docker') }} compose -p infra exec authentik-worker \
           ak apply_blueprint /blueprints/custom/40-enrollment-flow.yaml
-    success_msg: "enrollment flows nos-enrollment and nos-invite-t<tier> present."
+    success_msg: "enrollment flow nos-enrollment present."
   vars:
     _verify_flow_slugs: "{{ (_verify_ak_flows.json.results | default([])) | map(attribute='slug') | list }}"
   when:

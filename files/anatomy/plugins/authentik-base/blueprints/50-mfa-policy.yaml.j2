@@ -209,6 +209,7 @@ entries:
   # — does NOT depend on the policy binding, so we keep the policy OBJECT (for a
   # manual/UI bind or a future validation_policies M2M wire) and drop the brittle
   # blueprint bindings rather than let one bad target tank all 9 entries.
+  # Since 2026-12-06 40 wires it (validation_policies) to nos-invite-password only.
 {% else %}
 # `[]`, NOT a bare `entries:` — measured 2026-08-31. With the flag off this used
 # to render `entries:` followed by nothing, which YAML-loads as None and makes

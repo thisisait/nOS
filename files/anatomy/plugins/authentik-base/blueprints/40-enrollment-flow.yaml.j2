@@ -274,6 +274,25 @@ entries:
   # prompt asks ONLY for a password: username/email/name stay the invitation's
   # fixed_data, and the tier's own user_write adds exactly its group (00's
   # `groups | last`) in the save transaction — no policy binding needed.
+  # The password rule is 50's nos-password-policy, declared here too (identical
+  # attrs, pinned by test_extra_identities_are_accounts) so 40 imports without 50.
+  - model: authentik_policies_password.passwordpolicy
+    state: present
+    identifiers:
+      name: nos-password-policy
+    attrs:
+      password_field: password         # MUST match the prompt-stage field_key
+      length_min: {{ mfa_password_min_length | default(15) }}
+      amount_uppercase: 1
+      amount_lowercase: 1
+      amount_digits: 1
+      amount_symbols: 1
+      check_static_rules: true
+      check_zxcvbn: true               # local, air-gap-safe
+      zxcvbn_score_threshold: 3
+      check_have_i_been_pwned: {{ (mfa_password_hibp | default(false) | bool) | to_json }}
+      hibp_allowed_count: 0
+      error_message: "Password must be at least {{ mfa_password_min_length | default(15) }} chars with mixed case, a digit and a symbol (nOS gov policy)."
   - model: authentik_stages_prompt.promptstage
     state: present
     identifiers:
@@ -282,7 +301,10 @@ entries:
       fields:
         - !Find [authentik_stages_prompt.prompt, [field_key, password]]
         - !Find [authentik_stages_prompt.prompt, [field_key, password_repeat]]
-{% for t in authentik_rbac_tiers %}
+      validation_policies:
+        - !Find [authentik_policies_password.passwordpolicy, [name, nos-password-policy]]
+  # Tier 1 (superuser) is never invited by link: ruling "Strict" 2026-12-06.
+{% for t in authentik_rbac_tiers if (t.tier | string) != '1' %}
   - model: authentik_stages_user_write.userwritestage
     state: present
     identifiers:

@@ -211,6 +211,15 @@ def synthetic_identities(merged: dict | None = None) -> list[dict]:
     return [{**i, "kind": "synthetic"} for i in roster if isinstance(i, dict)]
 
 
+# A converge invitation's Authentik name (tools/nos-invite.py). Wing mints
+# nos-invite-<tenant>-<hex>; this prefix is disjoint, so the revoke sweep never touches Wing's.
+INVITE_PREFIX = "nos-converge-invite-"
+
+
+def invite_label(name: str) -> str:
+    return INVITE_PREFIX + re.sub(r"[^a-z0-9]+", "-", name)
+
+
 OWNED_PATHS = REPO / "state" / "genome" / "owned-paths.yml"
 
 

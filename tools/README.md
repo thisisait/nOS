@@ -281,7 +281,7 @@ posts, restarts or renders something.
 - `woodpecker-token.py` — Mint the Woodpecker personal token as an SSO identity — no browser, no form.
 - `nos-image-cache.py` — A verified local cache of container images, so a rebuild does not re-pull.
 - `nos-first-login.py` — Signs every declared identity in to every SSO app once, so its account exists from install.
-- `nos-invite.py` — Gives each `invite: true` person in nos_extra_identities a single-use Authentik link in ~/.nos/invites (0600), never printed.
+- `nos-invite.py` — Gives each `invite: true` person (tiers 2-4) in nos_extra_identities a single-use Authentik link in ~/.nos/invites (0600), never printed; revokes the undeclared.
 - `outline-roles.py` — Makes Outline's admins exactly Authentik's tier-1 people (Outline takes no role from OIDC).
 - `anatomy-graph-gen.py` — Compile the anatomy graph — every declared actor and edge, one address space.
 - `body-plan-gen.py` — Project the anatomy graph onto biology's levels via the lexicon's graph_kind names (state/genome/lexicon.yml, kind → level) into state/body-plan.json.
