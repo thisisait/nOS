@@ -75,10 +75,25 @@ def test_it_enables_auth_and_the_hash_verifies(tmp_path):
 def test_it_is_a_noop_once_auth_is_on(tmp_path):
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"version": 6, "auth": {"disabled": True}}))
-    _run(config, secrets.token_urlsafe(18))
+    password = secrets.token_urlsafe(18)
+    _run(config, password)
     before = config.read_text()
-    assert _run(config, secrets.token_urlsafe(18)) == "UNCHANGED"
+    assert _run(config, password) == "UNCHANGED"
     assert config.read_text() == before, "a re-hash every run churns the daemon config"
+
+
+@needs_htpasswd
+def test_a_hash_of_another_password_is_rewritten(tmp_path):
+    """GATE CHANGE (ruling 2026-12-06): the v1 hash outlived the v2 scheme, the login refused."""
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"version": 6, "auth": {"disabled": True}}))
+    _run(config, secrets.token_urlsafe(18))
+    password = secrets.token_urlsafe(18)
+    assert _run(config, password) == "CHANGED"
+    htfile = tmp_path / "htpasswd"
+    htfile.write_text(f"admin:{_stored_hash(json.loads(config.read_text()))}\n")
+    assert subprocess.run([HTPASSWD, "-vb", str(htfile), "admin", password], capture_output=True).returncode == 0
+    assert _run(config, password) == "UNCHANGED"
 
 
 @needs_htpasswd
@@ -87,7 +102,9 @@ def test_the_daemon_rewritten_shape_reads_as_enabled(tmp_path):
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"version": 6, "auth": {
         "users": [{"name": "admin", "passwordBcrypt": base64.b64encode(b"$2y$10$x").decode()}]}}))
-    assert _run(config, secrets.token_urlsafe(18)) == "UNCHANGED"
+    assert _run(config, secrets.token_urlsafe(18)) == "CHANGED"  # a hash that verifies nothing
+    assert "disabled" not in json.loads(config.read_text())["auth"] or \
+        json.loads(config.read_text())["auth"]["disabled"] is False
 
 
 @needs_htpasswd

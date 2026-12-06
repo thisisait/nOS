@@ -2,7 +2,8 @@
 """Turn backrest's local auth ON in a daemon-owned config.json (seed-once file).
 
 Password on stdin. Re-hashing every run would churn (bcrypt salts randomly), so
-this is a no-op once the user exists. protojson OMITS `disabled: false`, so a
+this is a no-op while the stored hash verifies; a hash of another password (the v1 one
+after the v2 scheme, 2026-12-06) is rewritten. protojson OMITS `disabled: false`, so a
 MISSING key means auth is on — reading it as "off" would re-hash forever.
 """
 import argparse
@@ -12,15 +13,32 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
-def htpasswd_bcrypt(password: str) -> str:
+def _htpasswd() -> str:
     exe = shutil.which("htpasswd") or shutil.which("htpasswd", path="/usr/sbin:/usr/bin")
     if not exe:
         sys.exit("htpasswd not found (macOS: /usr/sbin; Linux: apt install apache2-utils)")
-    out = subprocess.run([exe, "-niBC", "10", "admin"], input=password + "\n",
+    return exe
+
+
+def htpasswd_bcrypt(password: str) -> str:
+    out = subprocess.run([_htpasswd(), "-niBC", "10", "admin"], input=password + "\n",
                          capture_output=True, text=True, check=True).stdout
     return out.strip().split(":", 1)[1]
+
+
+def verifies(stored_b64: str, password: str) -> bool:
+    try:
+        hashed = base64.b64decode(stored_b64 or "").decode()
+    except ValueError:
+        return False
+    with tempfile.NamedTemporaryFile("w", suffix=".htpasswd") as fh:  # 0600, removed on close
+        fh.write(f"admin:{hashed}\n")
+        fh.flush()
+        return subprocess.run([_htpasswd(), "-vi", fh.name, "admin"], input=password + "\n",
+                              capture_output=True, text=True).returncode == 0
 
 
 def main() -> None:
@@ -67,11 +85,13 @@ def main() -> None:
         cfg["plans"] = kept
     auth = cfg.get("auth") or {}
     users = auth.get("users") or []
-    if not seeded and not auth.get("disabled", False) and any(u.get("name") == args.user for u in users):
+    user = next((u for u in users if u.get("name") == args.user), None)
+    current = not auth.get("disabled", False) and user is not None and verifies(user.get("passwordBcrypt"), password)
+    if not seeded and current:
         print("UNCHANGED")
         return
 
-    if auth.get("disabled", False) or not any(u.get("name") == args.user for u in users):
+    if not current:
         users = [u for u in users if u.get("name") != args.user]
         users.append({"name": args.user,
                       "passwordBcrypt": base64.b64encode(htpasswd_bcrypt(password).encode()).decode()})
