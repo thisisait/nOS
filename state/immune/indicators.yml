@@ -367,6 +367,7 @@ not_indicators:
   skill-status.py: skill holders
   snapshot-status.py: the pre-converge snapshot
   stale-config-status.py: containers on replaced config (drift of its own, not foreign)
+  storage-status.py: storage kinds outside the estate vs their budgets (health)
   stuck-status.py: what stopped moving
   thalamus-status.py: the thalamus is up
   tissue-status.py: tissue declarations hold

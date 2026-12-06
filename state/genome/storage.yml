@@ -1,0 +1,39 @@
+# The storage genome: what nOS and its agents write OUTSIDE the estate, one kind per row with its
+# owner, budget and molt rule (row storage-genome-molt, measured 2026-12-06). The one list:
+# tools/storage-status.py measures it, `nos molt` sheds by it. `root` may use config vars and the
+# HOME fact; `entries` are globs under it (none = the root is one entry). A kind past its budget is red.
+#
+#   molt.age_days         an entry untouched this long goes (age_of: parent = its siblings' files count too)
+#   molt.keep_newest_per  service: the newest copy of each service stays at any age (one-way copies)
+#   molt.by: owner        another tool sheds it; nos molt only measures
+version: 1
+kinds:
+  claude-jobs-tmp:
+    owner: the Claude Code job harness (a job's scratch; state.json and timeline stay)
+    root: "{{ ansible_facts['env']['HOME'] }}/.claude/jobs"
+    entries: ["*/tmp"]
+    budget_gb: 5
+    molt: { age_days: 14, age_of: parent }
+  agent-transcripts:
+    owner: Claude Code (cleanupPeriodDays, default 30 days); memory/ beside them is never shed
+    root: "{{ ansible_facts['env']['HOME'] }}/.claude/projects"
+    budget_gb: 12
+    molt: { by: owner }
+  build-caches:
+    owner: the agents' cargo builds (CARGO_TARGET_DIR, tests/conftest.py)
+    root: "{{ ansible_facts['env']['HOME'] }}/.cache"
+    entries: ["nos-cargo*", "nos-linux-target"]
+    budget_gb: 15
+    molt: { age_days: 14 }
+  one-way-copies:
+    owner: tasks/one-way-upgrade-guard.yml (cold tars before a migration with no rollback)
+    root: "{{ one_way_upgrade_backup_dir }}"
+    entries: ["*.tar.gz"]
+    budget_gb: 20
+    molt: { age_days: 30, keep_newest_per: service }
+  exit-audit:
+    owner: the operator (blank-drill notes and KEAP copies, 2026-09)
+    root: "{{ ansible_facts['env']['HOME'] }}/nos-exit-audit"
+    entries: ["*"]
+    budget_gb: 3
+    molt: { age_days: 90 }

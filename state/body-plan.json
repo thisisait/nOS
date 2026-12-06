@@ -11,8 +11,8 @@
     "organ system": 13,
     "organism": 0,
     "habitat": 9,
-    "sense": 94,
-    "limb": 138,
+    "sense": 95,
+    "limb": 139,
     "memory": 53,
     "law": 57,
     "reflex": 54,
@@ -929,6 +929,10 @@
       "level": "limb",
       "kind": "effector"
     },
+    "effector:nos-molt": {
+      "level": "limb",
+      "kind": "effector"
+    },
     "effector:nos-ops-harness": {
       "level": "limb",
       "kind": "effector"
@@ -1738,6 +1742,10 @@
       "kind": "reader"
     },
     "reader:stale-config-status": {
+      "level": "sense",
+      "kind": "reader"
+    },
+    "reader:storage-status": {
       "level": "sense",
       "kind": "reader"
     },

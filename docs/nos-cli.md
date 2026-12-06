@@ -138,6 +138,16 @@ by patch (`git cherry`): branches land here by cherry-pick. It never removes the
 it runs from, a parent of a kept worktree, or a branch ref; an unreadable base exits 2 and removes nothing.
 Never `git worktree remove` by hand: it deletes every worktree nested inside the one removed.
 
+## `nos molt` — shed what grows outside the estate
+
+`nos molt` lists what the storage genome (`state/genome/storage.yml`) would shed: job scratch untouched for
+14 days, nOS build caches untouched for 14 days, one-way copies older than 30 days unless the newest of their
+service, exit-audit entries untouched for 90 days. Transcripts are Claude Code's to shed (`cleanupPeriodDays`).
+Anything a running process holds open is kept. `nos molt --confirm` removes the list, re-checking each entry
+(no symlink, inside its root, clear of nos_data_root, stacks_dir, restic_repo and ~/.nos); a protected path or
+open-file answer that does not resolve exits 2 and removes nothing. `tools/storage-status.py` shows each kind
+against its budget.
+
 ## `nos panic` — cut the edge of what a critical advisory hits
 
 `nos panic` (or `--plan`) reads the advisory patrol's kept report (`~/.nos/advisory/last.json`) and lists every
