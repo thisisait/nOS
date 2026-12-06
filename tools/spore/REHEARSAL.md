@@ -1,5 +1,8 @@
 # Spore rehearsal (no wipe)
 
+Before a host reinstall, `nos evacuate` calls this spore for the secrets and copies the rest in the
+open ([host-evacuation.md](../../docs/host-evacuation.md)); this page rehearses the spore alone.
+
 Prove a spore grows back before trusting it with a factory reset. Seal the spore again after every
 blank and right before the reset: a blank re-mints the secret master, so a spore sealed before it
 carries a key that opens nothing the reinstalled estate holds (rehearsal 11-04). Run these commands

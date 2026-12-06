@@ -11,6 +11,8 @@
 #   tools/spore/nos-spore.sh --to /Volumes/SSD1TB/nos-spore              # dry run: the inventory
 #   tools/spore/nos-spore.sh --to /Volumes/SSD1TB/nos-spore --confirm    # seal it (asks a passphrase)
 #     --accept-loss   seal although LOST rows exist (they are listed in the image's HOST file)
+#   tools/spore/nos-spore.sh --list   # the paths it seals, one per line (nos evacuate copies the rest)
+#   NOS_SPORE_PASSFILE=<file>         # rehearsals and tests only: hdiutil reads the passphrase from it
 #
 # Seal again after every blank and right before a reset: a blank re-mints the secret master.
 # EXPERIMENTAL (2026-11-03): review before a reset; it writes under --to, plus one line to
@@ -19,8 +21,8 @@
 set -euo pipefail
 export GIT_OPTIONAL_LOCKS=0  # the scan reads: git status must not refresh (write) any index
 
-usage="usage: $0 --to /Volumes/<disk>/<dir> [--projects DIR] [--confirm [--accept-loss]]"
-TO="" PROJECTS="$HOME/projects" CONFIRM=0 ACCEPT_LOSS=0
+usage="usage: $0 --to /Volumes/<disk>/<dir> [--projects DIR] [--confirm [--accept-loss]] | --list"
+TO="" PROJECTS="$HOME/projects" CONFIRM=0 ACCEPT_LOSS=0 LIST=0
 EST="${NOS_ESTATE_DIR:-$HOME/.nos/estate}"
 NOS_HOME="$HOME/.nos"
 while [ $# -gt 0 ]; do
@@ -29,18 +31,19 @@ while [ $# -gt 0 ]; do
     --projects) [ $# -ge 2 ] || { echo "$usage" >&2; exit 64; }; PROJECTS="${2%/}"; shift 2 ;;
     --confirm) CONFIRM=1; shift ;;
     --accept-loss) ACCEPT_LOSS=1; shift ;;
+    --list) LIST=1; shift ;;
     *) echo "$usage" >&2; exit 64 ;;
   esac
 done
-[ -n "$TO" ] || { echo "$usage" >&2; exit 64; }
-case "$TO" in /*) ;; *) echo "REFUSE: --to must be an absolute path" >&2; exit 64 ;; esac
+[ -n "$TO" ] || [ "$LIST" = 1 ] || { echo "$usage" >&2; exit 64; }
+[ "$LIST" = 1 ] || case "$TO" in /*) ;; *) echo "REFUSE: --to must be an absolute path" >&2; exit 64 ;; esac
 case "$PROJECTS/" in "$HOME"/*) ;; *) echo "REFUSE: --projects must be under \$HOME (germinate restores paths relative to it)" >&2; exit 64 ;; esac
 # The volume decides, not the path: '/Volumes/Macintosh HD/x' is the internal disk a reset wipes.
-anc="$TO"; while [ ! -d "$anc" ]; do anc="$(dirname "$anc")"; done
+[ "$LIST" = 1 ] || { anc="$TO"; while [ ! -d "$anc" ]; do anc="$(dirname "$anc")"; done
 vol="$(/bin/df -P "$anc" | awk 'NR==2{sub(/^.*%[ ]+/, ""); print}')"
 if ! diskutil info "$vol" 2>/dev/null | grep -qE '^ *(Internal: +No|Device Location: +External|Removable Media: +Removable)'; then
   echo "REFUSE: $TO is on volume '$vol', which diskutil does not report as external or removable" >&2; exit 64
-fi
+fi; }
 
 kb=0  # the image size estimate: everything that goes in, counted once
 add_kb() { kb=$((kb + $(du -sk "$1" | cut -f1))); }
@@ -62,24 +65,29 @@ for f in "$EST"/*.bak.yml; do
 done
 
 missing=0
-echo "== files (into the encrypted image)"
-for f in "${files[@]}" "${estate[@]}"; do
-  if [ -f "$f" ]; then printf '  %-8s %s\n' "$(du -h "$f" | cut -f1)" "${f/#$HOME/~}"; add_kb "$f"
-  else printf '  MISSING  %s\n' "${f/#$HOME/~}"; missing=$((missing + 1)); fi
-done
 # Home trees: SSH keys, and the mkcert CA every estate certificate chains to.
 homedirs=()
 [ -d "$HOME/.ssh" ] && homedirs+=("$HOME/.ssh")
 # OpenTofu state left the checkout for ~/.nos/tofu (2026-11-05); germinate places it back as a tree.
 [ -d "$NOS_HOME/tofu" ] && homedirs+=("$NOS_HOME/tofu")
-CAROOT=""
+CAROOT="" canote=""
 if command -v mkcert >/dev/null 2>&1; then
   CAROOT="$(mkcert -CAROOT)"
   case "$CAROOT/" in
-    "$HOME"/*) if [ -d "$CAROOT" ]; then homedirs+=("$CAROOT"); else printf '  none     %s (no mkcert CA on this Mac)\n' "${CAROOT/#$HOME/~}"; fi ;;
-    *) printf '  MISSING  %s (mkcert CAROOT outside $HOME: not carried)\n' "$CAROOT"; missing=$((missing + 1)) ;;
+    "$HOME"/*) if [ -d "$CAROOT" ]; then homedirs+=("$CAROOT"); else canote="$(printf '  none     %s (no mkcert CA on this Mac)' "${CAROOT/#$HOME/~}")"; fi ;;
+    *) canote="$(printf '  MISSING  %s (mkcert CAROOT outside $HOME: not carried)' "$CAROOT")"; missing=$((missing + 1)) ;;
   esac
 fi
+if [ "$LIST" = 1 ]; then
+  for f in "${files[@]}" "${estate[@]}" ${homedirs[@]+"${homedirs[@]}"}; do [ ! -e "$f" ] || echo "$f"; done
+  exit 0
+fi
+echo "== files (into the encrypted image)"
+for f in "${files[@]}" "${estate[@]}"; do
+  if [ -f "$f" ]; then printf '  %-8s %s\n' "$(du -h "$f" | cut -f1)" "${f/#$HOME/~}"; add_kb "$f"
+  else printf '  MISSING  %s\n' "${f/#$HOME/~}"; missing=$((missing + 1)); fi
+done
+[ -z "$canote" ] || echo "$canote"
 for d in ${homedirs[@]+"${homedirs[@]}"}; do printf '  %-8s %s/\n' "$(du -sh "$d" | cut -f1)" "${d/#$HOME/~}"; add_kb "$d"; done
 
 # ── 2. Repos: every branch, HEAD and worktree is recorded; a bundle where no remote holds the work ──
@@ -108,7 +116,9 @@ held() { [ -n "$(git -C "$1" for-each-ref --contains "$2" refs/heads)" ]; }
 
 echo "== repos under ${PROJECTS/#$HOME/~} and the estate"
 repos=() changes=() lost=()
-for g in "$PROJECTS"/*/.git "$EST/.git"; do
+gits=("$PROJECTS"/*/.git)
+[ "$(dirname "$EST")" = "$PROJECTS" ] || gits+=("$EST/.git")  # a checkout as the estate is scanned once
+for g in "${gits[@]}"; do
   [ -e "$g" ] || continue
   r="$(dirname "$g")"
   repo_facts "$r"
@@ -186,13 +196,14 @@ mkdir -p "$TO"
 IMG="$TO/nos-spore.sparsebundle"
 [ ! -e "$IMG" ] || { echo "REFUSE: $IMG exists; move it aside (a spore is never overwritten)" >&2; exit 3; }
 attached=""
+hd() { if [ -n "${NOS_SPORE_PASSFILE:-}" ]; then hdiutil "$@" -stdinpass < "$NOS_SPORE_PASSFILE"; else hdiutil "$@"; fi; }
 detach() { hdiutil detach "$1" >/dev/null || { echo "FAILED: could not detach $1; eject it in Finder before unplugging, and treat this spore as unsealed" >&2; exit 5; }; }
 trap '[ -z "$attached" ] || detach "$attached"' EXIT
 echo "Creating $IMG (AES-256, ${size_mb} MB). hdiutil asks for a NEW passphrase now."
-hdiutil create -size "${size_mb}m" -type SPARSEBUNDLE -fs APFS -encryption AES-256 -volname nos-spore "$IMG" >/dev/null
+hd create -size "${size_mb}m" -type SPARSEBUNDLE -fs APFS -encryption AES-256 -volname nos-spore "$IMG" >/dev/null
 MNT="$(mktemp -d /tmp/nos-spore.XXXXXX)"
 echo "Opening it (the same passphrase)."
-hdiutil attach "$IMG" -mountpoint "$MNT" -nobrowse >/dev/null; attached="$MNT"
+hd attach "$IMG" -mountpoint "$MNT" -nobrowse >/dev/null; attached="$MNT"
 umask 077
 mkdir -p "$MNT/nos" "$MNT/estate" "$MNT/trees" "$MNT/home" "$MNT/keap-tables"
 for f in "${files[@]}"; do cp -p "$f" "$MNT/nos/"; done
@@ -239,7 +250,7 @@ detach "$MNT"; attached=""
 # Read it back from the disk, not the page cache: a fresh read-only attach (the passphrase again).
 echo "Reading it back read-only (the same passphrase)."
 mkdir -p "$MNT"
-hdiutil attach "$IMG" -mountpoint "$MNT" -nobrowse -readonly >/dev/null; attached="$MNT"
+hd attach "$IMG" -mountpoint "$MNT" -nobrowse -readonly >/dev/null; attached="$MNT"
 (cd "$MNT" && shasum -a 256 -c --quiet MANIFEST.sha256) || { echo "FAILED: the image does not read back" >&2; exit 4; }
 detach "$MNT"; attached=""
 date -u +%Y-%m-%dT%H:%M:%SZ >> "$NOS_HOME/spore-seals.log"
