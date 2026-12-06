@@ -29,28 +29,42 @@
   failed_when: false
   no_log: true
 
-- name: "[pazny.bluesky_pds Post] Create admin account"
-  ansible.builtin.shell: >
-    {{ docker_bin }} compose -p infra exec -T bluesky-pds
-    goat pds admin account create
-    --pds-host http://localhost:3000
-    --admin-password "{{ bluesky_pds_admin_password }}"
-    --handle "{{ bluesky_pds_admin_handle }}"
-    --email "{{ bluesky_pds_admin_email }}"
-    --password "{{ bluesky_pds_admin_password }}" 2>&1
-  register: _pds_create
+# goat >= 0.2.5 refuses createAccount to any private address (SSRF guard;
+# "::1 is not a public IP address", CI 2026-12-06): speak XRPC directly.
+- name: "[pazny.bluesky_pds Post] Mint an invite code for the admin account"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.server.createInviteCode"
+    method: POST
+    url_username: admin
+    url_password: "{{ bluesky_pds_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: { useCount: 1 }
+  register: _pds_invite
   when:
     - _pds_health.status | default(0) == 200
     - bluesky_pds_admin_handle not in (_pds_accounts.stdout | default(''))
-  failed_when: false
-  changed_when: "'did:' in (_pds_create.stdout | default(''))"
+  no_log: true
+
+- name: "[pazny.bluesky_pds Post] Create admin account"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ bluesky_pds_port | default(2583) }}/xrpc/com.atproto.server.createAccount"
+    method: POST
+    body_format: json
+    body:
+      handle: "{{ bluesky_pds_admin_handle }}"
+      email: "{{ bluesky_pds_admin_email }}"
+      password: "{{ bluesky_pds_admin_password }}"
+      inviteCode: "{{ _pds_invite.json.code }}"
+  register: _pds_create
+  when: _pds_invite is not skipped
+  changed_when: _pds_create.status == 200
   no_log: true
 
 - name: "[pazny.bluesky_pds Post] Account creation result"
   ansible.builtin.debug:
-    msg: >-
-      {{ _pds_create.stdout | default('Skipped (account already exists or PDS unavailable)') }}
-  when: _pds_create is defined
+    msg: "{{ bluesky_pds_admin_handle }} -> {{ _pds_create.json.did }}"
+  when: _pds_create is not skipped
 
 # ── Reconverge admin password (idempotent) ─────────────────────────────
 - name: "[pazny.bluesky_pds Post] Reconverge admin account password"
