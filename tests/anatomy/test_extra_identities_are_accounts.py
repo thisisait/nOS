@@ -360,6 +360,11 @@ def test_the_converge_mints_once_revokes_the_undeclared_and_never_prints_the_lin
     fake.users[0]["last_login"] = None
     rc, out = run([INVITED])
     assert rc == 1 and "HELD" in out
+    # Signed in but never invited by us (switched to invite: true later): HELD (ruling 2026-12-07).
+    fake.users = [{"username": "jana", "last_login": "2026-12-10T10:00:00Z"}]
+    rc, out = run([{**INVITED, "name": "jana"}])
+    assert rc == 1 and "predates invite: true" in out and "jana" not in inv.enrolled(d)
+    assert "eva.k" in inv.enrolled(d), "the account made through our link was recorded"
     assert run([{**INVITED, "name": "bob", "tier": 1}])[0] == 1, "tier 1 refused by the tool too"
     # A 4xx is final (rc 1, not retried); a 5xx is transport (rc 2); an unreadable list deletes nothing.
     fake.users, fake.fail = [], {"/core/users/": 403}
@@ -398,5 +403,8 @@ def test_identity_status_reads_the_invite_state_from_authentik(monkeypatch):
     ]:
         answers.update({"/core/users/": {"results": users}, "/stages/invitation/invitations/": {"results": invs}})
         assert ids.invite_state("http://a/api/v3", {}, "eva.k").startswith(want), want
+    answers["/core/users/"] = {"results": [{"last_login": "2026-12-06T00:00:00Z"}]}
+    assert ids.invite_state("http://a/api/v3", {}, "eva.k", invited=set()).startswith("HELD"), "no link of ours made it"
+    assert ids.invite_state("http://a/api/v3", {}, "eva.k", invited={"eva.k"}).startswith("ACTIVE")
     answers.clear()
     assert ids.invite_state("http://a/api/v3", {}, "eva.k").startswith(ids.UNKNOWN), "unreadable is never a verdict"

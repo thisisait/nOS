@@ -292,15 +292,26 @@ def _pages(url: str, headers: dict) -> list | None:
     return None
 
 
-def invite_state(base: str, headers: dict, name: str, now: datetime | None = None) -> str:
+def came_by_link(folder: Path) -> set[str]:
+    """Names nos-invite.py invited: enrolled through a link (<dir>/enrolled) or holding one (<name>.url)."""
+    f = folder / "enrolled"
+    names = set(f.read_text().split()) if f.is_file() else set()
+    return names | {u.stem for u in folder.glob("*.url")} if folder.is_dir() else names
+
+
+def invite_state(base: str, headers: dict, name: str, now: datetime | None = None,
+                 invited: set[str] | None = None) -> str:
     """An invite: true person as Authentik holds them: ACTIVE (signed in), HELD (an account that
-    never signed in), INVITED (their converge invitation is live), else MISSING; unreadable = UNKNOWN."""
+    never signed in, or one no link of ours made: `invited`), INVITED (their converge invitation
+    is live), else MISSING; unreadable = UNKNOWN."""
     q = urllib.parse.quote
     users = _get(f"{base}/core/users/?username={q(name)}", headers)
     invs = _get(f"{base}/stages/invitation/invitations/?name={q(invite_label(name))}", headers)
     if not isinstance(users, dict) or not isinstance(invs, dict):
         return f"{UNKNOWN} (unreadable)"
     if users.get("results"):
+        if invited is not None and name not in invited:
+            return "HELD (the account predates invite: true; the converge refuses it)"
         return "ACTIVE" if users["results"][0].get("last_login") else "HELD (an account that never signed in)"
     now = now or datetime.now(timezone.utc)
     if any(i.get("name") == invite_label(name) and i.get("expires")
@@ -430,7 +441,8 @@ def main() -> int:
                 elif realm == "authentik" and ident.get("invite"):
                     marks.append(f"{realm}=" + invite_state(
                         f"http://127.0.0.1:{_port(merged, 'authentik_port', 9003)}/api/v3",
-                        {"Authorization": f"Bearer {secrets.get('authentik_bootstrap_token') or ''}"}, ident["name"]))
+                        {"Authorization": f"Bearer {secrets.get('authentik_bootstrap_token') or ''}"}, ident["name"],
+                        invited=came_by_link(Path.home() / ".nos" / "invites")))
                 elif ident["name"] in held:
                     marks.append(f"{realm}={OK}")
                 else:

@@ -4,8 +4,9 @@
   NOS_INVITES='[{"name": "jana", "email": "j@x", "tier": 2}]' AUTHENTIK_TOKEN=… \\
       tools/nos-invite.py --api http://127.0.0.1:9003/api/v3 --public https://auth.x --dir ~/.nos/invites
 
-Per person (tiers 2-4 only): an account that signed in → ACTIVE, no link; one
-that never did → HELD (exit 1: it may still carry a password nOS derived); a
+Per person (tiers 2-4 only): an account that came in through a link this tool
+minted (<dir>/enrolled) and signed in → ACTIVE, no link; any other account →
+HELD (exit 1: it may still carry a password nOS derived, ruling 2026-12-07); a
 live invitation with the same flow and fixed_data → its link is kept; otherwise
 a single-use invitation on nos-invite-t<tier> (blueprint 40) expiring in 72 h.
 Then every converge invitation (nos_identity.INVITE_PREFIX) and every
@@ -30,6 +31,7 @@ from nos_identity import INVITE_PREFIX, invite_label  # noqa: E402
 
 TTL_HOURS = 72   # ruling 2026-12-06: fixed, no knob
 INVITES = "/stages/invitation/invitations/"
+ENROLLED = "enrolled"   # who came in through our link; ~/.nos is backed up and restored with it
 
 
 class Refused(Exception):
@@ -58,6 +60,19 @@ def ours(call) -> list[dict]:
     return out
 
 
+def enrolled(folder: Path) -> set[str]:
+    """Names that enrolled through a link this tool minted (ENROLLED, one per line)."""
+    f = folder / ENROLLED
+    return set(f.read_text().split()) if f.is_file() else set()
+
+
+def _record(folder: Path, name: str) -> None:
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(folder / ENROLLED, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a") as f:
+        f.write(name + "\n")
+
+
 def invite(p: dict, call, public: str, folder: Path, now: datetime, held: list[dict]) -> tuple[str, str | None]:
     """(verdict, pk of the invitation to keep or None). `held` = ours() rows."""
     name, tier = p["name"], int(p["tier"])
@@ -65,11 +80,17 @@ def invite(p: dict, call, public: str, folder: Path, now: datetime, held: list[d
         raise Refused("tier 1 is never invited by link (ruling 2026-12-06)")
     users = call("GET", f"/core/users/?username={urllib.parse.quote(name)}")["results"]
     if users:
-        (folder / f"{name}.url").unlink(missing_ok=True)
+        link = folder / f"{name}.url"
+        if name not in enrolled(folder):
+            if not link.exists():   # ruling 2026-12-07: an account we never invited is refused
+                raise Refused("HELD — this account predates invite: true (it may carry a password nOS "
+                              "derived that nobody checks); remove it in Authentik and the next converge invites")
+            _record(folder, name)
+        link.unlink(missing_ok=True)
         if users[0].get("last_login"):
             return "ACTIVE — has signed in, no link", None
-        raise Refused("HELD — an account that never signed in exists (it may carry a password nOS "
-                      "derived); remove it in Authentik and the next converge invites")
+        raise Refused("HELD — an account that never signed in exists; remove it in Authentik "
+                      "and the next converge invites")
     slug = f"nos-invite-t{tier}"
     flows = call("GET", f"/flows/instances/?slug={slug}")["results"]
     if not flows:

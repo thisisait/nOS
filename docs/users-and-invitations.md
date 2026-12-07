@@ -213,9 +213,11 @@ deletes a single-use invitation as it opens); the next converge mints a new one.
 
 Limits: tier 1 (admins) is never invited by link (main.yml refuses it). An
 invited person is not a `unix` login, is not walked by the first-login pass,
-and has no derived password. A person who already has an account that never
-signed in (e.g. created before `invite: true`, on a derived password) reads
-`HELD` and fails the converge until you remove that account in Authentik.
+and has no derived password. Only an account made through a link the converge
+minted counts (they are listed in `~/.nos/invites/enrolled`). An account that
+already existed when you switched someone to `invite: true` may still carry a
+derived password, signed in or not: it reads `HELD` and fails the converge
+until you remove that account in Authentik; the next converge invites them.
 
 ## Pinned contracts (anatomy gates)
 
