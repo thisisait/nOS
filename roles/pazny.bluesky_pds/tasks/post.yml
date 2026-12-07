@@ -87,17 +87,6 @@
   failed_when: false
   no_log: true
 
-# A 4xx is our request's defect: fail with the PDS's words. A PLC outage is a
-# 5xx that leaves nothing behind: warn, the next converge retries
-# (operator 2026-12-06: a failed registration warns, never fatal).
-- name: "[pazny.bluesky_pds Post] Refuse a rejected admin account request"
-  ansible.builtin.fail:
-    msg: "createAccount {{ _pds_create.status }}: {{ (_pds_create.json | default({})).error | default('') }} {{ (_pds_create.json | default({})).message | default('') }}"
-  when:
-    - _pds_create is not skipped
-    - _pds_create.status >= 400
-    - _pds_create.status < 500
-
 # Red in the log, ignored=1 in the recap, task_failed in the Wing event stream:
 # visible, not green, not a failure (the pazny.thalamus WARN shape).
 - name: "[pazny.bluesky_pds Post] WARNING: admin account not registered"
@@ -109,8 +98,7 @@
       The next converge retries.
   when:
     - _pds_create is not skipped
-    - _pds_create.status != 200
-    - _pds_create.status < 400 or _pds_create.status >= 500
+    - _pds_create.status != 200   # any failure warns, 4xx included (operator 2026-12-06, 12-07)
   ignore_errors: true  # noqa: ignore-errors - a warning by ruling, counted as ignored in the recap
 
 - name: "[pazny.bluesky_pds Post] Account creation result"

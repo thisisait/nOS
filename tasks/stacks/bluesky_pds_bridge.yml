@@ -240,25 +240,6 @@
   failed_when: false
   no_log: true
 
-# A 4xx is our request's defect, except an invalid or taken handle/email. A 5xx
-# (PLC outage, nothing left behind) warns below (operator 2026-12-06).
-- name: "[PDS Bridge] Refuse rejected account requests"
-  ansible.builtin.fail:
-    msg: >-
-      createAccount refused {{ _pds_bridge_rejected | map(attribute='item.item.username') | join(', ') }}
-      (HTTP {{ _pds_bridge_rejected | map(attribute='status') | join(', ') }})
-  vars:
-    # A 4xx may carry no JSON body: read error/message through defaults, never by attribute.
-    _pds_bridge_rejected: >-
-      {%- set ns = namespace(r=[]) -%}
-      {%- for f in _pds_bridge_failed if 400 <= (f.status | default(0) | int) < 500 -%}
-        {%- set j = f.json if (f.json is defined and f.json is mapping) else {} -%}
-        {%- if (j.error | default('')) != 'InvalidHandle' and 'already taken' not in (j.message | default('') | string) -%}
-          {%- set ns.r = ns.r + [f] -%}
-        {%- endif -%}
-      {%- endfor -%}{{ ns.r }}
-  when: _pds_bridge_rejected | length > 0
-
 # ── 5. Summary ──────────────────────────────────────────────────────────────
 
 # Red in the log, ignored=1 in the recap, task_failed in the Wing event stream:
@@ -268,9 +249,17 @@
     msg: >-
       WARNING: no PDS account for
       {{ _pds_bridge_failed | map(attribute='item.item.username') | join(', ') }}
-      ({{ _pds_bridge_failed | map(attribute='status') | join(', ') }}; PLC {{ bluesky_pds_plc_url }};
+      ({{ _pds_bridge_errors }}; PLC {{ bluesky_pds_plc_url }};
       invite disabled: HTTP {{ _pds_bridge_invite_off.status | default('-') }}).
       The next converge retries.
+  vars:
+    # Any failure warns, 4xx included (operator 2026-12-07). A 4xx may carry no JSON body.
+    _pds_bridge_errors: >-
+      {%- set ns = namespace(r=[]) -%}
+      {%- for f in _pds_bridge_failed -%}
+        {%- set j = f.json if (f.json is defined and f.json is mapping) else {} -%}
+        {%- set ns.r = ns.r + [(f.status | default('no answer') | string) ~ ' ' ~ (j.error | default(''))] -%}
+      {%- endfor -%}{{ ns.r | map('trim') | join(', ') }}
   when: _pds_bridge_failed | length > 0
   ignore_errors: true  # noqa: ignore-errors - a warning by ruling, counted as ignored in the recap
 
