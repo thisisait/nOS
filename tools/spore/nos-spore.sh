@@ -53,13 +53,15 @@ add_kb() { kb=$((kb + $(du -sk "$1" | cut -f1))); }
 # ── 1. The files (each must exist; a missing one is named, never skipped silently) ──
 files=(
   "$NOS_HOME/secrets.yml"          # the secret master: every derived password
-  "$NOS_HOME/identity-map.yml"
   "$NOS_HOME/state.yml"
-  "$NOS_HOME/blank-runs.jsonl"
   "$NOS_HOME/nos-cli.env"
-  "$NOS_HOME/paperclip-board.token"
-  "$NOS_HOME/paperclip-ceo-invite.txt"
 )
+# Written only by an optional organ, a manual step or a blank: sealed when present, "none" when not.
+optional=()
+for f in "$NOS_HOME/identity-map.yml" "$NOS_HOME/blank-runs.jsonl" \
+         "$NOS_HOME/paperclip-board.token" "$NOS_HOME/paperclip-ceo-invite.txt"; do
+  if [ -f "$f" ]; then files+=("$f"); else optional+=("$f"); fi
+done
 # What tools/estate-adopt.sh --from carries: config, credentials, *.bak.yml.
 estate=("$EST/config.yml" "$EST/credentials.yml")
 for f in "$EST"/*.bak.yml; do
@@ -94,6 +96,7 @@ for f in "${files[@]}" "${estate[@]}"; do
   if [ -f "$f" ]; then printf '  %-8s %s\n' "$(du -h "$f" | cut -f1)" "${f/#$HOME/~}"; add_kb "$f"
   else printf '  MISSING  %s\n' "${f/#$HOME/~}"; missing=$((missing + 1)); fi
 done
+for f in ${optional[@]+"${optional[@]}"}; do printf '  none     %s (optional, not on this estate)\n' "${f/#$HOME/~}"; done
 for f in ${checkout[@]+"${checkout[@]}"}; do printf '  %-8s %s (the checkout'"'"'s own)\n' "$(du -h "$f" | cut -f1)" "${f/#$HOME/~}"; add_kb "$f"; done
 [ -z "$canote" ] || echo "$canote"
 for d in ${homedirs[@]+"${homedirs[@]}"}; do printf '  %-8s %s/\n' "$(du -sh "$d" | cut -f1)" "${d/#$HOME/~}"; add_kb "$d"; done
@@ -164,6 +167,7 @@ done
 # A directory under the projects dir that is no git repo is not carried: named, never skipped.
 carried() { local c; while IFS= read -r c; do [ -n "$c" ] || continue; case "$1/" in "$c"/*) return 0 ;; esac; done <<< "${NOS_SPORE_CARRIED:-}"; return 1; }
 for d in "$PROJECTS"/*; do
+  [ -e "$d" ] || continue   # an empty projects dir leaves the glob unexpanded
   [ -e "$d/.git" ] && continue
   if carried "$d"; then echo "  open   ${d/#$HOME/~}: not a git repo, copied in the open by nos evacuate"; continue; fi
   lost+=("${d/#$HOME/~}: not a git repo ($(du -sh "$d" 2>/dev/null | cut -f1)), not carried"); echo "  LOST   ${lost[${#lost[@]}-1]}"
@@ -179,7 +183,8 @@ echo "== backup (service data is restored from it, not carried here)"
 last="$(python3 "$(dirname "$0")/backup-fresh.py" 2>/dev/null || echo "?unreadable")"
 repo="$(grep -E '^restic_repo:' "$EST/config.yml" 2>/dev/null | sed 's/^restic_repo: *//; s/"//g' || true)"
 echo "  last backup run: ${last} h ago; restic repo: ${repo:-not set in config.yml}"
-lastblank="$(tail -1 "$NOS_HOME/blank-runs.jsonl" 2>/dev/null | sed -n 's/.*"started": *"\([^"]*\)".*/\1/p')"
+# Never blanked = no file: tail's failure must not end the run under pipefail (it did, silently).
+lastblank="$( { tail -1 "$NOS_HOME/blank-runs.jsonl" 2>/dev/null || true; } | sed -n 's/.*"started": *"\([^"]*\)".*/\1/p')"
 echo "  last blank: ${lastblank:-none recorded} (a spore sealed before it holds a secret master that no longer opens this estate)"
 stale=0 restic=ok
 if [ "${last#\?}" != "$last" ] || [ "$last" -ge 6 ]; then echo "  STALE: ${last}: every source green and < 6 h, backup-verify green and <= 8 d; run the backup (and backup-verify), then seal"; stale=1; fi
