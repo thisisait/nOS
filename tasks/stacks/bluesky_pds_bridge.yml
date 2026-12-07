@@ -248,10 +248,15 @@
       createAccount refused {{ _pds_bridge_rejected | map(attribute='item.item.username') | join(', ') }}
       (HTTP {{ _pds_bridge_rejected | map(attribute='status') | join(', ') }})
   vars:
+    # A 4xx may carry no JSON body: read error/message through defaults, never by attribute.
     _pds_bridge_rejected: >-
-      {{ _pds_bridge_failed | selectattr('status', 'ge', 400) | selectattr('status', 'lt', 500)
-         | rejectattr('json.error', 'equalto', 'InvalidHandle')
-         | rejectattr('json.message', 'search', 'already taken') | list }}
+      {%- set ns = namespace(r=[]) -%}
+      {%- for f in _pds_bridge_failed if 400 <= (f.status | default(0) | int) < 500 -%}
+        {%- set j = f.json if (f.json is defined and f.json is mapping) else {} -%}
+        {%- if (j.error | default('')) != 'InvalidHandle' and 'already taken' not in (j.message | default('') | string) -%}
+          {%- set ns.r = ns.r + [f] -%}
+        {%- endif -%}
+      {%- endfor -%}{{ ns.r }}
   when: _pds_bridge_rejected | length > 0
 
 # ── 5. Summary ──────────────────────────────────────────────────────────────
