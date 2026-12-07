@@ -12,7 +12,7 @@
     "organism": 0,
     "habitat": 9,
     "sense": 95,
-    "limb": 139,
+    "limb": 140,
     "memory": 53,
     "law": 57,
     "reflex": 54,
@@ -926,6 +926,10 @@
       "kind": "effector"
     },
     "effector:nos-image-cache": {
+      "level": "limb",
+      "kind": "effector"
+    },
+    "effector:nos-invite": {
       "level": "limb",
       "kind": "effector"
     },
