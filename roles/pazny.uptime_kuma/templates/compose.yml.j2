@@ -31,6 +31,8 @@ services:
       # declaring it here is the whole fix, and it is declarative rather than a
       # one-time hand-click, which is what makes a blank reproduce.
       UPTIME_KUMA_DB_TYPE: "sqlite"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # unrouted host organs (Bone, Cortex, Traefik ping)
     ports:
       - "127.0.0.1:{{ uptime_kuma_port | default(3001) }}:3001"
     volumes:

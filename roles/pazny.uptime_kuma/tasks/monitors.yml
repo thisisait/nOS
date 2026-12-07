@@ -243,7 +243,7 @@
       name: "{{ svc.id | replace('_', ' ') | title }}"
       type: "http"
       url: >-
-        {{ 'http://127.0.0.1:' ~ _port ~ _tpl_path if _unrouted
+        {{ 'http://host.docker.internal:' ~ _port ~ _tpl_path if _unrouted
            else 'http://' ~ (_cu.svc | default(svc.id | replace('_', '-'))) ~ ':' ~ _cu.port ~ _hc_path if _fabric
            else 'https://' ~ _domain ~ _hc_path }}
       interval: 60
@@ -311,26 +311,30 @@
     - _domain | trim | length > 0
 
 # ── Database / infra TCP probes ─────────────────────────────────────────────
+# Kuma runs in a container: 127.0.0.1 is Kuma itself. These 7 monitors read DOWN
+# from 2026-11-16 to 2026-12-07 and never once UP. Databases by service name on
+# the shared net (container port); host organs via host.docker.internal.
 - name: "[pazny.uptime_kuma] Append MariaDB TCP monitor"
   ansible.builtin.set_fact:
-    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'MariaDB TCP', 'type': 'tcp', 'hostname': '127.0.0.1', 'port': mariadb_port | default(3306), 'interval': 60, 'maxretries': 2, 'tags': ['infra', 'db']}] }}"
+    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'MariaDB TCP', 'type': 'tcp', 'hostname': 'mariadb', 'port': 3306, 'interval': 60, 'maxretries': 2, 'tags': ['infra', 'db']}] }}"
   when: install_mariadb | default(false) | bool
 
 - name: "[pazny.uptime_kuma] Append PostgreSQL TCP monitor"
   ansible.builtin.set_fact:
-    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'PostgreSQL TCP', 'type': 'tcp', 'hostname': '127.0.0.1', 'port': postgresql_port | default(5432), 'interval': 60, 'maxretries': 2, 'tags': ['infra', 'db']}] }}"
+    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'PostgreSQL TCP', 'type': 'tcp', 'hostname': 'postgresql', 'port': 5432, 'interval': 60, 'maxretries': 2, 'tags': ['infra', 'db']}] }}"
   when: install_postgresql | default(false) | bool
 
 - name: "[pazny.uptime_kuma] Append Redis TCP monitor"
   ansible.builtin.set_fact:
-    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'Redis TCP', 'type': 'tcp', 'hostname': '127.0.0.1', 'port': redis_port | default(6379), 'interval': 60, 'maxretries': 2, 'tags': ['infra', 'db']}] }}"
+    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'Redis TCP', 'type': 'tcp', 'hostname': 'redis', 'port': 6379, 'interval': 60, 'maxretries': 2, 'tags': ['infra', 'db']}] }}"
   # `redis_docker` is the declared toggle; `install_redis` exists in no config
   # layer, so this monitor was never once appended.
   when: redis_docker | bool
 
 - name: "[pazny.uptime_kuma] Append Nginx HTTPS loopback monitor"
   ansible.builtin.set_fact:
-    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'Nginx HTTPS', 'type': 'http', 'url': 'https://127.0.0.1/', 'interval': 60, 'maxretries': 2, 'ignore_tls': true, 'accepted_statuscodes': ['200-299', '301', '302', '404'], 'tags': ['infra', 'proxy']}] }}"
+    _kuma_spec_monitors: "{{ _kuma_spec_monitors + [{'name': 'Nginx HTTPS', 'type': 'http', 'url': 'https://host.docker.internal/', 'interval': 60, 'maxretries': 2, 'ignore_tls': true, 'accepted_statuscodes': ['200-299', '301', '302', '404'], 'tags': ['infra', 'proxy']}] }}"
+  when: install_nginx | default(false) | bool   # else :443 is Traefik's, watched as Traefik
 
 # ── Optional: Docker container healthcheck pass-through ────────────────────
 # Requires Uptime Kuma to reach the Docker socket. Disabled by default
