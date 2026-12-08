@@ -232,14 +232,14 @@ def osv_affected_holds(v: str, affected: dict) -> bool:
 
 
 def osv_affected_match(v: str, affected: dict) -> dict | None:
-    """One OSV `affected` entry: its explicit versions, then its ranges' events.
+    """One OSV `affected` entry: its ranges' events, then its explicit versions.
 
     Events read in order: each `introduced` opens an interval that the next
     `fixed` (exclusive) or `last_affected` (inclusive) closes. GIT ranges carry
     commits, not versions, and are skipped. Returns the interval that matched.
     """
-    if v in (affected.get("versions") or []):
-        return {"range": f"= {v} (listed)", "fixed": None}
+    # The list goes last: a listed version inside a fixed range keeps its fix (jupyterlab 4.6.3, 2026-12-08).
+    listed = v in (affected.get("versions") or [])
     for r in affected.get("ranges") or []:
         if r.get("type") == "GIT":
             continue
@@ -257,7 +257,7 @@ def osv_affected_match(v: str, affected: dict) -> dict | None:
                 start = None
         if start is not None and in_range(v, introduced=start):
             return {"range": _fmt_range(start), "fixed": None}
-    return None
+    return {"range": f"= {v} (listed)", "fixed": None} if listed else None
 
 
 # --- inventory ---------------------------------------------------------------
