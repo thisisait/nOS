@@ -125,7 +125,7 @@
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab
     exec -T --user www-data wordpress wp plugin install daggerhart-openid-connect-generic
-    --activate --allow-root
+    --version={{ wordpress_oidc_plugin_version }} --activate --allow-root
   when:
     - install_authentik | default(false)
     - _wp_container.stdout | default('') | length > 0
@@ -133,6 +133,24 @@
   register: _wp_oidc_install
   changed_when: "'Plugin installed successfully' in (_wp_oidc_install.stdout | default(''))"
   failed_when: false
+
+# install is a no-op on a present plugin, so 3.11.3 stayed for months (REM-402/416).
+# Loud on purpose: an IdP plugin below its pin is a security fault, not a warning.
+- name: "[pazny.wordpress Post] Hold openid-connect-generic at its pin"
+  ansible.builtin.shell: >
+    set -e;
+    v=$({{ docker_bin }} compose -p iiab exec -T --user www-data wordpress
+    wp plugin get daggerhart-openid-connect-generic --field=version --allow-root);
+    [ "$v" = "{{ wordpress_oidc_plugin_version }}" ] && exit 0;
+    {{ docker_bin }} compose -p iiab exec -T --user www-data wordpress
+    wp plugin install daggerhart-openid-connect-generic --version={{ wordpress_oidc_plugin_version }}
+    --force --activate --allow-root;
+    echo "PINNED $v -> {{ wordpress_oidc_plugin_version }}"
+  register: _wp_oidc_pin
+  changed_when: "'PINNED' in (_wp_oidc_pin.stdout | default(''))"
+  when:
+    - install_authentik | default(false)
+    - _wp_container.stdout | default('') | length > 0
 
 # ── Verify OIDC plugin is ACTUALLY active (loud — NO failed_when) ───────
 # The install task above carries failed_when:false (idempotent re-run), which

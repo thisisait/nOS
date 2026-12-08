@@ -825,6 +825,7 @@ redis_version: "8.10.3"                  # 8.10.2 MULTI-after-ACL-revoke bypass,
 # ==============================================================================
 # (the rest of this section is a config.d layer)
 wordpress_version: "7.1.5"              # 7.1.5 security release (2026-11-18: SQLi in WP_Meta_Query + Customizer, unauth stored XSS, XML-RPC DoS). Prior 7.1.4.
+wordpress_oidc_plugin_version: "3.11.7"   # daggerhart-openid-connect-generic; 3.11.3 never updated (REM-402/416); 3.11.4-3.11.5 = GHSA-wf5x-4hv8-m3hw
 
 # ==============================================================================
 # IIAB – NEXTCLOUD

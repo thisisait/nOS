@@ -70,7 +70,11 @@ add_action('init', function () {
         'identify_with_username'    => 1,
         'state_time_limit'          => 180,
         'token_refresh_enable'      => 1,
-        'link_existing_users'       => 1,
+        // Accounts already linked resolve by their stored identity; 0 keeps a
+        // claimed name (or 'Admin' vs 'admin', REM-414/416) off local accounts.
+        'link_existing_users'       => 0,
+        'link_unverified_users'     => 0,
+        'enable_pkce'               => 1,
         'create_if_does_not_exist'  => 1,
         'redirect_user_back'        => 1,
         'redirect_on_logout'        => 1,
