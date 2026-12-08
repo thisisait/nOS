@@ -256,19 +256,21 @@
       - sh
       - -c
       - "grep -h -E '^(rtpstart|rtpend|local_net|external_media_address)=' /etc/asterisk/rtp.conf /etc/asterisk/pjsip.conf"
-  register: _pbx_loaded
+  register: _pbx_reread   # a skipped task's register would wipe _pbx_loaded (Bonus voip red)
   changed_when: false
   when: _pbx_restarted is changed
 
 - name: "[pazny.mikopbx Post] Asterisk must run the declared media config (no silent green)"
   ansible.builtin.assert:
     that:
-      - ('rtpstart=' ~ (mikopbx_rtp_start | default(10000))) in _pbx_loaded.stdout
-      - ('rtpend=' ~ (mikopbx_rtp_end | default(10100))) in _pbx_loaded.stdout
-      - (mikopbx_external_ip | default('') | length == 0) or (('external_media_address=' ~ mikopbx_external_ip) in _pbx_loaded.stdout)
-      - not (_pbx_is_mac | bool) or ('local_net=' not in _pbx_loaded.stdout)
+      - ('rtpstart=' ~ (mikopbx_rtp_start | default(10000))) in _pbx_now
+      - ('rtpend=' ~ (mikopbx_rtp_end | default(10100))) in _pbx_now
+      - (mikopbx_external_ip | default('') | length == 0) or (('external_media_address=' ~ mikopbx_external_ip) in _pbx_now)
+      - not (_pbx_is_mac | bool) or ('local_net=' not in _pbx_now)
     fail_msg: >-
-      Asterisk inside {{ _pbx_container }} loaded: {{ _pbx_loaded.stdout | default('') }}
+      Asterisk inside {{ _pbx_container }} loaded: {{ _pbx_now | default('') }}
       — expected rtp {{ mikopbx_rtp_start | default(10000) }}-{{ mikopbx_rtp_end | default(10100) }},
       external_media_address={{ mikopbx_external_ip }}{{ ' and no local_net (macOS)' if _pbx_is_mac | bool else '' }}.
       Phones would get the container IP in SDP: SIP registers, calls have no audio.
+  vars:
+    _pbx_now: "{{ ((_pbx_reread if _pbx_restarted is changed else _pbx_loaded).stdout) | default('') }}"
