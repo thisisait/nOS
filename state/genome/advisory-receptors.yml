@@ -78,6 +78,7 @@ receptors:
 
   # --- iiab and services ---
   wordpress_version: {tech: wordpress, product: "WordPress"}
+  wordpress_oidc_plugin_version: {github: oidc-wp/openid-connect-generic}
   nextcloud_version: {github: nextcloud/security-advisories, floating: "a major series (33); the image patch is not in the pin"}
   kiwix_version: {github: kiwix/kiwix-tools}
   maps_tileserver_version: {github: maptiler/tileserver-gl}
