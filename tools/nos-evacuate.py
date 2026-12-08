@@ -8,8 +8,9 @@ Row host-evacuation (operator 2026-12-06). Two parts, one destination:
                  and the rest `--list` names.
   <dest>/home/   everything else, copied in the open: tasks/removal-set.yml `_uninstall_source`
                  rendered against the layers and this $HOME (a path on another volume is only named),
-                 ~/agents, ~/.cache/nos-roadmap-loop, ~/nos-exit-audit, the seed repo (NOS_SEED_DIR)
-                 and the source of every installed apps/*.yml whose image has no registry.
+                 ~/agents, ~/.cache/nos-roadmap-loop, ~/nos-exit-audit, the seed repo (NOS_SEED_DIR),
+                 every non-git entry directly under ~/projects, and the source of every
+                 installed apps/*.yml whose image has no registry.
 
   nos evacuate <dest>             dry run: the spore's inventory and unmet preconditions, each open source
   nos evacuate <dest> --confirm   backup.sh (once per dest; --backup reruns it), seal the spore (again only
@@ -216,7 +217,10 @@ def plan(home: Path, given: dict[str, str], sealed: list[Path]) -> tuple[list[tu
     else:
         notes.append(f"mkcert CA: tenant_domain {tenant} is public, no local CA to keep")
     apps = app_sources(c, home, given)
-    srcs = [seed, *(s for _, _, s, _ in apps if s)]
+    # A non-git entry under ~/projects rides the open copy (operator 2026-12-08): no bundle carries it.
+    proj = home / "projects"
+    loose = [p for p in sorted(proj.glob("*")) if not (p / ".git").exists()] if proj.is_dir() else []
+    srcs = [seed, *loose, *(s for _, _, s, _ in apps if s)]
     for p in [*paths, *map(str, srcs)]:
         if "{{" in p or not p.startswith("/"):
             raise Refuse(f"a path did not render (an undefined variable): {p}")

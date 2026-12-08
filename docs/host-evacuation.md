@@ -31,9 +31,9 @@ The spore seals only when all of these hold. The dry run names each one that doe
 to meet it; `--confirm` then refuses with exit 2 before it writes anything.
 
 - **Every file it seals exists** (a `MISSING` row): it never seals a partial set.
-- **No LOST row**, or `--accept-loss`: a directory under `~/projects` that is no git repo, a
-  worktree with uncommitted changes, a detached commit no branch holds. A directory this tool copies
-  in the open (`~/projects/default`, which nOS creates) is not LOST; the spore prints it as `open`.
+- **No LOST row**, or `--accept-loss`: a worktree with uncommitted changes, a detached commit no
+  branch holds. Every entry directly under `~/projects` that is no git repo is copied in the open
+  (build output pruned) and the spore prints it as `open`, not LOST (operator 2026-12-08).
 - **`restic_repo` is set in `config.yml` and reachable**: service data lives in the restic repo,
   not in the spore ([backup-architecture.md](backup-architecture.md); `config.yml` is yours).
 - **A green backup under 6 h old and a green restore drill under 8 days old.** `--confirm` runs
