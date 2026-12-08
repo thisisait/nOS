@@ -33,6 +33,9 @@ add_action('init', function () {
     // 3.11 validates `iss`; unset, it guesses the host from endpoint_login and
     // refuses Authentik's per-app issuer — every SSO login failed (2026-10-01).
     $issuer        = getenv('WP_OIDC_ISSUER') ?: '';
+    // 3.11.3 checks the ID token signature only against a JWKS; unset, it warns
+    // and 3.12.0 refuses every login (operator saw the notice 2026-12-08).
+    $ep_jwks       = getenv('WP_OIDC_ENDPOINT_JWKS') ?: '';
     $scope         = getenv('WP_OIDC_SCOPE') ?: 'openid profile email';
     $login_type    = getenv('WP_OIDC_LOGIN_TYPE') ?: 'auto'; // auto | button
     $identity_key  = getenv('WP_OIDC_IDENTITY_KEY') ?: 'preferred_username';
@@ -53,6 +56,7 @@ add_action('init', function () {
         'endpoint_token'            => $ep_token,
         'endpoint_end_session'      => $ep_logout,
         'issuer'                    => $issuer,
+        'endpoint_jwks'             => $ep_jwks,
         'identity_key'              => $identity_key,
         'no_sslverify'              => 0,
         'http_request_timeout'      => 5,
