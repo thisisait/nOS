@@ -818,7 +818,7 @@ geo_cache_dir: "{{ artifact_cache_dir }}/geo"
 # IS the consumer list, so redis_docker false means nothing wanted Redis at all.
 # ==============================================================================
 # (the rest of this section is a config.d layer)
-redis_version: "8.10.3"                  # 8.10.2 MULTI-after-ACL-revoke bypass, 8.10.3 cluster-bus PUBLISH heap overflow. Prior REM-216 8.10.1, REM-103 off EOL 8.0.
+redis_version: "8.10.5"                  # 8.10.5 ACL-revoked client ran as default (2026-12-08), 8.10.3 cluster-bus PUBLISH heap overflow. Prior REM-216 8.10.1, REM-103 off EOL 8.0.
 
 # ==============================================================================
 # IIAB – WORDPRESS
@@ -974,7 +974,7 @@ jupyterhub_domain: "jupyter{{ _host_alias_seg | default('') }}.{{ tenant_domain 
 jupyterhub_port: 8010
 # Pins: the Hub, Lab and kernel share one root-owned venv every user can exec.
 jupyterhub_version: "6.0.0"
-jupyterlab_version: "4.6.3"
+jupyterlab_version: "4.6.7"     # 4.6.4 fixes GHSA-6966 XSS, GHSA-3325 + 4 more (OSV, 2026-10-01)
 jupyterhub_ipykernel_version: "7.3.0"
 jupyterhub_oauthenticator_version: "17.4.0"
 jupyterhub_systemdspawner_version: "1.0.2"
