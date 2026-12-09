@@ -12,16 +12,21 @@ which leads with '-'. A FIXTURE that begins a token (after whitespace, a list
 item, a flow-list comma) fails unless a bare `--` precedes it. `--opt=value`,
 attached `-p<pw>`, URLs, env/YAML values, headers and SQL strings never begin
 a token. Reviewed exceptions are named below with their reason; a stale one fails.
+
+NOT SEEN by the scan: image entrypoints (nextcloud's `occ maintenance:install
+--admin-pass "$X"`, influx's `--password "$X"`), `item.*` loop hops, and Python
+that builds an argv; seed.py's bootstrap is pinned by the last test instead.
 """
 from __future__ import annotations
 
+import importlib.util
 import re
+import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = "-FAKE_derived_secret"
-ROOTS = ["main.yml", "tasks", "roles", "templates", "handlers", "apps",
-         "files/anatomy/plugins", "files/anatomy/agents"]
+ROOTS = ["main.yml", "tasks", "roles", "templates", "apps", "files", "upgrades", "tools", "modules", "state"]
 SUFFIXES = {".yml", ".yaml", ".j2", ".sh"}
 DEFAULT_LAYERS = ["default.credentials.yml", "default.config.yml", "config.d/*.yml", "roles/*/defaults/main.yml"]
 
@@ -37,6 +42,8 @@ SAFE = {
         "a Python string literal in the config, not an argv",
     ("tasks/stacks/authentik_service_post.yml", "_gitea_oauth_fp: >- | " + FIXTURE):
         "set_fact of a sha256 fingerprint, not an argv",
+    ("roles/pazny.postgresql/tasks/post.yml", "loop: >- | " + FIXTURE):
+        "loop of user/pass rows, each read as '{{ item.pass }}' inside a SQL literal",
 }
 # Consumers that offer no `=` form, no `--`, no env or stdin: reported, not fixed.
 UNGUARDABLE = {
@@ -67,7 +74,8 @@ def _render(text: str, lead: re.Pattern) -> str:
     def sub(m: re.Match) -> str:
         expr = m.group()
         head = expr[2:].lstrip(" (\n")
-        return (FIXTURE if lead.match(head) else "x") + "\n" * expr.count("\n")
+        hit = lead.match(head) or "default(nos_derived_secrets." in expr
+        return (FIXTURE if hit else "x") + "\n" * expr.count("\n")
     return re.sub(r"\{\{.*?\}\}", sub, text, flags=re.S)
 
 
@@ -78,7 +86,7 @@ def _hits():
     for root in ROOTS:
         p = REPO / root
         for f in [p] if p.is_file() else sorted(p.rglob("*")):
-            if not f.is_file() or f.suffix not in SUFFIXES or "/tests/" in str(f):
+            if not f.is_file() or f.suffix not in SUFFIXES or re.search(r"/(tests|node_modules|\.svelte-kit)/", str(f)):
                 continue
             rel = str(f.relative_to(REPO))
             lines = _render(f.read_text(encoding="utf-8", errors="replace"), lead).splitlines()
@@ -91,8 +99,8 @@ def _hits():
                     if b and not b[-1].isspace() and b[-1] not in "[,":
                         continue  # glued: --opt=, -p, a URL, a quote-joined word
                     prev = b.rstrip()
-                    if prev.endswith(":") or re.search(r"(\bBearer|\bBasic|\bToken|\bPASSWORD|\s--)$", prev):
-                        continue  # YAML/JSON value, auth header, SQL literal, after a bare --
+                    if prev.endswith((":", "=")) or re.search(r"(\bBearer|\bBasic|\bToken|\bPASSWORD|\s--)$", prev):
+                        continue  # YAML/JSON/HCL value, auth header, SQL literal, after a bare --
                     yield rel, n, lines[n - 2].strip() + " | " + line.strip()
 
 
@@ -112,3 +120,14 @@ def test_every_exception_still_names_a_live_site():
     seen = {k for rel, _, line in _hits() for k in [_exempt(rel, line, SAFE), _exempt(rel, line, UNGUARDABLE)] if k}
     stale = sorted((set(SAFE) | set(UNGUARDABLE)) - seen)
     assert not stale, f"exception no longer matches any site, remove it: {stale}"
+
+
+def test_infisical_bootstrap_glues_the_password_to_its_flag(monkeypatch):
+    spec = importlib.util.spec_from_file_location("seed", REPO / "roles/pazny.infisical/files/seed.py")
+    seed = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(seed)
+    seen = []
+    monkeypatch.setattr(seed.subprocess, "run", lambda cmd, **_: seen.append(cmd) or
+                        subprocess.CompletedProcess(cmd, 1, "", "stub"))
+    seed._run_bootstrap("x.local", "a@x.local", FIXTURE, "nos")
+    assert seen and not [t for t in seen[0] if t.startswith(FIXTURE)], seen
