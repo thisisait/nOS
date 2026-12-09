@@ -10,6 +10,16 @@
 # called AFTER `docker compose up iiab --wait`.
 # ==============================================================================
 
+# Each minor migrates webui.db on first boot with no down step (0.12.0 notes:
+# "back up your database ... before upgrading"): rollback is this cold copy.
+- name: "[pazny.open_webui] One-way upgrade guard"
+  ansible.builtin.import_tasks: ../../../tasks/one-way-upgrade-guard.yml  # relative: ansible-lint cannot evaluate playbook_dir
+  vars:
+    owg_name: openwebui
+    owg_service: open-webui
+    owg_pin: "{{ openwebui_version }}"
+    owg_data_dir: "{{ openwebui_data_dir }}"
+
 - name: "[pazny.open_webui] Ensure data and log directories exist"
   ansible.builtin.file:
     path: "{{ item }}"
