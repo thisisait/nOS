@@ -73,6 +73,7 @@ LOCKFILES = {
 }
 
 GITHUB = "https://api.github.com/repos/{repo}/security-advisories?per_page=100&page={page}"
+GITHUB_RELEASES = "https://api.github.com/repos/{repo}/releases?per_page=100&page={page}"
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 OSV_VULN = "https://api.osv.dev/v1/vulns/{id}"
 CVE_NOW = "https://cve.now/api/v1/entries/{id}"
@@ -388,9 +389,9 @@ NEXT: dict[str, str | None] = {}
 
 # --- sources -----------------------------------------------------------------
 
-def _github_advisories(repo: str, get) -> list[dict]:
+def _github_advisories(repo: str, get, template: str = GITHUB) -> list[dict]:
     rows: list[dict] = []
-    url = GITHUB.format(repo=repo, page=1)
+    url = template.format(repo=repo, page=1)
     for _ in range(GITHUB_MAX_PAGES):
         batch = get(url)
         if not isinstance(batch, list):
@@ -452,9 +453,47 @@ def _match_github(version: str, advisories: list[dict]) -> tuple[list[dict], lis
             hits.append({"id": a.get("ghsa_id"), "cve": a.get("cve_id"),
                          "severity": a.get("severity"), "range": v["vulnerable_version_range"],
                          "fixed": (v.get("patched_versions") or None) if patched else None, "package": pkg.get("name"),
-                         "ecosystem": pkg.get("ecosystem"), "url": a.get("html_url"), "open": open_})
+                         "ecosystem": pkg.get("ecosystem"), "url": a.get("html_url"), "open": open_,
+                         "tbd": _TBD.fullmatch(str(v.get("patched_versions") or "")) is not None})
             break
     return hits, unreadable
+
+
+def _fixed_by_release_notes(version: str, hits: list[dict], releases: list[dict]) -> tuple[list[dict], list[str]]:
+    """Open "TBD" hits read against the repo's release notes (row advisory-tbd-reads-release-notes).
+
+    The pin's line is major.minor. The earliest release on it whose notes name the CVE/GHSA id is
+    the fix; with none on the line, a line whose literal .0 shipped after the first release naming
+    it (any line) branched with the fix. A TBD no release names stays open. -> (hits, notes)."""
+    key = parse_version(version)
+    line = key[0][:2]
+    rel = []
+    for r in releases:
+        if not isinstance(r, dict) or r.get("draft") or r.get("prerelease") or not r.get("published_at"):
+            continue  # "8.8-m03" parses as 8.8.0: only the API's flag says it is no release
+        try:
+            rel.append((parse_version(r.get("tag_name") or ""), str(r.get("published_at") or ""),
+                        str(r.get("tag_name")), str(r.get("body") or "")))
+        except ValueError:
+            continue
+    dot0 = sorted((x for x in rel if x[0][0] == line + (0,) * 4), key=lambda x: x[1])
+    kept, notes = [], []
+    for h in hits:
+        ids = [i for i in (h.get("id"), h.get("cve")) if i]
+        named = [x for x in rel if any(re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", x[3], re.I) for i in ids)]
+        own = sorted(x for x in named if x[0][0][:2] == line)
+        if not (h.get("open") and h.get("tbd")) or not named or (not own and not dot0):
+            kept.append(h)
+        elif own and key < own[0][0]:
+            kept.append({**h, "fixed": f"{own[0][2]} (release notes)", "open": False})
+        elif own:
+            notes.append(f"{h['id']} fixed {own[0][2]} (release notes)")
+        elif dot0[0][1] > min(x[1] for x in named):
+            first = min(named, key=lambda x: x[1])[2]
+            notes.append(f"{h['id']} fixed {dot0[0][2]} (release notes: {first} predates the line)")
+        else:
+            kept.append(h)
+    return kept, notes
 
 
 def _closed_by_patches(key: tuple, patched: list[tuple]) -> bool:
@@ -632,6 +671,7 @@ def collect(pin_values: dict | None = None, receptor_map: dict | None = None,
     out_pins: list[dict] = []
     osv_queries: list[tuple[dict, dict]] = []  # (query, the row it answers)
     kev_cache: dict = {}  # cve.now entries by id: tech matching and KEV/EPSS share them
+    releases: dict = {}  # repo -> its GitHub releases (None: unreadable), read only for a TBD
 
     for var in sorted(pin_values):
         version = pin_values[var]
@@ -708,6 +748,16 @@ def collect(pin_values: dict | None = None, receptor_map: dict | None = None,
                 sources["github"]["errors"].append(f"{r['github']}: {exc}")
                 row.update(state="UNKNOWN", reason=f"github {r['github']} unreadable: {exc}")
                 continue
+            if any(h["open"] and h["tbd"] for h in hits):
+                repo = r["github"]
+                if repo not in releases:  # once per repo, failure included
+                    try:
+                        releases[repo] = _github_advisories(repo, get, GITHUB_RELEASES)
+                    except Exception as exc:  # noqa: BLE001 — the TBD hits stay open
+                        releases[repo] = None
+                        sources["github"]["errors"].append(f"{repo} releases: {exc}")
+                if releases[repo] is not None:
+                    hits, row["release_notes"] = _fixed_by_release_notes(version, hits, releases[repo])
             row.update(matches=hits, published=len(advisories), unreadable=unreadable)
             _judge(row, hits, unreadable)
         elif kind == "osv":
@@ -854,6 +904,7 @@ def render(rep: dict) -> str:
                          + _server_only(row))
         elif st == "UNKNOWN":
             lines.append(f"  UNKNOWN  {row['var']} {row['version']}: {row.get('reason', '')}")
+        lines += [f"      {n}" for n in row.get("release_notes") or []]
     for lf in rep["lockfiles"]:
         if lf["state"] == "UNKNOWN":
             lines.append(f"  UNKNOWN  lockfile {lf['organ']}: {lf.get('reason', '')}")
