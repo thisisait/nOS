@@ -50,9 +50,9 @@
   ansible.builtin.git:
     repo: https://github.com/nvm-sh/nvm.git
     dest: "{{ ansible_facts['env']['HOME'] }}/.nvm"
-    version: "{{ nvm_git_version | default('v0.40.8') }}"
+    version: "{{ nvm_git_version | default('v0.41.0') }}"
     depth: 1
-    update: false
+    update: true  # false kept an existing clone at its first tag: a pin bump never landed
   register: _nvm_clone
   # A GitHub 429 is a cooldown, not a blip (roles/pazny.hermes/tasks/main.yml).
   until: _nvm_clone is succeeded
