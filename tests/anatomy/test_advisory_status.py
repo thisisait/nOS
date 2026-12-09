@@ -440,6 +440,11 @@ def test_a_semicolon_joins_bounds(adv, v, want):
     ("1.1.2", "1.0.0 - 1.1.1", False),
     ("2026.5.2", "≤ 2026.5.2", True),
     ("2026.5.3", "≤ 2026.5.2", False),
+    ("7.0.0", "7.0 and newer", True),             # redis prose, 2026-12-09
+    ("6.9.9", "7.0 and newer", False),
+    ("6.2.0", "6.2 or newer", True),
+    ("4.0.0", ">= 4.0 (32-bit only)", True),
+    ("3.9.0", ">= 4.0 (32-bit only)", False),
 ])
 def test_the_range_forms_seen_live_parse(adv, v, rng, want):
     assert adv.github_range_holds(v, rng) is want, f"{v} vs {rng!r}"
