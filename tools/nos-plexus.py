@@ -72,14 +72,15 @@ def signature(log: str, step: str) -> dict:
     for i, ln in enumerate(nxt):
         if ln.startswith("TASK ["):
             task = ln[len("TASK ["):ln.rfind("]")]
-        elif ln.startswith("fatal: [") and not (i + 1 < len(nxt) and "...ignoring" in nxt[i + 1]):
+        elif ln.startswith(("fatal: [", "failed: [")) and not (i + 1 < len(nxt) and "...ignoring" in nxt[i + 1]):
             if not fatal:
                 first_task = task
             if len(fatal) < 5:
                 fatal.append(ln)
+    kind = "ansible" if fatal else "bare"
     if not fatal:
         fatal = [ln for ln in nxt if ln.startswith("##[error]")][:1]
-    return {"kind": "ansible", "step": step, "task": first_task, "nodes": [], "fatal": fatal,
+    return {"kind": kind, "step": step, "task": first_task, "nodes": [], "fatal": fatal,
             "signature": f"{step} | {first_task} | {fatal[0] if fatal else ''}"}
 
 
@@ -133,14 +134,19 @@ def _candidates(run: dict, base: str) -> tuple[list[dict], int]:
                "--limit", "300", "--json", "databaseId,headBranch,headSha,createdAt")
     if runs is None:
         return [], -1
-    out, undecided = [], 0
+    runs = [r for r in runs if r["createdAt"] < run["createdAt"]]
+    batch, undecided, verdicts = {run["headBranch"]}, 0, {}
     for r in runs:
-        if r["createdAt"] >= run["createdAt"] or r["headBranch"] == run["headBranch"]:
+        verdicts[r["databaseId"]] = m = _in_batch(r["headSha"], base, run["headSha"])
+        if m:
+            batch.add(r["headBranch"])  # one member run marks the whole branch, earlier heads too
+    out = []
+    for r in runs:
+        if r["headBranch"] in batch:
             continue
-        member = _in_batch(r["headSha"], base, run["headSha"])
-        if member is None:
+        if verdicts[r["databaseId"]] is None:
             undecided += 1
-        elif not member:
+        else:
             out.append(r)
     out.sort(key=lambda r: r["createdAt"], reverse=True)
     out.sort(key=lambda r: r["headBranch"] != "dev")
@@ -162,6 +168,10 @@ def classify(job: dict, reader: Reader, cands: list[dict]) -> dict:
         row["detail"] = "job log unreadable"
         return row
     row.update(step=cur["step"], task=cur["task"], signature=cur["signature"], fatal=cur["fatal"])
+    if cur["kind"] == "bare":
+        # No fatal and no FAILED nodeid: `step | exit code N` would match any other red of that step.
+        row["detail"] = "no fatal line or FAILED nodeid in the log; not compared"
+        return row
     passed = None
     for c in cands:
         old_job = next((j for j in reader.run_jobs(c["databaseId"]) or [] if j["name"] == job["name"]), None)
@@ -212,7 +222,7 @@ def verdict(run_id: str, base: str) -> dict:
     if diff is None:
         out["judgements"].append({"kind": "UNKNOWN", "ref": "lanes", "detail": f"git diff {base}...head unreadable (fetch the head?)"})
     else:
-        expected = _select(diff.split())
+        expected = _select(diff.splitlines())
         out["lanes"].update(expected=expected, missed=sorted(set(expected) - set(out["lanes"]["ran"])))
         out["judgements"] += [{"kind": "missed_lane", "ref": n, "detail": "selected by the diff, no Bonus job ran"}
                               for n in out["lanes"]["missed"]]
@@ -228,7 +238,12 @@ def main() -> int:
     v.add_argument("--base", required=True, help="the ref the batch was assembled on")
     v.add_argument("--json", action="store_true")
     a = ap.parse_args()
-    rep = verdict(a.run, a.base)
+    try:
+        rep = verdict(a.run, a.base)
+    except Exception as e:  # a reader exits 0 with UNKNOWN, never a traceback
+        rep = {"state": "failed", "run_id": a.run, "base": a.base, "branch": None, "head": None, "jobs": [],
+               "skipped": [], "lanes": {"expected": None, "ran": [], "missed": None}, "needs_judgement": True,
+               "judgements": [{"kind": "UNKNOWN", "ref": str(a.run), "detail": f"{type(e).__name__}: {e}"}]}
     if a.json:
         print(json.dumps(rep, indent=1))
         return 0
