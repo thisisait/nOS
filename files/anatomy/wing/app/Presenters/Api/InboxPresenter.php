@@ -147,7 +147,7 @@ final class InboxPresenter extends BaseApiPresenter
 
 	/**
 	 * POST /api/v1/inbox/questions/<uuid>/answer
-	 *   body: {reply_token, answer, answered_by?, via?}; the wing.answer relay sends no reply_token,
+	 *   body: {reply_token, answer, answered_by?} (recorded via=token); the wing.answer relay sends no reply_token,
 	 *   nor does the face BFF for a Tier-1 person (startup() ran requireOperator; operator 2026-11-08)
 	 */
 	public function actionAnswer(string $uuid): void
@@ -198,7 +198,6 @@ final class InboxPresenter extends BaseApiPresenter
 				replyToken:  (string) $b['reply_token'],
 				answer:      (string) $b['answer'],
 				answeredBy:  $answeredBy,
-				via:         (string) ($b['via'] ?? 'api'),
 			);
 
 		match ($verdict['result']) {

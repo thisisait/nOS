@@ -246,6 +246,9 @@ final class AgentQuestionRepository
 	 * WHY it lost from a follow-up read, which is safe precisely because the
 	 * write already happened or already failed.
 	 *
+	 * via is always 'token': whoever filed the question over HTTP holds the token,
+	 * so a token answer is never a face or medulla ruling, whatever the caller claims.
+	 *
 	 * @return array{result: string, question: array<string,mixed>|null}
 	 */
 	public function answer(
@@ -253,9 +256,9 @@ final class AgentQuestionRepository
 		string $replyToken,
 		string $answer,
 		string $answeredBy,
-		string $via = 'api',
 	): array {
 		$now = gmdate('Y-m-d\TH:i:s\Z');
+		$via = 'token';
 
 		$affected = $this->db->table('agent_questions')
 			->where('uuid', $uuid)
