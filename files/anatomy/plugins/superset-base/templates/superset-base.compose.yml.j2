@@ -5,8 +5,18 @@
 
 services:
   superset:
+{% if install_authentik | default(false) and (tenant_domain_is_local | default(true) | bool) %}
+    # Authlib + FAB fetch Authentik's discovery/token/JWKS over requests: without
+    # the mkcert root the authorize step fails and FAB bounces to its own /login.
+    volumes:
+      - {{ stacks_dir }}/shared-certs/rootCA.pem:/usr/local/share/ca-certificates/mkcert-ca.crt:ro
+{% endif %}
     environment:
       _NOS_PLUGIN: "superset-base"
+{% if install_authentik | default(false) and (tenant_domain_is_local | default(true) | bool) %}
+      REQUESTS_CA_BUNDLE: "/usr/local/share/ca-certificates/mkcert-ca.crt"
+      SSL_CERT_FILE: "/usr/local/share/ca-certificates/mkcert-ca.crt"
+{% endif %}
 {% if install_authentik | default(false) %}
     extra_hosts:
       - "{{ authentik_domain | default('auth' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}:host-gateway"
