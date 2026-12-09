@@ -94,11 +94,13 @@ def questions(conn: sqlite3.Connection) -> list[dict]:
     try:
         rows = conn.execute(
             "SELECT uuid, agent_name, severity, prompt, created_at, expires_at, "
-            "       default_on_expiry "
-            "  FROM agent_questions WHERE answered_at IS NULL ORDER BY created_at"
+            "       default_on_expiry, answered_by, answered_via "
+            "  FROM agent_questions WHERE answered_at IS NULL OR answered_via = 'token'"
+            " ORDER BY created_at"
         ).fetchall()
     except sqlite3.OperationalError:
         return []
+    # A reply-token answer may be the asker's own (the filer holds the token): never a ruling.
     return [{
         "kind": "question",
         "what": f"{r['agent_name']} asked: {(r['prompt'] or '')[:90]}",
@@ -107,7 +109,9 @@ def questions(conn: sqlite3.Connection) -> list[dict]:
         "where": f"/inbox — question {r['uuid'][:8]}",
         # An expiry that defaults to anything but refusal is a decision made by
         # silence, which is the shape this estate refuses everywhere else.
-        "note": (f"expires {r['expires_at']}, then {r['default_on_expiry']}"
+        "note": (f"via=token, answered '{r['answered_by']}' — non-binding, not your ruling"
+                 if r["answered_via"] == "token"
+                 else f"expires {r['expires_at']}, then {r['default_on_expiry']}"
                  if r["expires_at"] else None),
     } for r in rows]
 

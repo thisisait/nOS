@@ -847,7 +847,7 @@ CREATE TABLE IF NOT EXISTS agent_questions (
     status          TEXT NOT NULL DEFAULT 'open',     -- open | answered | expired | cancelled
     answer          TEXT,                             -- NULL until answered
     answered_by     TEXT,                             -- operator identity, or 'channel:telegram'
-    answered_via    TEXT,                             -- wing | telegram | ntfy | api
+    answered_via    TEXT,                             -- face | medulla | wing | token (never a ruling)
     answered_at     TEXT,
     expires_at      TEXT,                             -- NULL = no deadline; else ISO-8601 UTC
     default_on_expiry TEXT,                           -- what the agent should assume if nobody answers
