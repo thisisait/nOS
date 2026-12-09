@@ -352,8 +352,8 @@ hardening_ssh_tcp_forwarding: false
 # macOS workload telemetry (epic workload-allowlist). MONITOR mode only, never lockdown.
 # First run stops for two System Settings approvals (system extension + Full Disk Access).
 install_santa: false              # Santa exec telemetry; reader: tools/santa-status.py
-santa_version: "2026.9"           # github.com/northpolesec/santa release (Apache-2.0)
-santa_pkg_sha256: "96821b6439d51ece2991e1d9a8ddd9969c6278391325d8e73904ff0961dff6ea"
+santa_version: "2026.10"          # github.com/northpolesec/santa (Apache-2.0); GHSA-4p98/-gxp7/-r6v2 (medium) fixed 2026.10
+santa_pkg_sha256: "9e400e1b91ddaaa62a1ca33c4972a9b2afce870ced90f6df5b591c73a2405ebf"
 # ClamAV, the anti-malware immune cell (brew/apt, tasks/clamav.yml); signatures by the
 # clamav:freshclam Pulse job. Judges the immune drill's eicar sample; scans nothing else yet.
 install_clamav: false
