@@ -78,10 +78,18 @@
     mode: '0755'
   when: install_authentik
 
-- name: "[pazny.homeassistant] Check whether auth_oidc plugin is already installed"
-  ansible.builtin.stat:
-    path: "{{ homeassistant_config_dir }}/custom_components/auth_oidc/manifest.json"
+# Installed version vs pin, as pazny.grafana does with plugin.json: gating on the file
+# existing made every bump a no-op on an estate that already had a copy.
+- name: "[pazny.homeassistant] Which auth_oidc version is installed"
+  ansible.builtin.slurp:
+    src: "{{ homeassistant_config_dir }}/custom_components/auth_oidc/manifest.json"
   register: _ha_oidc_manifest
+  failed_when: false
+  when: install_authentik
+
+- name: "[pazny.homeassistant] Is auth_oidc missing or not the pin"
+  ansible.builtin.set_fact:
+    _ha_oidc_stale: "{{ ((_ha_oidc_manifest.content | default('e30=') | b64decode | from_json).version | default('')) != homeassistant_auth_oidc_version }}"
   when: install_authentik
 
 - name: "[pazny.homeassistant] Download auth_oidc plugin release"
@@ -100,7 +108,7 @@
   delay: 5
   when:
     - install_authentik
-    - not (_ha_oidc_manifest.stat.exists | default(false))
+    - _ha_oidc_stale | default(true) | bool
   failed_when: false
 
 # Extract + install in ONE idempotent shell step gated on the TARBALL existing
@@ -125,10 +133,9 @@
       rm -rf "$WORK" "$TGZ"
       test -f "$DST/manifest.json"
     executable: /bin/bash
-    creates: "{{ homeassistant_config_dir }}/custom_components/auth_oidc/manifest.json"
   when:
     - install_authentik
-    - not (_ha_oidc_manifest.stat.exists | default(false))
+    - _ha_oidc_stale | default(true) | bool
   failed_when: false
   notify: Restart homeassistant
 
@@ -140,22 +147,24 @@
 # is one optional service and runs EARLY in stack render, so a hard fail here
 # would block every downstream service's post-wiring (incl. Gitea SSO).
 - name: "[pazny.homeassistant] Verify auth_oidc component landed"
-  ansible.builtin.stat:
-    path: "{{ homeassistant_config_dir }}/custom_components/auth_oidc/manifest.json"
+  ansible.builtin.slurp:
+    src: "{{ homeassistant_config_dir }}/custom_components/auth_oidc/manifest.json"
   register: _ha_oidc_final
+  failed_when: false
   when: install_authentik
 
 - name: "[pazny.homeassistant] WARN loudly if auth_oidc did not install"
   ansible.builtin.debug:
     msg: >-
-      ⚠️  HOME ASSISTANT SSO NOT INSTALLED — the auth_oidc component is absent
-      ({{ homeassistant_config_dir }}/custom_components/auth_oidc). HA will boot
-      WITHOUT the 'Sign in with Authentik' provider. Most likely the download of
+      ⚠️  HOME ASSISTANT SSO NOT AT THE PIN — the auth_oidc component is absent or
+      older ({{ homeassistant_config_dir }}/custom_components/auth_oidc). Absent: HA
+      boots WITHOUT the 'Sign in with Authentik' provider; older: it keeps the old
+      copy. Most likely the download of
       homeassistant_auth_oidc_version={{ homeassistant_auth_oidc_version }}
       failed (dead tag or network). Re-run --tags homeassistant once reachable.
   when:
     - install_authentik
-    - not (_ha_oidc_final.stat.exists | default(false))
+    - ((_ha_oidc_final.content | default('e30=') | b64decode | from_json).version | default('')) != homeassistant_auth_oidc_version
 
 - name: "[pazny.homeassistant] Render secrets.yaml for OIDC credentials"
   ansible.builtin.copy:
