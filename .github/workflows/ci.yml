@@ -887,8 +887,11 @@ jobs:
           if [ "$EVENT" = schedule ] || [ "$NIGHTLY" = true ]; then
             lanes=$(python3 tools/test-tiers.py --select --nightly)
           else
-            # A new branch has no `before`; fall back to the last commit.
-            { git diff --name-only "$BASE" HEAD 2>/dev/null || git diff --name-only HEAD~1 HEAD; } > "$RUNNER_TEMP/changed"
+            # A dispatch or a new branch has no `before`: diff from where the branch left dev
+            # (HEAD~1 alone missed voip on integrate/2026-12-08); dev itself falls back to HEAD~1.
+            mb=$(git merge-base origin/dev HEAD 2>/dev/null || true)
+            [ "$mb" = "$(git rev-parse HEAD)" ] && mb=HEAD~1
+            { git diff --name-only "$BASE" HEAD 2>/dev/null || git diff --name-only "${mb:-HEAD~1}" HEAD; } > "$RUNNER_TEMP/changed"
             lanes=$(python3 tools/test-tiers.py --select < "$RUNNER_TEMP/changed")
           fi
           echo "lanes=$lanes" >> "$GITHUB_OUTPUT"
