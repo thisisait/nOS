@@ -493,8 +493,8 @@
 # estate with Tier-2 disabled monitored nothing, and `--tags uptime-kuma` — a tag
 # that task declares — could not reach it, because the parent include carries
 # only ['apps','manifest-app','tier2','apps-runner']. Tier-1 gets its own call site here; the
-# apps hook stays as the Tier-2 extension. setup-monitors.py upserts and never
-# prunes, so running it twice appends rather than churns.
+# apps hook stays as the Tier-2 extension. setup-monitors.py prunes only its own
+# (nos-managed) monitors and never tier2 ones, so two calls do not churn.
 - { name: "[Stacks] pazny.uptime_kuma monitors (Tier-1)", ansible.builtin.include_role: { name: pazny.uptime_kuma, tasks_from: monitors.yml, apply: { tags: ['uptime-kuma'] } }, when: "install_uptime_kuma | default(false) and 'iiab' in (_remaining_stacks | default([]))", tags: ['uptime-kuma'] }
 # DevOps post-start
 - { name: "[Stacks] pazny.gitea post", ansible.builtin.include_role: { name: pazny.gitea, tasks_from: post.yml, apply: { tags: ['gitea'] } }, when: "install_gitea | default(false)", tags: ['gitea'] }

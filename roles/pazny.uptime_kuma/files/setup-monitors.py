@@ -52,6 +52,33 @@ def vlog(msg: str) -> None:
         log("[v] " + msg)
 
 
+# Every monitor this sync creates or updates carries this Kuma tag; only tagged
+# monitors are ever deleted. Value "tier2" marks app monitors: the Tier-1 call
+# (and `--tags uptime-kuma`) never sees them, so no call prunes them yet.
+MARKER = "nos-managed"
+
+
+def marker_value(spec: Dict[str, Any]) -> str:
+    return "tier2" if "tier2" in (spec.get("tags") or []) else ""
+
+
+def prune_plan(existing: Dict[str, Dict[str, Any]],
+               spec_names: List[str]) -> Tuple[List[str], List[str]]:
+    """(marked names to delete, unmarked names left alone). Empty spec → nothing."""
+    if not spec_names:
+        return [], []
+    delete, unmarked = [], []
+    for name, mon in sorted(existing.items()):
+        if name in spec_names:
+            continue
+        marks = [t for t in (mon.get("tags") or []) if t.get("name") == MARKER]
+        if not marks:
+            unmarked.append(name)
+        elif all((t.get("value") or "") != "tier2" for t in marks):
+            delete.append(name)
+    return delete, unmarked
+
+
 # ---------------------------------------------------------------------------
 # Config loading
 # ---------------------------------------------------------------------------
@@ -210,6 +237,40 @@ class KumaClient:
         except Exception as e:
             log(f"[-] Failed: {name} — {e}")
             return ("error", None)
+
+    def ensure_marker(self) -> Optional[int]:
+        """Id of the MARKER tag, created if absent. None = cannot mark or prune."""
+        if self.dry_run:
+            return None
+        try:
+            tags = self._sock.call_ok("getTags").get("tags") or []
+            for t in tags:
+                if t.get("name") == MARKER:
+                    return t.get("id")
+            resp = self._sock.call_ok("addTag", {"name": MARKER, "color": "#2563EB"})
+            log(f"[+] Created tag {MARKER}")
+            return (resp.get("tag") or {}).get("id")
+        except Exception as e:
+            log(f"[!] marker tag {MARKER} unavailable: {e}")
+            return None
+
+    def mark(self, tag_id: int, mon_id: int, value: str) -> None:
+        try:
+            self._sock.call_ok("addMonitorTag", tag_id, mon_id, value)
+        except Exception as e:
+            log(f"[!] could not mark monitor id={mon_id}: {e}")
+
+    def delete_monitor(self, name: str, mon_id: int) -> bool:
+        if self.dry_run:
+            log(f"[dry] would remove {name} (id={mon_id})")
+            return False
+        try:
+            self._sock.call_ok("deleteMonitor", mon_id, False)
+            log(f"[-] Removed {name} (id={mon_id}): no longer in the spec")
+            return True
+        except Exception as e:
+            log(f"[!] remove failed for {name}: {e}")
+            return False
 
     # ----- notifications ---------------------------------------------------
 
@@ -376,7 +437,8 @@ def _modern_run(args) -> int:
     try:
         # 1) Monitors (idempotent).
         existing = client.list_monitors()
-        created = updated = errored = 0
+        marker_id = client.ensure_marker()
+        created = updated = errored = removed = 0
         consec_err = 0
         aborted = False
         name_to_id: Dict[str, int] = {}
@@ -406,12 +468,24 @@ def _modern_run(args) -> int:
                 mid = existing[m["name"]].get("id")
             if mid:
                 name_to_id[m["name"]] = mid
+                old_tags = existing.get(m["name"], {}).get("tags") or []
+                if marker_id and action in ("created", "updated") and not any(
+                        t.get("name") == MARKER for t in old_tags):
+                    client.mark(marker_id, mid, marker_value(m))
 
         if aborted:
             log(f"\nDone: {created} created, {updated} updated, {errored} errors "
                 f"(ABORTED — Kuma API unresponsive). Monitors tracked: "
                 f"{len(name_to_id)}.")
             return 3  # retryable: signals the role to re-attempt (until rc==0)
+
+        # 1b) Prune: only MARKED monitors that left the spec; never on an empty spec.
+        if marker_id or args.dry_run:
+            delete, unmarked = prune_plan(existing, [m["name"] for m in monitors])
+            for name in delete:
+                removed += client.delete_monitor(name, existing[name].get("id"))
+            for name in unmarked:
+                log(f"orphan (unmarked, not removed): {name}")
 
         # 2) Notifications.
         not_existing = client.list_notifications()
@@ -456,7 +530,7 @@ def _modern_run(args) -> int:
             )
 
         log(
-            f"\nDone: {created} created, {updated} updated, "
+            f"\nDone: {created} created, {updated} updated, {removed} removed, "
             f"{errored} errors, {len(existing)} previously-existing. "
             f"Monitors tracked: {len(name_to_id)}.")
     finally:

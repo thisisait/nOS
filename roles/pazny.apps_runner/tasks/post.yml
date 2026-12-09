@@ -491,8 +491,9 @@
     # tasks/stacks/stack-up.yml; until 2026-08-05 this was monitors.yml's ONLY
     # caller, so an estate without Tier-2 apps monitored nothing at all.
     # _kuma_manifest_apps is what this hook adds; monitors.yml defaults it to []
-    # so the Tier-1 call is complete on its own, and setup-monitors.py upserts
-    # without pruning, so running it twice appends.
+    # so the Tier-1 call is complete on its own. setup-monitors.py prunes only
+    # nos-managed monitors and never tier2-marked ones, so the Tier-1 call
+    # leaves these alone.
     - name: "[Apps Post] Set _kuma_manifest_apps fact for uptime_kuma reconverge"
       ansible.builtin.set_fact:
         _kuma_manifest_apps: >-

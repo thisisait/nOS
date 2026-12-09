@@ -459,7 +459,7 @@
   until: (_kuma_result.rc | default(1)) == 0
   retries: "{{ uptime_kuma_setup_retries | default(2) }}"
   delay: "{{ uptime_kuma_setup_retry_delay | default(45) }}"
-  changed_when: "'[+] Created' in (_kuma_result.stdout | default(''))"
+  changed_when: "'[+] Created' in (_kuma_result.stdout | default('')) or '[-] Removed' in (_kuma_result.stdout | default(''))"
   failed_when: false
   no_log: true
   when:
