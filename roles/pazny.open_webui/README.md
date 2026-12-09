@@ -35,7 +35,7 @@ Two invocation modes (wired in Phase B):
 
 | Variable | Default | Description |
 |---|---|---|
-| `openwebui_version` | `0.6.35` | Pinned for CVE-2025-64495/64496 (XSS→RCE, JWT theft) |
+| `openwebui_version` | `0.12.2` (default.config.yml) | Image tag; a change runs the one-way guard (cold copy of the data dir) first |
 | `openwebui_port` | `3004` | Host port (container listens on 8080) |
 | `openwebui_domain` | `ai.dev.local` | Nginx vhost hostname |
 | `openwebui_data_dir` | `~/openwebui` | Host bind mount for SQLite state |
