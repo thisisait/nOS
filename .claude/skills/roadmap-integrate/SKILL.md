@@ -11,6 +11,10 @@ change). Input: `## Built` in `~/.cache/nos-roadmap-loop/ledger.md`.
 
 ## 1. Assemble
 
+- Freeze the inputs first (row ganglion-evals step 1: the ledger is overwritten and the cache is
+  no git, so past batches cannot be replayed): copy `ledger.md`, `watch.md`, `top-to-loop.md` and
+  `notes/` to `~/.cache/nos-roadmap-loop/frozen/<YYYY-MM-DD>/`, with `shas.txt` holding
+  `git rev-parse origin/dev origin/loop/dev` and each fix branch tip. Never edit a frozen dir.
 - Run `git fetch -q origin`. The batch is `origin/loop/dev`: every `## Built`
   row is already in it, in order (roadmap-loop fast-forwards each one).
 - Create `integrate/<YYYY-MM-DD>` at `origin/loop/dev`. If `origin/dev` is not
