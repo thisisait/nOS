@@ -1394,7 +1394,7 @@ homeassistant_privileged: false
 homeassistant_admin_name: "Admin"
 homeassistant_admin_user: "admin"
 homeassistant_admin_password: "{{ nos_derived_secrets.homeassistant }}"
-homeassistant_auth_oidc_version: "1.2.1"   # GHSA-gg9c-6c2r-6x28 (medium, 1.0.0-1.1.1) fixed 1.2.0 [advisory-status 2026-10-23]
+homeassistant_auth_oidc_version: "1.4.0"   # GHSA-qq92-c2rf-6p3h fixed 1.3.0, GHSA-pf5x-j46r-h8g8 1.4.0 (both medium). Prior 1.2.1 (GHSA-gg9c)
 # REM-168. Home Assistant sets ip_ban_enabled=True by default and then never
 # bans anything: login_attempts_threshold defaults to -1, and ban.py returns
 # from process_wrong_login BEFORE incrementing the counter whenever the
