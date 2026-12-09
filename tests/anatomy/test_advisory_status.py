@@ -704,3 +704,27 @@ def test_an_unreadable_form_is_unknown_never_a_silent_miss(adv, vuln):
     _, pin = _github_pin(adv, "o/r", None, "7.3.0", payload)
     assert pin["state"] == "UNKNOWN" and pin["unreadable"] == ["GHSA-bad"], pin
     assert "1 advisories unreadable" in pin["reason"], pin
+
+
+def test_a_tbd_patch_is_read_from_the_release_notes(adv):
+    """redis patched "TBD" on every advisory (2026-12-08); its release notes name each fix."""
+    payload = [{**_adv(g, (rng, "TBD")), "cve_id": c} for g, c, rng in (
+        ("GHSA-own", "CVE-2026-0001", "All"), ("GHSA-none", "CVE-2026-0002", ">= 7.2"),
+        ("GHSA-late", "CVE-2026-0003", "All"), ("GHSA-early", "CVE-2026-0004", "All"))]
+    releases = [{"tag_name": t, "published_at": d, "prerelease": "-m" in t, "body": b} for t, d, b in (
+        ("8.4.10", "2026-12-08T00:00:00Z", "CVE-2026-0003, CVE-2026-00021"),  # after 8.10.0, another line
+        ("8.10.2", "2026-09-01T00:00:00Z", "- (CVE-2026-0001) fixed"),        # the pin's own line
+        ("8.10.0", "2026-07-29T00:00:00Z", None),
+        ("8.2.6", "2026-05-05T00:00:00Z", "CVE-2026-0004"),                   # before 8.10.0 branched
+        ("8.8-m03", "2026-04-28T00:00:00Z", "CVE-2026-0002"))]                # a prerelease is no fix
+    asked = []
+
+    def stub(url, body=None):
+        asked.append(url)
+        return (releases if "/releases" in url else payload) if "page=1" in url else []
+    rep = adv.collect(pin_values={"redis_version": "8.10.3"}, receptor_map={"redis_version": {"github": "redis/redis"}},
+                      lockfiles={}, fetch=stub)
+    pin = rep["pins"][0]
+    assert sorted(m["id"] for m in pin["matches"]) == ["GHSA-late", "GHSA-none"] and pin["state"] == "UNKNOWN", pin
+    assert sum("/releases" in u for u in asked) == 1, asked
+    assert "GHSA-own fixed 8.10.2 (release notes)" in adv.render(rep), adv.render(rep)
