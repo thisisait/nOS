@@ -46,13 +46,24 @@
 # Ubuntu 24.04's apt nodejs is 18; the Cortex organ needs >= 22 (package.json
 # engines) and the macOS path already means "nvm default". nvm itself is a
 # shell script — cloned at a pinned tag, it downloads Node from nodejs.org.
+- name: "[node] Which nvm is cloned (Linux)"
+  ansible.builtin.shell: '. "$HOME/.nvm/nvm.sh" --no-use && nvm --version'
+  args:
+    executable: /bin/bash
+  register: _nvm_have
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: nos_pkg_manager in ['apt', 'dnf']
+
 - name: "[node] Clone nvm (Linux)"
   ansible.builtin.git:
     repo: https://github.com/nvm-sh/nvm.git
     dest: "{{ ansible_facts['env']['HOME'] }}/.nvm"
     version: "{{ nvm_git_version | default('v0.41.0') }}"
     depth: 1
-    update: true  # false kept an existing clone at its first tag: a pin bump never landed
+    # update: false kept a clone at its first tag forever; fetch only when it is not the pin.
+    update: "{{ ('v' ~ (_nvm_have.stdout | default('') | trim)) != (nvm_git_version | default('v0.41.0')) }}"
   register: _nvm_clone
   # A GitHub 429 is a cooldown, not a blip (roles/pazny.hermes/tasks/main.yml).
   until: _nvm_clone is succeeded
