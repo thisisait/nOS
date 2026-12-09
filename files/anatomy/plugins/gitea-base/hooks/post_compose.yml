@@ -43,7 +43,7 @@ sequence:
     cmd: >
       gitea admin user create
       --username "{{ gitea_admin_user | default(ansible_facts['user_id']) }}"
-      --password "{{ gitea_admin_password }}"
+      --password="{{ gitea_admin_password }}"
       --email "{{ gitea_admin_email | default(gitea_admin_user + '@localhost') }}"
       --admin --must-change-password=false
 
@@ -55,7 +55,7 @@ sequence:
     cmd: >
       gitea admin user change-password
       --username "{{ gitea_admin_user | default(ansible_facts['user_id']) }}"
-      --password "{{ gitea_admin_password }}"
+      --password="{{ gitea_admin_password }}"
       --must-change-password=false
     notify: Restart gitea
 
@@ -88,7 +88,7 @@ sequence:
     user: git
     cmd: >
       gitea admin auth add-oauth --name authentik --provider openidConnect
-      --key nos-gitea --secret {{ nos_derived_secrets.oidc_gitea }}
+      --key nos-gitea --secret={{ nos_derived_secrets.oidc_gitea }}
       --auto-discover-url https://{{ authentik_domain }}/application/o/gitea/.well-known/openid-configuration
       --scopes openid --scopes profile --scopes email
       --group-claim-name nos_roles

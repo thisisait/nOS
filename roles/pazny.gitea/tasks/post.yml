@@ -64,7 +64,7 @@
     {{ docker_bin }} compose -p devops
     exec -T -u git gitea gitea admin user create
     --username "{{ gitea_admin_user | default(ansible_facts['user_id']) }}"
-    --password "{{ gitea_admin_password }}"
+    --password="{{ gitea_admin_password }}"
     --email "{{ gitea_admin_email | default(gitea_admin_user | default(ansible_facts['user_id']) + '@localhost', true) }}"
     --admin
     --must-change-password=false
@@ -107,7 +107,7 @@
     {{ docker_bin }} compose -p devops
     exec -T -u git gitea gitea admin user change-password
     --username "{{ gitea_admin_user | default(ansible_facts['user_id']) }}"
-    --password "{{ gitea_admin_password }}"
+    --password="{{ gitea_admin_password }}"
     --must-change-password=false
   when:
     - _gitea_container.stdout | default('') | length > 0

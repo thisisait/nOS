@@ -116,7 +116,7 @@
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p b2b exec -T erpnext-backend
     bench --site {{ erpnext_site_name }}
-    set-admin-password {{ erpnext_admin_password | quote }} 2>&1
+    set-admin-password -- {{ erpnext_admin_password | quote }} 2>&1
   register: _erpnext_pw_reset
   when: _erpnext_site_config.stat.exists
   changed_when: _erpnext_pw_reset.rc | default(1) == 0

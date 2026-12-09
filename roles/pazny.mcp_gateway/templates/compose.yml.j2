@@ -33,8 +33,7 @@ services:
       - "8000"
       - "--host"
       - "0.0.0.0"
-      - "--api-key"
-      - "{{ mcpo_api_key }}"
+      - "--api-key={{ mcpo_api_key }}"
     environment:
       HOME: /data/home   # uvx and npx caches; the image's /home/mcpo is uid 1000's
       # PostgreSQL read-only credentials (substituted into the config)
