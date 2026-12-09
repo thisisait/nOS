@@ -70,8 +70,7 @@
       - openidConnect
       - "--key"
       - nos-gitea
-      - "--secret"
-      - "{{ nos_derived_secrets.oidc_gitea }}"
+      - "--secret={{ nos_derived_secrets.oidc_gitea }}"
       - "--auto-discover-url"
       - "https://{{ authentik_domain | default('auth' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}/application/o/gitea/.well-known/openid-configuration"
       - "--scopes"
@@ -132,8 +131,7 @@
       - update-oauth
       - "--id"
       - "{{ _gitea_ak_id.stdout | trim }}"
-      - "--secret"
-      - "{{ nos_derived_secrets.oidc_gitea }}"
+      - "--secret={{ nos_derived_secrets.oidc_gitea }}"
       - "--auto-discover-url"
       - "https://{{ authentik_domain | default('auth' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}/application/o/gitea/.well-known/openid-configuration"
       - "--group-claim-name"

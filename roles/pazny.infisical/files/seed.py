@@ -67,7 +67,7 @@ def _run_bootstrap(domain: str, email: str, password: str,
         "infisical", "bootstrap",
         "--domain", domain,
         "--email", email,
-        "--password", password,
+        f"--password={password}",
         "--organization", org_name,
         "--output", "json",
     ]

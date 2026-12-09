@@ -53,7 +53,10 @@
 - name: "[pazny.grafana Post] Reconverge admin password (grafana-cli reset-admin-password)"
   ansible.builtin.shell: |
     {{ docker_bin }} compose -p observability exec -T grafana \
-      grafana-cli admin reset-admin-password {{ grafana_admin_password | quote }} 2>&1
+      grafana-cli admin reset-admin-password --password-from-stdin 2>&1
+  args:
+    # stdin, not argv: a derived value may lead with '-' (row derived-secret-leading-dash)
+    stdin: "{{ grafana_admin_password }}"
   register: _grafana_pw_reset
   when:
     - _grafana_container.stdout | default('') | length > 0
