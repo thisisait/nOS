@@ -13,6 +13,7 @@
 #   nos molt [--confirm] [--json]   (tools/nos-molt.py: shed by state/genome/storage.yml; dry run by default)
 #   nos ca [--json]   (the root CA this host signs with, and whether the edge serves it)
 #   nos evacuate <dest> [--confirm]   (tools/nos-evacuate.py: copy what a reinstall erases; dry run by default)
+#   nos plexus verdict --run <id> --base <ref> [--json]   (tools/nos-plexus.py: classify one CI run's reds; reads only)
 #
 # `nos dtt` runs the DataTables tools from $NOS_SRC over the PRIVATE seed repo
 # (NOS_SEED_DIR) — an installed nos reaches them from any shell/branch/cwd, so
@@ -199,6 +200,8 @@ case "${1:-}" in
   panic)  shift; exec "$NOS_SRC/tools/nos-panic.py" "$@" ;;
   # Before a host reinstall (row host-evacuation): the plan unless --confirm; copies, never deletes.
   evacuate) shift; exec "$NOS_SRC/tools/nos-evacuate.py" "$@" ;;
+  # One CI run's reds against earlier runs, and the lanes it missed (row ganglion-plexus); reads only.
+  plexus) shift; exec "$NOS_SRC/tools/nos-plexus.py" "$@" ;;
 esac
 
 # ── `nos dtt <verb>` — DataTables ops, not a converge ────────────────────────
