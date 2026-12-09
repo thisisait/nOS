@@ -336,6 +336,11 @@ backup_dirs_to_dump:
   - { name: "code-server-workspace", flag: install_code_server, empty_ok: true, path: "{{ code_server_workspace_dir | default(ansible_facts['env']['HOME'] + '/code-server/workspace') }}" }
   # Webmail settings and users' contacts, on the host dir since 2026-12-04 (operator: back it up).
   - { name: "snappymail", flag: install_snappymail, empty_ok: true, path: "{{ snappymail_data_dir }}" }
+  # 2026-12-09 — nos-forum on SpacetimeDB was ON and unbacked: the JWT keys (lost = every identity orphaned),
+  # the hot state and the module-owner CLI token. Tar'd live, same torn-window honesty as the SQLite stores.
+  - { name: "spacetimedb-keys", flag: install_spacetimedb, path: "{{ spacetimedb_keys_dir }}" }
+  - { name: "spacetimedb-data", flag: install_spacetimedb, path: "{{ spacetimedb_data_dir }}" }
+  - { name: "nos-forum", flag: install_nos_forum, empty_ok: true, path: "{{ nos_forum_data_dir }}" }
 
 # Every `*_dir` var in this file that backup_dirs_to_dump does NOT cover, with
 # the class that says why — reconciled by tests/anatomy/test_backup_coverage_is_declared.py,
@@ -368,9 +373,6 @@ backup_coverage:
   code_server_data_dir:        { class: derived, why: "editor settings + extensions" }
   influxdb_config_dir:         { class: derived, why: "rendered config" }
   qgis_data_dir:               { class: unbacked, why: "GIS projects (opt-in service)" }
-  spacetimedb_data_dir:        { class: unbacked, why: "nos-forum hot state; no dump path yet (nos-forum open question Q11)" }
-  spacetimedb_keys_dir:        { class: unbacked, why: "JWT signing keys; rotation orphans every identity" }
-  nos_forum_data_dir:          { class: unbacked, why: "module-owner CLI token; losing it = cannot republish the module (Q11)" }
   thalamus_data_dir:           { class: dump, why: "thalamus-ledger.sql.gz — sqlite3 .dump of ledger.db (Iris turns, approved cell edits); people/ is dir-thalamus-people" }
   infisical_data_dir:          { class: db, why: "secrets live in postgres.sql.gz" }
   metabase_data_dir:           { class: db, why: "app db in postgres.sql.gz; dir holds plugins" }

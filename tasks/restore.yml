@@ -132,6 +132,9 @@
       bluesky-pds: "{{ bluesky_pds_data_dir | default(ansible_facts['env']['HOME'] + '/bluesky-pds') }}"
       code-server-workspace: "{{ code_server_workspace_dir | default(ansible_facts['env']['HOME'] + '/code-server/workspace') }}"
       snappymail: "{{ snappymail_data_dir | default(nos_data_root ~ '/platform/services/snappymail/data') }}"
+      spacetimedb-keys: "{{ spacetimedb_keys_dir | default(nos_data_root ~ '/platform/services/spacetimedb/keys') }}"
+      spacetimedb-data: "{{ spacetimedb_data_dir | default(nos_data_root ~ '/platform/services/spacetimedb/data') }}"
+      nos-forum: "{{ nos_forum_data_dir | default(nos_data_root ~ '/platform/services/nos_forum/data') }}"
 
 - name: "[Restore] Prepare AWS environment block"
   ansible.builtin.set_fact:
