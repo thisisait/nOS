@@ -137,6 +137,10 @@ _LOWER, _UPPER = (">=", ">"), ("<=", "<")
 #: case-insensitive). A field that merely contains them ("All versions before 1.2", "1.2.3, TBD") stays unreadable.
 _ALL = re.compile(r"\s*all(?: versions)?\s*", re.I)
 _TBD = re.compile(r"\s*tbd\s*", re.I)
+#: redis prose (2026-12-09): "7.0 and newer" / "6.2 or newer" is >= X; a trailing "(32-bit only)"
+#: narrows the platform, not the range, and stays visible in the printed range.
+_NEWER = re.compile(r"\s*(\S+)\s+(?:and|or)\s+newer\s*", re.I)
+_NOTE = re.compile(r"\s*\(32-bit only\)\s*$", re.I)
 
 
 def range_groups(rng: str) -> list[list[tuple[str, tuple]]]:
@@ -148,10 +152,13 @@ def range_groups(rng: str) -> list[list[tuple[str, tuple]]]:
     (inclusive), "\u2264 2026.5.2"; the WHOLE field "All" / "All versions" (any case) is >= 0
     (ruled 2026-11-27, row advisory-matcher-all-tbd). Anything else raises ValueError.
     """
-    if _ALL.fullmatch(str(rng or "")):
+    raw = _NOTE.sub("", str(rng or ""))
+    if _ALL.fullmatch(raw):
         return [[(">=", parse_version("0"))]]
+    if _NEWER.fullmatch(raw):
+        return [[(">=", parse_version(_NEWER.fullmatch(raw).group(1)))]]
     # ";" joins bounds like "," (woodpecker ">= 1.0.0; < 1.0.2"); only "||" is OR.
-    s = str(rng or "").replace("\u2264", "<=").replace("\u2265", ">=").replace(";", ",")
+    s = raw.replace("\u2264", "<=").replace("\u2265", ">=").replace(";", ",")
     groups: list[list[tuple[str, tuple]]] = []
     for alt in re.split(r"\|\|", s):
         hyphen = re.fullmatch(r"\s*(\S+)\s+-\s+(\S+)\s*", alt)
@@ -453,14 +460,13 @@ def _match_github(version: str, advisories: list[dict]) -> tuple[list[dict], lis
             hits.append({"id": a.get("ghsa_id"), "cve": a.get("cve_id"),
                          "severity": a.get("severity"), "range": v["vulnerable_version_range"],
                          "fixed": (v.get("patched_versions") or None) if patched else None, "package": pkg.get("name"),
-                         "ecosystem": pkg.get("ecosystem"), "url": a.get("html_url"), "open": open_,
-                         "tbd": _TBD.fullmatch(str(v.get("patched_versions") or "")) is not None})
+                         "ecosystem": pkg.get("ecosystem"), "url": a.get("html_url"), "open": open_})
             break
     return hits, unreadable
 
 
 def _fixed_by_release_notes(version: str, hits: list[dict], releases: list[dict]) -> tuple[list[dict], list[str]]:
-    """Open "TBD" hits read against the repo's release notes (row advisory-tbd-reads-release-notes).
+    """Open hits (patched "TBD" or empty) read against the repo's release notes (row advisory-tbd-reads-release-notes).
 
     The pin's line is major.minor. The earliest release on it whose notes name the CVE/GHSA id is
     the fix; with none on the line, a line whose literal .0 shipped after the first release naming
@@ -482,7 +488,7 @@ def _fixed_by_release_notes(version: str, hits: list[dict], releases: list[dict]
         ids = [i for i in (h.get("id"), h.get("cve")) if i]
         named = [x for x in rel if any(re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", x[3], re.I) for i in ids)]
         own = sorted(x for x in named if x[0][0][:2] == line)
-        if not (h.get("open") and h.get("tbd")) or not named or (not own and not dot0):
+        if not h.get("open") or not named or (not own and not dot0):
             kept.append(h)
         elif own and key < own[0][0]:
             kept.append({**h, "fixed": f"{own[0][2]} (release notes)", "open": False})
@@ -671,7 +677,7 @@ def collect(pin_values: dict | None = None, receptor_map: dict | None = None,
     out_pins: list[dict] = []
     osv_queries: list[tuple[dict, dict]] = []  # (query, the row it answers)
     kev_cache: dict = {}  # cve.now entries by id: tech matching and KEV/EPSS share them
-    releases: dict = {}  # repo -> its GitHub releases (None: unreadable), read only for a TBD
+    releases: dict = {}  # repo -> its GitHub releases (None: unreadable), read only for an open hit
 
     for var in sorted(pin_values):
         version = pin_values[var]
@@ -748,12 +754,12 @@ def collect(pin_values: dict | None = None, receptor_map: dict | None = None,
                 sources["github"]["errors"].append(f"{r['github']}: {exc}")
                 row.update(state="UNKNOWN", reason=f"github {r['github']} unreadable: {exc}")
                 continue
-            if any(h["open"] and h["tbd"] for h in hits):
+            if any(h["open"] for h in hits):
                 repo = r["github"]
                 if repo not in releases:  # once per repo, failure included
                     try:
                         releases[repo] = _github_advisories(repo, get, GITHUB_RELEASES)
-                    except Exception as exc:  # noqa: BLE001 — the TBD hits stay open
+                    except Exception as exc:  # noqa: BLE001 — the open hits stay open
                         releases[repo] = None
                         sources["github"]["errors"].append(f"{repo} releases: {exc}")
                 if releases[repo] is not None:
