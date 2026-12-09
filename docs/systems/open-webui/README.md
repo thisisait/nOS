@@ -13,7 +13,7 @@
 | **Stack** | `iiab` |
 | **Node id** | `nos.iiab.open-webui` |
 | **Toggle** | `install_openwebui: true` |
-| **Image** | `ghcr.io/open-webui/open-webui:0.9.6` (`openwebui_version`) |
+| **Image** | `ghcr.io/open-webui/open-webui:0.12.2` (`openwebui_version`). Each minor migrates `webui.db` forward: the converge keeps a cold copy first (`tasks/one-way-upgrade-guard.yml`) |
 | **Data** | `{{ nos_data_root }}/platform/services/openwebui/data` → `/app/backend/data` (default `~/nos/platform/services/openwebui/data`; external-storage override → `{{ external_storage_root }}/openwebui`) — holds `webui.db` |
 | **Compose** | `~/stacks/iiab/docker-compose.yml` + `~/stacks/iiab/overrides/open-webui.yml` (+ `open-webui-base.yml` from the plugin) |
 | **Container** | `iiab-open-webui-1` (compose service `open-webui`) |
