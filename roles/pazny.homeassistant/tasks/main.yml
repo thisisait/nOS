@@ -133,10 +133,13 @@
       rm -rf "$WORK" "$TGZ"
       test -f "$DST/manifest.json"
     executable: /bin/bash
+  register: _ha_oidc_extract
   when:
     - install_authentik
     - _ha_oidc_stale | default(true) | bool
   failed_when: false
+  # A failed download leaves the old copy: no restart for nothing installed.
+  changed_when: _ha_oidc_extract.rc | default(1) == 0 and 'download failed' not in (_ha_oidc_extract.stdout | default(''))
   notify: Restart homeassistant
 
 # Loud (but NON-FATAL) verify — configuration.yaml references the auth_oidc
