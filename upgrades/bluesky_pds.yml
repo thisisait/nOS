@@ -52,7 +52,7 @@ recipes:
           docker exec infra-bluesky-pds-1
           goat pds admin account list
           --pds-host http://localhost:3000
-          --admin-password "{{ bluesky_pds_admin_password }}"
+          --admin-password="{{ bluesky_pds_admin_password }}"
           > ~/.nos/backups/{{ upgrade_id }}/dids-before.txt
         allow_shell: true
 
@@ -79,7 +79,7 @@ recipes:
           docker exec infra-bluesky-pds-1
           goat pds admin account list
           --pds-host http://localhost:3000
-          --admin-password "{{ bluesky_pds_admin_password }}"
+          --admin-password="{{ bluesky_pds_admin_password }}"
           > ~/.nos/backups/{{ upgrade_id }}/dids-after.txt
           && diff -q
           ~/.nos/backups/{{ upgrade_id }}/dids-before.txt
