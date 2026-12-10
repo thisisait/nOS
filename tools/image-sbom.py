@@ -4,6 +4,8 @@
 WHY. advisory-status matches the PINS; a base image's own packages (alpine's openssl, npm's
 brace-expansion) are inside no pin and passed unseen. This saves each running image to a tar and runs
 the pinned scanners (syft_image / grype_image, default.config.yml, tag AND digest) as containers.
+An image's SBOM is kept until syft is bumped, so a night saves and syfts only new image ids; grype
+re-matches every SBOM against the fresh DB. A step past the run budget makes the image UNKNOWN.
 
 TRUST. No docker.sock in a scanner. Both scans run --network none, --cap-drop ALL, as your uid; the
 image tar and the SBOM are mounted :ro. The grype DB (~/.nos/sbom/grype-db, 0700) is grype's only rw
@@ -30,6 +32,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -44,6 +48,9 @@ ROOT = Path.home() / ".nos" / "sbom"
 STALE = dt.timedelta(days=5)
 PINNED = re.compile(r"^[\w./:-]+@sha256:[0-9a-f]{64}$")
 STEP_S = 900  # one docker save or scan; a multi-GB image saves in minutes
+# Pulse SIGKILLs at 3600 s (daemon.py clamp) and no report is left: stop starting steps first.
+# Measured 12-10: three images each burned a STEP_S (956/976/936 s gaps), killed at 3600 s.
+BUDGET_S = 3300
 QUIET = ["-e", "SYFT_CHECK_FOR_APP_UPDATE=false", "-e", "GRYPE_CHECK_FOR_APP_UPDATE=false"]
 
 
@@ -121,27 +128,42 @@ def verdict(rows: list[dict], db: dict, refused: str | None) -> tuple[str, int]:
     return "ok", 0
 
 
-def scan(docker: str, img: dict, syft: str, grype: str) -> dict:
-    """save -> syft -> grype for one image; any step failing makes the image UNKNOWN."""
+def cached_sbom(path: Path, syft: str) -> str | None:
+    """The SBOM this syft pin already wrote for this image id; None if absent, unreadable or another syft."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        if json.loads(text)["descriptor"]["version"] == syft.split("@")[0].rsplit(":", 1)[-1].lstrip("v"):
+            return text
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def scan(docker: str, img: dict, syft: str, grype: str, deadline: float = float("inf")) -> dict:
+    """save -> syft -> grype for one image; an image id is content-addressed, so a cached SBOM skips
+    save + syft and only grype re-runs (the DB moves nightly). Any step failing makes the image UNKNOWN."""
     row = {"ref": img["ref"], "id": img["id"], "containers": img["containers"]}
     key = img["id"].split(":")[-1][:12]
     work, sboms = ROOT / "work", ROOT / "sboms"
     tar, sbom = work / f"{key}.tar", sboms / f"{key}.syft.json"
+    step = lambda: max(1.0, min(STEP_S, deadline - time.monotonic()))  # noqa: E731
     try:
-        rc, _, err = run([docker, "save", "-o", str(tar), img["id"]])
-        if rc:
-            return {**row, "state": "UNKNOWN", "why": f"docker save: {err.strip()[-200:]}"}
-        tar.chmod(0o600)
-        rc, out, err = run([*jail(docker, name=f"image-sbom-syft-{key}"), "-v", f"{tar}:/in.tar:ro",
-                            syft, "docker-archive:/in.tar", "-o", "syft-json", "-q"])
-        if rc:
-            return {**row, "state": "UNKNOWN", "why": f"syft: {err.strip()[-200:]}"}
-        write(sbom, out)
+        out = cached_sbom(sbom, syft)
+        if out is None:
+            rc, _, err = run([docker, "save", "-o", str(tar), img["id"]], step())
+            if rc:
+                return {**row, "state": "UNKNOWN", "why": f"docker save: {err.strip()[-200:]}"}
+            tar.chmod(0o600)
+            rc, out, err = run([*jail(docker, name=f"image-sbom-syft-{key}"), "-v", f"{tar}:/in.tar:ro",
+                                syft, "docker-archive:/in.tar", "-o", "syft-json", "-q"], step())
+            if rc:
+                return {**row, "state": "UNKNOWN", "why": f"syft: {err.strip()[-200:]}"}
+            write(sbom, out)
         packages = len((json.loads(out) or {}).get("artifacts") or [])
         rc, out, err = run([*jail(docker, name=f"image-sbom-grype-{key}"), "-e", "GRYPE_DB_CACHE_DIR=/db", "-e", "TMPDIR=/db/.tmp",
                             "-e", "GRYPE_DB_AUTO_UPDATE=false", "-e", "GRYPE_DB_VALIDATE_AGE=false",
                             "-v", f"{ROOT / 'grype-db'}:/db", "-v", f"{sbom}:/sbom.json:ro",
-                            grype, "sbom:/sbom.json", "-o", "json", "-q"])
+                            grype, "sbom:/sbom.json", "-o", "json", "-q"], step())
         if rc:
             return {**row, "state": "UNKNOWN", "why": f"grype: {err.strip()[-200:]}", "packages": packages}
         return {**row, "state": "scanned", "packages": packages, **tally(json.loads(out))}
@@ -161,6 +183,7 @@ def write(path: Path, text: str) -> None:
 
 
 def collect(only: str | None, update: bool) -> dict:
+    deadline = time.monotonic() + BUDGET_S
     now = dt.datetime.now(dt.timezone.utc)
     base = {"at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "images": []}
     pins = ni.resolved(["syft_image", "grype_image"])
@@ -191,8 +214,11 @@ def collect(only: str | None, update: bool) -> dict:
     imgs = [i for i in running_images(containers) if only in (None, i["ref"], i["id"])]
     if not imgs:  # nothing found is not clean: no container, or a wrong docker context under launchd
         return {**base, "db": db, "refused": "no running image to scan", "status": "UNKNOWN", "exit": 11}
-    rows = [scan(docker, i, pins["syft_image"], pins["grype_image"]) if db["usable"]
-            else {"ref": i["ref"], "id": i["id"], "state": "UNKNOWN", "why": "no usable grype DB"} for i in imgs]
+    rows = [scan(docker, i, pins["syft_image"], pins["grype_image"], deadline)
+            if db["usable"] and time.monotonic() < deadline - 60
+            else {"ref": i["ref"], "id": i["id"], "state": "UNKNOWN",
+                  "why": f"not reached in the {BUDGET_S} s budget" if db["usable"] else "no usable grype DB"}
+            for i in imgs]
     if only is None:  # an SBOM of an image no longer running is history nobody reads
         keep = {i["id"].split(":")[-1][:12] for i in imgs}
         for old in (ROOT / "sboms").glob("*.syft.json"):
@@ -230,7 +256,15 @@ def selftest() -> int:
     assert not any("docker.sock" in a for a in jail("docker"))
     assert "--read-only" in jail("docker") and "/tmp:rw,mode=1777" in jail("docker")
     assert jail("docker", name="n")[jail("docker", name="n").index("--name") + 1] == "n"
-    print("selftest OK: images / DB usable+stale / tally / verdict 0-10-11 / digest pin / jail")
+    with tempfile.TemporaryDirectory() as d:
+        f, pin = Path(d) / "k.syft.json", "anchore/syft:v1.57.1@sha256:" + "0" * 64
+        assert cached_sbom(f, pin) is None
+        f.write_text('{"descriptor": {"version": "1.57.1"}}')
+        assert cached_sbom(f, pin) == f.read_text()
+        assert cached_sbom(f, pin.replace("1.57.1", "1.58.0")) is None
+        f.write_text("{truncated")
+        assert cached_sbom(f, pin) is None
+    print("selftest OK: images / DB usable+stale / tally / verdict 0-10-11 / digest pin / jail / SBOM cache")
     return 0
 
 
