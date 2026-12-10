@@ -235,6 +235,7 @@
     argv: ["{{ docker_bin | default('docker') }}", "restart", "{{ _pbx_container }}"]
   when: >-
     ('rtpstart=' ~ (mikopbx_rtp_start | default(10000))) not in _pbx_loaded.stdout
+    or ('rtpend=' ~ (mikopbx_rtp_end | default(10100))) not in _pbx_loaded.stdout
     or ((mikopbx_external_ip | default('') | length > 0)
         and ('external_media_address=' ~ mikopbx_external_ip) not in _pbx_loaded.stdout)
     or ((_pbx_is_mac | bool) and 'local_net=' in _pbx_loaded.stdout)
