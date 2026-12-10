@@ -181,6 +181,12 @@ echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
 
 export NOS_E2E_RUN_ID="e2e_$(date -u +%Y%m%dT%H%M%SZ)"
+# The whole run also lands in a file, so a reader (or an agent) needs no pasted pane: 0600, the
+# newest 20 kept. ~/.nos/e2e/logs/latest.log points at the newest.
+LOGDIR="$HOME/.nos/e2e/logs"; mkdir -p "$LOGDIR"; chmod 700 "$LOGDIR"
+LOG="$LOGDIR/${NOS_E2E_RUN_ID}.log"; ( umask 077; : > "$LOG" ); ln -sf "$LOG" "$LOGDIR/latest.log"
+ls -1t "$LOGDIR"/e2e_*.log 2>/dev/null | tail -n +21 | while IFS= read -r f; do rm -f "$f"; done
+exec > >(tee -a "$LOG") 2>&1
 FULL=1; [ ${#PYTEST_ARGS[@]} -eq 0 ] 2>/dev/null || FULL=0   # a filtered run never ships a row
 REF="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 REF_SINCE="$(git reflog -1 --date=iso-strict --format=%gd 2>/dev/null | sed 's/^HEAD@{//; s/}$//' || true)"
