@@ -60,7 +60,7 @@ pulse:
       command: "{{ playbook_dir }}/tools/image-sbom.py"
       schedule: "5 3 * * *"
       jitter_min: 5
-      max_runtime_s: 3600       # docker save + two scans per image; ~50 images, a GB image takes minutes (the daemon cap)
+      max_runtime_s: 3600       # the daemon cap; the script stops at 3300 s (40 images 12-09, save+syft only for new ids)
       max_concurrent: 1
       findings_exit_codes: [10, 11]
       env: {}
