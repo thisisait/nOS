@@ -34,7 +34,7 @@ notes: |
 recipes:
   - id: "n8n-2-to-3"
     from_regex: "^2\\."
-    to: "3.4.4"            # == the pin
+    to: "3.5.6"            # == the pin
     severity: breaking
     changelog_url: "https://github.com/n8n-io/n8n-docs/blob/main/docs/changelog/v30-breaking-changes.md"
     notes: |
@@ -42,6 +42,67 @@ recipes:
       archives the data dir cold; rollback restores that archive under the
       old tag. Workflows with removed nodes need the Migration Report on 2.x
       first; this recipe cannot see them.
+    coexistence_supported: false
+    requires: { min_disk_free_gb: 2, service_healthy: true }
+    reset:
+      scope: container
+      estimated_sec: 180
+      affected_services: [n8n]
+      reason: >-
+        Single container on bundled SQLite (no shared infra DB); stopping it
+        for the cold copy pauses webhooks and scheduled workflows until the
+        new tag answers /healthz.
+    pre:
+      - id: stop_for_cold_copy
+        type: exec.shell
+        command: "docker stop -t 60 iiab-n8n-1"
+        allow_shell: true
+      - id: backup_data
+        type: backup.volume
+        src: "{{ n8n_data_dir }}"
+        label: "pre-{{ upgrade_id }}"
+    apply:
+      - id: bump_image_tag
+        type: compose.set_image_tag
+        stack: iiab
+        service: n8n
+        tag: "{{ recipe.to }}"
+        wait: true
+    post:
+      - id: wait_healthz
+        type: http.wait
+        url: "http://127.0.0.1:{{ n8n_port | default(5678) }}/healthz"
+        expect_status: 200
+        timeout_sec: 300
+        interval_sec: 5
+    # Restore under a stopped container, then boot the old tag on the old
+    # data: the old tag never sees the migrated database.
+    rollback:
+      - id: stop_for_restore
+        type: exec.shell
+        command: "docker stop -t 60 iiab-n8n-1"
+        allow_shell: true
+      - id: restore_data
+        type: backup.restore
+        dst: "{{ n8n_data_dir }}"
+        label: "pre-{{ upgrade_id }}"
+      - id: revert_image_tag
+        type: compose.set_image_tag
+        stack: iiab
+        service: n8n
+        tag: "{{ recipe.from_version_resolved }}"
+        wait: true
+
+  - id: "n8n-3-current"
+    from_regex: "^3\\."
+    to: "3.5.6"            # == the pin
+    severity: security
+    changelog_url: "https://github.com/n8n-io/n8n/releases/tag/n8n@3.5.6"
+    notes: |
+      3.x minor bumps (3.4 -> 3.5.6: GHSA-crff stored XSS in credential
+      expressions, GHSA-wmc2 prototype pollution to host code; no 3.4.x fix).
+      3.5.x notes carry no breaking section; 3.5.0 drops the v3 Migration
+      Report on v3. Same cold copy and rollback as the 2 -> 3 rung.
     coexistence_supported: false
     requires: { min_disk_free_gb: 2, service_healthy: true }
     reset:
