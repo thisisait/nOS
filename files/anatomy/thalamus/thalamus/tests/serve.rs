@@ -6591,6 +6591,36 @@ fn face_act_on_an_undeclared_limb_or_with_bad_params_is_refused_and_recorded() {
     assert_eq!(uses, 3, "every call is a tool_use too");
 }
 
+/// Journeys 11-29..12-10: the 9b model wrote the prompt's "app.action" into one field; each was refused and the
+/// window never opened. A dotted name resolves, a write still asks its card, two fields that disagree are refused.
+#[test]
+fn face_act_takes_the_prompts_dotted_limb_name_in_one_field() {
+    let dotted = |args: serde_json::Value| call("face_act", &args.to_string());
+    let rig = rig("dotlimb", mapped(), ROWS, vec![
+        dotted(serde_json::json!({"app": "desktop", "action": "files.rename", "params": {"path": "/a.md", "to": "b.md"}})),
+        dotted(serde_json::json!({"app": "desktop.open_app", "params": {"slug": "tables"}})), answer("Opened."),
+        dotted(serde_json::json!({"action": "files.rename", "params": {"path": "/a.md", "to": "b.md"}})), answer("Asked.")]);
+    let s = connect(&rig.sock);
+    let mut r = BufReader::new(s.try_clone().unwrap());
+    say(&s, &limbs());
+    say(&s, &ToThalamus::Turn { session: None, text: "open my tables".into() });
+    let (before, a) = until(&mut r, "act");
+    assert!(!before.iter().any(|m| matches!(m, ToShell::Act { .. } | ToShell::ApprovalRequest { .. })), "a disagreeing pair acts on nothing: {before:?}");
+    let ToShell::Act { act: id, app, action, .. } = a else { unreachable!() };
+    assert_eq!((app.as_str(), action.as_str()), ("desktop", "open_app"));
+    say(&s, &ToThalamus::Acted { act: id, ok: true, result: None, reason: None });
+    let (_, end) = until(&mut r, "text");
+    let session = session_of(&before);
+    let got = turn(&s, &mut r, Some(session.clone()), "rename a to b");
+    let card = got.iter().find_map(|m| match m { ToShell::ApprovalRequest { component: Component::ActionApproval(a), .. } => Some(a.clone()), _ => None });
+    assert!(card.is_some_and(|c| (c.app.as_str(), c.action.as_str()) == ("files", "rename")), "a dotted write asks its card: {got:?}");
+    assert!(!got.iter().any(|m| matches!(m, ToShell::Act { .. })), "no act before the person decides: {got:?}");
+    assert!(matches!(&end, ToShell::Text { text, .. } if text == "Opened."), "{end:?}");
+    gone(s, r);
+    let refused = recorded(&rig, &session, "face_act");
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("desktop.files.rename is not a limb")), "{refused}");
+}
+
 #[test]
 fn a_limb_that_writes_nothing_acts_and_is_a_tool_use_and_result_pair() {
     let rig = rig("uilimb", mapped(), ROWS, vec![act("desktop", "open_app", serde_json::json!({"slug": "tables"})), answer("Opened.")]);

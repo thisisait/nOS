@@ -495,7 +495,8 @@ impl Face {
         }).collect();
         each.extend(rest.iter().map(|l| format!("{}.{}", l.app, l.action)));
         (!each.is_empty()).then(|| format!("The person's face screen declares these limbs; call face_act {{app, action, params}} with one of \
-them only when the person asks for it, and say in a line what you did: {}.", each.join("; ")))
+them only when the person asks for it (app is the part before the dot, action the part after; a person asking to open or show \
+what a limb opens wants the window, which query_rows never opens), and say in a line what you did: {}.", each.join("; ")))
     }
 }
 
@@ -2900,7 +2901,7 @@ client's, or one no def declares is hidden and said by name", s.said(), if s.cli
         if face.limbs.is_empty() {
             return Err("face_act is not offered: this shell declared no limbs".into());
         }
-        let (app, action) = (text(&args["app"]), text(&args["action"]));
+        let (app, action) = limb_named(&text(&args["app"]), &text(&args["action"]));
         let params = match args.get("params") {
             None | Some(Value::Null) => Map::new(),
             Some(Value::Object(m)) => m.clone(),
@@ -2908,7 +2909,8 @@ client's, or one no def declares is hidden and said by name", s.said(), if s.cli
         };
         let Some(limb) = face.limbs.iter().find(|l| l.app == app && l.action == action) else {
             let known: Vec<String> = face.limbs.iter().map(|l| format!("{}.{}", l.app, l.action)).collect();
-            return Err(format!("{app}.{action} is not a limb this face declared; it declares {}", known.join(", ")));
+            return Err(format!("{app}.{action} is not a limb this face declared; it declares {} (app is the part before the dot, \
+action the part after)", known.join(", ")));
         };
         if let Some(why) = check_params(&limb.params, &params) {
             return Err(format!("{app}.{action}: {why}"));
@@ -6499,6 +6501,19 @@ fn misnamed(asked: &str, title: Option<&Value>, written: &[CellChange]) -> Optio
     let missing: Vec<String> = numbers(asked).into_iter().map(|n| (n, n.trim_start_matches('0').to_string()))
         .filter(|(_, v)| !has.contains(v) && !new.contains(v)).map(|(n, _)| format!("\"{n}\"")).collect();
     (!missing.is_empty()).then(|| format!("you asked for {}; this row is \"{title}\"", missing.join(", ")))
+}
+
+/// The (app, action) a face_act names: as given, or the prompt's own "app.action" in one field while the other is
+/// empty or agrees (journeys 11-29..12-10: qwen3.5:9b sent {app: "tables.open_table"} and {action: "files.move"},
+/// every one refused). Two fields that disagree stay as said, so the limb lookup refuses them.
+fn limb_named(app: &str, action: &str) -> (String, String) {
+    let split = |s: &str| s.split_once('.').map(|(a, b)| (a.to_string(), b.to_string()));
+    match (split(app), split(action)) {
+        (Some(n), None) if action.is_empty() || action == n.1 => n,
+        (None, Some(n)) if app.is_empty() || app == n.0 => n,
+        (Some(n), Some(m)) if n == m => n,
+        _ => (app.to_string(), action.to_string()),
+    }
 }
 
 /// A cell as text, as the shells show it: null is empty, a string is itself.
