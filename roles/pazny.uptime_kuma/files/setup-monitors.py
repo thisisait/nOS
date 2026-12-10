@@ -53,8 +53,8 @@ def vlog(msg: str) -> None:
 
 
 # Every monitor this sync creates or updates carries this Kuma tag; only tagged
-# monitors are ever deleted. Value "tier2" marks app monitors: the Tier-1 call
-# (and `--tags uptime-kuma`) never sees them, so no call prunes them yet.
+# monitors are ever deleted. Value "tier2" marks app monitors: only the apps call
+# prunes them, by its spec's tier2_declared names (every apps/*.yml, skipped or not).
 MARKER = "nos-managed"
 
 
@@ -62,8 +62,20 @@ def marker_value(spec: Dict[str, Any]) -> str:
     return "tier2" if "tier2" in (spec.get("tags") or []) else ""
 
 
-def prune_plan(existing: Dict[str, Dict[str, Any]],
-               spec_names: List[str]) -> Tuple[List[str], List[str]]:
+def tier2_declared(cfg: Dict[str, Any], monitors: List[Dict[str, Any]]) -> List[str]:
+    """Declared app monitor names; [] (prune no tier2) unless a sane list covers the spec."""
+    d = cfg.get("tier2_declared")
+    if not isinstance(d, list) or not d or not all(isinstance(x, str) and x for x in d):
+        return []
+    missing = [m["name"] for m in monitors if marker_value(m) and m["name"] not in d]
+    if missing:
+        log(f"[!] tier2_declared misses {missing}: pruning no app monitors")
+        return []
+    return d
+
+
+def prune_plan(existing: Dict[str, Dict[str, Any]], spec_names: List[str],
+               declared: List[str] = ()) -> Tuple[List[str], List[str]]:
     """(marked names to delete, unmarked names left alone). Empty spec → nothing."""
     if not spec_names:
         return [], []
@@ -75,6 +87,8 @@ def prune_plan(existing: Dict[str, Dict[str, Any]],
         if not marks:
             unmarked.append(name)
         elif all((t.get("value") or "") != "tier2" for t in marks):
+            delete.append(name)
+        elif declared and name not in declared:
             delete.append(name)
     return delete, unmarked
 
@@ -481,7 +495,8 @@ def _modern_run(args) -> int:
 
         # 1b) Prune: only MARKED monitors that left the spec; never on an empty spec.
         if marker_id or args.dry_run:
-            delete, unmarked = prune_plan(existing, [m["name"] for m in monitors])
+            delete, unmarked = prune_plan(existing, [m["name"] for m in monitors],
+                                          tier2_declared(cfg, monitors))
             for name in delete:
                 removed += client.delete_monitor(name, existing[name].get("id"))
             for name in unmarked:
