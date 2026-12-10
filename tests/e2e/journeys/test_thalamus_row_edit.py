@@ -26,6 +26,7 @@ import os
 import socket
 import sqlite3
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -60,8 +61,15 @@ def _require_thalamus():
 
 
 def _get(url: str) -> dict:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=keap_api.human_headers()), timeout=30) as r:
-        return json.loads(r.read())
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=keap_api.human_headers()), timeout=30) as r:
+            return json.loads(r.read())
+    except (TimeoutError, urllib.error.URLError) as e:
+        if not isinstance(getattr(e, "reason", e), TimeoutError):
+            raise
+        # The whole roadmap pages in 0.12 s (1270 rows, 12-10); a 30 s silence is KEAP blocked, not the probe.
+        raise TimeoutError("KEAP did not answer a roadmap read in 30 s; the known cause is an fs-sync pass "
+                           "blocking KEAP's event loop (row keap-fs-sync-blocks-the-api)") from e
 
 
 def _rows() -> list[dict]:
