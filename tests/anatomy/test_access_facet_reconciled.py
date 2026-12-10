@@ -57,11 +57,10 @@ PROXY_CAPABLE = {"forward_auth", "header_oidc", "proxy"}
 #   * smtp_stalwart — the web admin must be gated: give it an authentik block.
 #   (mcp_gateway left 2026-12-04: a Tier-1 Authentik app, operator ruling; Open WebUI
 #    reaches mcpo inside Docker at http://mcpo:8000, never through this route.)
-#   * qgis_server   — CLAUDE.md lists QGIS under "No SSO", so `proxy` was never
-#                     the intent; gate=none + justification, or no route.
+#   (qgis_server left 2026-12-10: no edge route, in traefik_skip_ids, operator ruling.)
 # Publishing a service to the open edge is precisely the decision REM-144 taught
 # us not to make in passing, so it stays with the operator.
-KNOWN_PROVIDER_GAP = {"qgis_server", "smtp_stalwart"}
+KNOWN_PROVIDER_GAP = {"smtp_stalwart"}
 
 # ── ACCEPTED ASYMMETRY — provider exists, edge deliberately does not use it ──
 # `authentik.provider_type` says WHAT Authentik object to create; the edge mode
