@@ -48,7 +48,7 @@ services:
       # release (grafana_sqlite_plugin_version) — no GF_INSTALL_PLUGINS, so the
       # container never reaches grafana.com at start (an egress refusal there
       # crash-looped Grafana 12, whose installer failure is fatal).
-      _NOS_SQLITE_PLUGIN: "{{ grafana_sqlite_plugin_version | default('4.0.8') }}"
+      _NOS_SQLITE_PLUGIN: "{{ grafana_sqlite_plugin_version | default('4.1.3') }}"
 {% endif %}
 {% if install_authentik | default(false) %}
       # ── Authentik SSO (OIDC) ───────────────────────────────────────────────
