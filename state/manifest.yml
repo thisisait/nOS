@@ -958,6 +958,13 @@ services:
     port_var: qgis_port
     data_path_var: qgis_data_dir
     oidc: none
+    # Unrouted (traefik_skip_ids, ruling 2026-12-10): probe the loopback. With no ?MAP= QGIS
+    # answers 500 "no project" by design (same as its wait_health); a dead server refuses the port.
+    health_check:
+      type: http
+      url_template: "http://localhost:{{ qgis_port }}/"
+      expect_status: 500
+      timeout_sec: 20
 
   # --------------------------------------------------------------- data stack
   - id: metabase

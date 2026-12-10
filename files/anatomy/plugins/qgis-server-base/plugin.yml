@@ -9,18 +9,17 @@
 # under `~/qgis/projects/`. The kartoza image is amd64-only — on ARM64
 # Mac it runs via Rosetta emulation (`platform: linux/amd64`).
 #
-# SSO posture: NO SSO (per CLAUDE.md trichotomy — QGIS is in the
-# "No SSO" bucket). The OGC endpoints (WMS GetMap,
-# WFS GetFeature) are stateless and authenticated only at the Traefik
-# perimeter (network-level access control). No `authentik:` block.
+# SSO posture: NO SSO and NO edge route (operator ruling 2026-12-10). QGIS has no
+# login; it is in traefik_skip_ids, reachable only inside Docker and on
+# 127.0.0.1:{{ qgis_port }}. No `authentik:` block.
 # =============================================================================
 
 name: qgis-server-base
 version: 0.1.0
 description: |
   Wiring layer for QGIS Server (OGC WMS / WFS / WCS endpoints from QGIS
-  project files). No SSO (OGC clients consume the service directly);
-  network-level access control at the Traefik perimeter.
+  project files). No SSO and no edge route: internal consumers only
+  (Docker network, 127.0.0.1).
 upstream: https://docs.qgis.org/latest/en/docs/server_manual/
 license: GPL-2.0-or-later
 
