@@ -1047,7 +1047,7 @@ woodpecker_version: "v3.21.0"           # CRITICAL GHSA-5wxh-57rp-c5r6 (agent to
 # IIAB – PORTAINER CE (Docker management UI)
 # ==============================================================================
 # (the rest of this section is a config.d layer)
-portainer_version: "2.45.4"             # GHSA-26fg, -9xr4, -45qw, -xfw5, -m2rf (high) + 6 medium fixed 2.45.4; its breaking notes hit non-admin/k8s only (tier 1).
+portainer_version: "2.45.5"             # GHSA-qr4m, -rc2x, -pr27, -424x, -68hq, -4hp9 (+more) fixed 2.45.5; breaking: Host-rewriting proxy (Traefik passes Host).
 # Shared Traefik/Portainer Docker-API gateway (templates/stacks/infra base
 # compose). Guards docker.sock = root-on-host — pinned, never floating
 # (2026-06-10 review; the C1 pin gate doesn't scan base-stack templates).
@@ -1305,7 +1305,7 @@ coexistence_secondary_ttl_days: 7
 # Backward compatibility – old monolithic compose dir (will be removed after migration)
 
 # ── Traefik ────────────────────────────────────────────────────────────────────
-traefik_image_version: "v3.7.20"  # GHSA-3rh5-223h-cpwr (HIGH), -42x2-976f-ph52, -9657-c2gv-wjpj [2026-12-05]. Prior v3.7.19, REM-251.
+traefik_image_version: "v3.7.21"  # GHSA-h422-c34x-hh7w, -mr26-95m4-7g93, -wggr-xpvg-397w (HIGH) [2026-12-10]. Prior v3.7.20.
 
 # ── Tier-1 service ports lifted from role defaults ────────────────────────────
 # These are referenced via lookup('vars', '<svc>_port') in the Traefik file
