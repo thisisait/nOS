@@ -46,10 +46,6 @@
     status_code: [200]
     timeout: 15
   register: _pbx_login
-  # ping answers before first boot sets the admin password (CI voip 401, 2026-12-08)
-  until: _pbx_login.status | default(0) | int == 200
-  retries: 12
-  delay: 5
   no_log: true
 
 - name: "[pazny.mikopbx Post] Keep the bearer header"
