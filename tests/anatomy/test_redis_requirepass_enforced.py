@@ -69,8 +69,9 @@ def test_redis_password_defined_in_credentials():
 _BARE_URI = re.compile(r"redis://(?!:)[^@\s\"']*[\"'\s]")
 
 # Env keys (across services) that carry the redis password: AUTHENTIK_REDIS__PASSWORD,
-# REDIS_PASSWORD, REDIS_SERVER_PWD, REDIS_SERVERS (bookstack inline-credential form).
-_PW_ENV_KEY = re.compile(r"REDIS_*PASSWORD|REDIS_SERVER_PWD|REDIS_SERVERS")
+# REDIS_PASSWORD, REDIS_SERVER_PASS (onlyoffice + euro-office: _PWD is read by neither image),
+# REDIS_SERVERS (bookstack inline-credential form).
+_PW_ENV_KEY = re.compile(r"REDIS_*PASSWORD|REDIS_SERVER_PASS|REDIS_SERVERS")
 
 
 def test_every_redis_client_authenticates():
