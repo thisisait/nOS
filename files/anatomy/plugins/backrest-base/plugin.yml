@@ -37,7 +37,8 @@ requires:
 # AUTHENTIK — forward-auth gate (Tier 1 = admin). backrest can read every
 # backup + trigger restores → admin-only. backrest's own login is ON
 # (REM-214: the fabric reaches its loopback port; roles/pazny.backrest
-# enable-auth.py), so today an operator logs in twice (row backrest-login-behind-sso).
+# enable-auth.py); at the edge Traefik's backrest-edge@file presents it as Basic
+# after authentik@file, so the operator logs in once (row backrest-login-behind-sso).
 # =============================================================================
 authentik:
   mode: forward_auth

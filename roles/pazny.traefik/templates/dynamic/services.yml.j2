@@ -97,6 +97,11 @@ http:
 {% if s.id == 'rustfs' and install_rustfs | default(false) | bool %}
 {% set _extra_mw = _extra_mw + ['rustfs-console-root@file'] %}
 {% endif %}
+{# Backrest: the edge Basic credential, ONLY behind authentik@file — on an ungated
+   router it would make every visitor a Backrest admin. Defined under the SAME gate. #}
+{% if s.id == 'backrest' and _auth == 'proxy' and install_backrest | default(false) | bool %}
+{% set _extra_mw = _extra_mw + ['backrest-edge@file'] %}
+{% endif %}
 {# Document server (OnlyOffice / euro-office): never edge-cache a live-collab
    editor — its secure_link-signed /cache/* URLs get CloudFlare-cached (empty
    during the conversion race → "Download failed"). Force no-store. #}

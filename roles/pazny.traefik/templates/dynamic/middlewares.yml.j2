@@ -141,6 +141,17 @@ http:
         permanent: false
 {% endif %}
 
+{% if install_backrest | default(false) | bool %}
+    # ── Backrest: Traefik logs in for the operator (row backrest-login-behind-sso) ──
+    # Backrest checks HTTP Basic on every RPC (v1.14.1 auth/middleware.go), so the
+    # SSO'd operator sees no second form; its login stays ON for fabric callers
+    # (REM-214). customRequestHeaders REPLACES a client-sent Authorization.
+    backrest-edge:
+      headers:
+        customRequestHeaders:
+          Authorization: "Basic {{ ((backrest_admin_username | default('admin')) ~ ':' ~ (backrest_admin_password | default(''))) | b64encode }}"
+{% endif %}
+
   # ── Servers transports ────────────────────────────────────────────────
   serversTransports:
     # Skip cert verify for upstream HTTPS — used when reaching Authentik,
