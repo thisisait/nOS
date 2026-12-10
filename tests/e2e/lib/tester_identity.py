@@ -91,9 +91,16 @@ def _random_username() -> str:
     return USERNAME_PREFIX + secrets.token_hex(4)
 
 
+class Secret(str):
+    """A str whose repr is masked: pytest prints function arguments in a failure traceback
+    (2026-12-10: a timed-out login printed three tester passwords into the journeys log)."""
+    def __repr__(self) -> str:
+        return "'***'"
+
+
 def _random_password() -> str:
     # 32 bytes urlsafe → 43 base64 chars; well above any policy threshold
-    return secrets.token_urlsafe(32)
+    return Secret(secrets.token_urlsafe(32))
 
 
 def persistent_username(tier: str) -> str:
