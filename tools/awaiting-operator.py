@@ -16,7 +16,9 @@ to certify its own action.
 
 Sources, and where each one is READ from rather than inferred:
 
-  * `agent_questions`   — an agent stopped and asked (`AskOperatorTool`).
+  * `agent_questions`   — an agent stopped and asked (`AskOperatorTool`), with
+                          the class, topic and law from its context_json
+                          (`unclassed` when it gave none).
   * Iris approval cards — asked in the thalamus ledger, never decided.
   * `notifications`     — unread CRITICAL/HIGH in the Wing inbox.
   * loop proposals      — judged and never landed; delegated to
@@ -88,12 +90,24 @@ def _db() -> tuple[sqlite3.Connection | None, str]:
     return mod.open_ledger_ro(WING_DB)
 
 
+def _asked(raw: str | None) -> dict:
+    """context_json {class, topic, law:{file,line,quote}, supersedes?}; anything else is unclassed."""
+    try:
+        ctx = json.loads(raw or "{}")
+    except ValueError:
+        ctx = {}
+    ctx = ctx if isinstance(ctx, dict) else {}
+    law, sup = ctx.get("law"), ctx.get("supersedes")
+    return {"class": ctx.get("class") or "unclassed", "topic": ctx.get("topic"),
+            "law": law if isinstance(law, dict) else None, "supersedes": sup if isinstance(sup, str) else None}
+
+
 def questions(conn: sqlite3.Connection) -> list[dict]:
     """An agent suspended itself waiting for an answer. Nothing else it was
     doing proceeds until someone replies."""
     try:
         rows = conn.execute(
-            "SELECT uuid, agent_name, severity, prompt, created_at, expires_at, "
+            "SELECT uuid, agent_name, severity, prompt, created_at, expires_at, context_json, "
             "       default_on_expiry "
             "  FROM agent_questions WHERE answered_at IS NULL ORDER BY created_at"
         ).fetchall()
@@ -101,6 +115,7 @@ def questions(conn: sqlite3.Connection) -> list[dict]:
         return []
     return [{
         "kind": "question",
+        **_asked(r["context_json"]),
         "what": f"{r['agent_name']} asked: {(r['prompt'] or '')[:90]}",
         "severity": r["severity"] or "medium",
         "age": _age(r["created_at"]),
@@ -305,6 +320,11 @@ def main() -> int:
             print(f"  {i['kind']:9} {sev:5} {i['age']:>7}  {i['what']}")
             print(f"  {'':9} {'':5} {'':>7}  {i['where']}"
                   + (f" · {i['note']}" if i.get("note") else ""))
+            if i["kind"] == "question":
+                law = i["law"]
+                print(f"  {'':23}  {i['class']} · {i['topic'] or 'no topic'} · "
+                      + (f"{law.get('file')}:{law.get('line')} \"{str(law.get('quote') or '')[:80]}\""
+                         if law else "no law quoted"))
     for u in unknown:
         print(f"  ? source unreadable, so its state is UNKNOWN not empty: {u}")
     return 0
