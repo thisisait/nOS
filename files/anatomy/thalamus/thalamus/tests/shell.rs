@@ -70,8 +70,8 @@ fn the_whole_shell_after_the_fixture_matches_its_snapshot() {
     for (_, m) in fixture() {
         app.apply(m);
     }
-    // 60 rows: the log scrolls, so each line a later sample adds (v15 settings: 3, organ pid/exit: 5, v16 questions: 10) pushes the oldest off the top.
-    let mut t = Terminal::new(TestBackend::new(80, 60)).unwrap();
+    // 62 rows: the log scrolls, so each line a later sample adds (v15 settings: 3, organ pid/exit: 5, v16 questions: 10, v22 interrupted: 2) pushes the oldest off the top.
+    let mut t = Terminal::new(TestBackend::new(80, 62)).unwrap();
     t.draw(|f| shell::draw(f, &app)).unwrap();
     let got = text(&t);
     assert!(got.contains("login carol has no row in the identity map"), "a refusal is shown, never dropped");

@@ -86,6 +86,28 @@ describe('a replay redraws the chat', () => {
 		expect(r.asking).toEqual(['c-open']);
 	});
 
+	// v22 (operator ruling 2026-12-10): a turn its closed page interrupted replays its card, then the marker.
+	it('an interrupted turn replays what it asked, then says it was interrupted and offers continue', () => {
+		const i = replayed(
+			replay(
+				[
+					{ t: 'said', session: S, text: 'rename a to b' },
+					asked('a-left'),
+					{ t: 'interrupted', session: S }
+				],
+				['a-left']
+			)
+		);
+		expect(i.q.pending.map((w) => w.approval)).toEqual(['a-left']);
+		const last = i.log.at(-1)!;
+		expect('msg' in last && last.msg.t).toBe('interrupted');
+		const page = render(Message, {
+			props: { msg: { t: 'interrupted', session: S }, onsuggest: () => {} }
+		}).body;
+		expect(page).toContain('interrupted: the page closed before Iris finished');
+		expect(page).toContain('continue');
+	});
+
 	it('every replayed line draws what it said', () => {
 		const page = r.log
 			.map((e) => ('msg' in e ? render(Message, { props: { msg: e.msg } }).body : ''))

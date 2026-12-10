@@ -521,6 +521,7 @@ impl App {
             // The pupil's eye shows it; the terminal's scrollback stays the conversation.
             ToShell::Activity { .. } => {}
             ToShell::Said { text, .. } => self.lines.push(Line::styled(format!("you: {text}"), Style::new().fg(Color::Cyan))),
+            ToShell::Interrupted { .. } => self.lines.push(warn("interrupted: the connection closed before Iris finished; say continue to go on".into())),
             ToShell::Replay { log, open, .. } => {
                 self.lines.push(head(format!("resumed: {} lines of this session", log.len())));
                 for m in log {

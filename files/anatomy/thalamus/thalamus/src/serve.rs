@@ -16,7 +16,7 @@ use nos_contract::uid;
 use crate::store;
 use serde_json::{json, Map, Value};
 use std::cmp::Ordering;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
@@ -409,6 +409,8 @@ struct Face {
     catalogue: bool,
     /// The connection's first line was hello {bench: true} (v20): the sessions ensure() opens are a bench's.
     bench: bool,
+    /// The connection closed (its reader ended): a running turn ends interrupted (v22).
+    gone: Cell<bool>,
 }
 
 impl Face {
@@ -427,7 +429,7 @@ impl Face {
                 }
             }
         });
-        Face { rx, held: RefCell::default(), limbs: vec![], catalogue: false, bench: false }
+        Face { rx, held: RefCell::default(), limbs: vec![], catalogue: false, bench: false, gone: Cell::new(false) }
     }
 
     /// The next line, or a Tick when none came for `tick` (the model-state poll), or the End.
@@ -442,10 +444,21 @@ impl Face {
         }
     }
 
-    /// Whether the person sent Stop for `session` while a turn runs (v9); every other line waits in `held`, in order.
+    /// Whether the person sent Stop for `session` while a turn runs (v9), or the connection closed (v22, operator
+    /// ruling 2026-12-10): its turn's model calls held the one local model from the next tab's turn (journeys 12-10:
+    /// a card 4 min late behind two closed pages' turns). Every other line waits in `held`, in order.
     fn stopped(&self, session: &str) -> bool {
         let mut held = self.held.borrow_mut();
-        held.extend(self.rx.try_iter());
+        loop {
+            match self.rx.try_recv() {
+                Ok(l) => held.push_back(l),
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.gone.set(true);
+                    return true;
+                }
+            }
+        }
         let at = held.iter().position(|l| matches!(decode_to_thalamus(l), Ok(ToThalamus::Stop { session: s }) if s == session));
         at.and_then(|i| held.remove(i)).is_some()
     }
@@ -510,6 +523,8 @@ enum Next {
 const MODEL_STATE_EVERY: Duration = Duration::from_secs(30);
 /// What a call the person stopped is answered with, and the Err a stopped model request returns.
 const STOPPED: &str = "stopped by the person";
+/// What a call not run hears when the turn's connection closed (v22).
+const INTERRUPTED: &str = "interrupted: the person's page closed";
 /// chat()'s refusal once the turn spent its ceiling (iris_turn_token_ceiling); think_from ends the turn on it.
 const OVER_CEILING: &str = "the turn's token ceiling is spent";
 /// What the model hears with an identical call that failed already in this turn (it is not run again).
@@ -637,7 +652,7 @@ fn conversation(path: &Path, session: &str) -> Vec<Value> {
 /// ponytail: the whole file is rewritten per line (<= 768 KiB); an append-only log if that ever shows.
 fn keep(m: &ToShell) {
     if !matches!(m, ToShell::Said { .. } | ToShell::Text { .. } | ToShell::Render { .. } | ToShell::ApprovalRequest { .. }
-                 | ToShell::Refused { widget: None, .. }) {
+                 | ToShell::Interrupted { .. } | ToShell::Refused { widget: None, .. }) {
         return;
     }
     KEPT.with_borrow(|k| {
@@ -2671,7 +2686,7 @@ client's, or one no def declares is hidden and said by name", s.said(), if s.cli
         // iris_plan_run: thalamus: a plan of reads runs here and ends the turn (plan() mints its id only then).
         let planned = match planned {
             // The Stop was consumed by the plan's call: the turn ends here, never falls back to the tool loop.
-            Some(Plan::Stopped) => return self.end_turn(out, o, &[], STOPPED, "Stopped.".into()),
+            Some(Plan::Stopped) => return self.stop_turn(out, o, face, &[]),
             Some(Plan::Ran(Planned { msg, source, program: Some(program), title })) => {
                 return self.run_program(who, out, o, face, &msg, source, program, title);
             }
@@ -3177,12 +3192,12 @@ action the part after)", known.join(", ")));
         let mut read: Vec<String> = vec![]; // the nodes read_node handed: each one read is cited (combine-*)
         loop {
             if face.stopped(&o.session) {
-                return self.end_turn(out, o, &[], STOPPED, "Stopped.".into());
+                return self.stop_turn(out, o, face, &[]);
             }
             activity(out, o, Phase::Thinking);
             let msg = match first.take().map(Ok).unwrap_or_else(|| self.complete(&model, o, &tools, face.said(), face)) {
                 Ok(m) => m,
-                Err(why) if why == STOPPED => return self.end_turn(out, o, &[], STOPPED, "Stopped.".into()),
+                Err(why) if why == STOPPED => return self.stop_turn(out, o, face, &[]),
                 Err(why) if why == OVER_CEILING => {
                     let (spent, ceiling) = (self.spent(o), self.turn_tokens);
                     let counted = match o.counted { (true, true) => "usage+bytes", (false, true) => "bytes", _ => "usage" };
@@ -3231,7 +3246,7 @@ action the part after)", known.join(", ")));
             let mut heard = HashMap::new();
             for (i, call) in asked.iter().enumerate() {
                 if face.stopped(&o.session) {
-                    return self.end_turn(out, o, &asked[i..], STOPPED, "Stopped.".into());
+                    return self.stop_turn(out, o, face, &asked[i..]);
                 }
                 calls += 1;
                 if calls > MAX_TOOL_CALLS {
@@ -3383,6 +3398,9 @@ action the part after)", known.join(", ")));
             None => line,
         };
         send(out, &ToShell::Text { session: o.session.clone(), text: said });
+        if face.gone.get() {
+            self.interrupted(out, o, &[]);
+        }
     }
 
     /// A write program's one card (row iris-code-mode-write-card): each row the last read showed, built as the
@@ -3657,6 +3675,28 @@ action the part after)", known.join(", ")));
             "stop_agent" => self.stop_agent(who, o, args).inspect(|v| { let _ = self.record(o, Kind::ToolResult, Some(name), v.clone()); }),
             _ => Err(format!("unknown tool {name:?}")),
         }
+    }
+
+    /// A Stop's end of the turn, or, when the connection closed, the interrupted one (v22): the calls not run are
+    /// answered as such, the ledger keeps a thalamus line a resumed model hears, and the chat keeps the marker.
+    fn stop_turn(&self, out: &mut dyn Write, o: &mut Open, face: &Face, rest: &[Value]) {
+        if face.gone.get() { self.interrupted(out, o, rest) } else { self.end_turn(out, o, rest, STOPPED, "Stopped.".into()) }
+    }
+
+    /// The connection closed mid-turn: what the turn said and asked stays in the chat, then this marker.
+    fn interrupted(&self, out: &mut dyn Write, o: &mut Open, rest: &[Value]) {
+        let since = o.messages.iter().rposition(|m| m["role"] == "user").unwrap_or(0);
+        let ran: Vec<String> = o.messages[since..].iter().filter_map(|m| m["tool_calls"].as_array())
+            .flatten().filter_map(|c| c.pointer("/function/name").and_then(Value::as_str).map(str::to_string)).collect();
+        for c in rest {
+            o.messages.push(json!({"role": "tool", "tool_call_id": c.get("id").cloned().unwrap_or(Value::Null),
+                                   "content": json!({"error": INTERRUPTED}).to_string()}));
+        }
+        let did = if ran.is_empty() { "before any tool ran".to_string() } else { format!("after {}", ran.join(", ")) };
+        let text = format!("[thalamus] interrupted: the person's page closed {did}, before your answer; if they say continue, \
+carry on from their last request.");
+        let _ = self.record(o, Kind::Message, None, json!({"role": "thalamus", "text": text, "interrupted": true}));
+        send(out, &ToShell::Interrupted { session: o.session.clone() });
     }
 
     /// Ends the turn before its calls `rest` ran: each is answered `why` (an unanswered call is a shape

@@ -6421,14 +6421,20 @@ fn a_second_tab_takes_the_persons_session_over() {
 
 /// Row iris-face-stale-session-refused (Playwright 2026-10-22): a new tab sends resume and then the
 /// person's turn before it has heard the session resume opened; the turn names none and is answered.
+/// GATE CHANGE, operator ruling 2026-12-10: the first tab's turn, still on the model when the second takes over,
+/// ends interrupted; the resumed chat replays the marker and the model hears it (it no longer finishes unheard).
 #[test]
 fn a_new_tabs_turn_before_it_heard_the_resumed_session_is_answered() {
-    let rig = rig("relayrace", mapped(), ROWS, vec![answer("hi"), answer("answered")]);
+    let rig = rig("relayrace", mapped(), ROWS, vec![format!("~600 {}", answer("hi")), answer("answered")]);
     let addr = relay(&rig);
     let (s1, mut r1) = tab(addr, &hello("alice-smith", "Alice Smith", "t1"));
     say_tcp(&s1, &ToThalamus::Resume { workspace: Some("w1".into()) });
     say_tcp(&s1, &ToThalamus::Turn { session: None, text: "hi".into() });
     let Some(ToShell::Session { session: first, .. }) = next(&mut r1) else { panic!("no session") };
+    // The first tab's model call is in flight when the second tab takes over.
+    while rig.model.lock().unwrap().is_empty() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let (s2, mut r2) = tab(addr, &hello("alice-smith", "Alice Smith", "t2"));
     say_tcp(&s2, &ToThalamus::Resume { workspace: Some("w1".into()) });
     say_tcp(&s2, &ToThalamus::Turn { session: None, text: "again".into() });
@@ -6442,6 +6448,11 @@ fn a_new_tabs_turn_before_it_heard_the_resumed_session_is_answered() {
     }
     assert!(got.iter().any(|m| matches!(m, ToShell::Session { session, .. } if *session == first)), "not resumed: {got:?}");
     assert!(matches!(got.last(), Some(ToShell::Text { text, .. }) if text == "answered"), "the turn was not answered: {got:?}");
+    let (log, _) = replay_of(&got).expect("the resumed session replays its chat");
+    let kinds: Vec<String> = log.iter().map(|m| serde_json::to_value(m).unwrap()["t"].as_str().unwrap().to_string()).collect();
+    assert_eq!(kinds, ["said", "interrupted"], "the first tab's turn is replayed as interrupted, never answered unheard: {log:?}");
+    let heard = rig.model.lock().unwrap()[1].1.clone();
+    assert!(heard.contains("[thalamus] interrupted"), "the resumed model hears the turn was interrupted: {heard}");
     drop((s1, s2));
 }
 
@@ -6619,6 +6630,61 @@ fn face_act_takes_the_prompts_dotted_limb_name_in_one_field() {
     gone(s, r);
     let refused = recorded(&rig, &session, "face_act");
     assert!(refused["error"].as_str().is_some_and(|e| e.contains("desktop.files.rename is not a limb")), "{refused}");
+}
+
+/// Journeys 12-10: a closed page's turn kept calling the one local model for minutes, and the next tab's card
+/// waited behind it. A closed connection ends the turn as Stop does: the call in flight is its last.
+#[test]
+fn a_turn_whose_connection_closed_calls_the_model_no_more() {
+    let rig = rig("orphan", mapped(), ROWS, vec![format!("~800 {}", act("desktop", "open_app", serde_json::json!({"slug": "tables"}))),
+        answer("nobody hears this")]);
+    let s = connect(&rig.sock);
+    let r = BufReader::new(s.try_clone().unwrap());
+    say(&s, &ToThalamus::Turn { session: None, text: "open my tables".into() });
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    drop((s, r));
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert_eq!(rig.model.lock().unwrap().len(), 1, "no model call after the connection closed");
+}
+
+/// Operator ruling 2026-12-10: a closed page's turn is saved. A resume replays what it said and asked, then the
+/// interrupted marker; its card waits again and acts only on a decision made after the resume; the model hears it.
+#[test]
+fn a_resumed_session_gets_the_interrupted_turns_chat_and_card() {
+    let rig = rig("interrupted", mapped(), ROWS, vec![act("files", "rename", serde_json::json!({"path": "/a.md", "to": "b.md"})),
+        format!("~800 {}", answer("nobody hears this")), answer("Carrying on.")]);
+    let s = connect(&rig.sock);
+    let mut r = BufReader::new(s.try_clone().unwrap());
+    say(&s, &limbs());
+    say(&s, &ToThalamus::Turn { session: None, text: "rename a to b".into() });
+    let (before, card) = until(&mut r, "approval_request");
+    let session = session_of(&before);
+    let ToShell::ApprovalRequest { approval, .. } = card else { unreachable!() };
+    while rig.model.lock().unwrap().len() < 2 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    drop((s, r));
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    assert_eq!(rig.model.lock().unwrap().len(), 2, "no model call after the page closed");
+
+    let (s, mut r, got) = reopen(&rig);
+    assert!(matches!(got.first(), Some(ToShell::Session { session: s2, .. }) if *s2 == session), "{got:?}");
+    let (log, open) = replay_of(&got).expect("the interrupted session replays its chat");
+    let kinds: Vec<String> = log.iter().map(|m| serde_json::to_value(m).unwrap()["t"].as_str().unwrap().to_string()).collect();
+    assert_eq!(kinds, ["said", "approval_request", "interrupted"], "{log:?}");
+    assert_eq!(open, [approval.clone()], "the card waits again");
+    assert!(!got.iter().any(|m| matches!(m, ToShell::Act { .. })), "a resume acts on nothing: {got:?}");
+    say(&s, &limbs());
+    decide(&s, &approval, Decision::Approve);
+    let (_, a) = until(&mut r, "act");
+    let ToShell::Act { act: id, app, action, .. } = a else { unreachable!() };
+    assert_eq!((app.as_str(), action.as_str()), ("files", "rename"), "the act comes only from the decision after the resume");
+    say(&s, &ToThalamus::Acted { act: id, ok: true, result: None, reason: None });
+    until(&mut r, "text");
+    turn(&s, &mut r, Some(session), "continue");
+    let heard = rig.model.lock().unwrap()[2].1.clone();
+    assert!(heard.contains("rename a to b") && heard.contains("[thalamus] interrupted: the person's page closed after face_act"),
+            "the model continues from the saved turn: {heard}");
 }
 
 #[test]

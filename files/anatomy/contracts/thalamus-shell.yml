@@ -2,7 +2,7 @@
 # Protocol: ssot/doctrine/cross-repo-contracts.md §1 (spec + fixture + gates
 # over the same bytes). Both sides link one Rust crate (nos-contract), so the
 # gate is the crate decoding the fixture; one copy only, both sides cite this.
-contract_version: 21   # 21: chart horizontal_bar, radar, radial; fact_cards; 20: hello {bench}, plan_evidence (both ways), program_approval; 19: the relay's read hello (read: true, one approvals_open); 18: widget spec reader, a widget answers red_status, table, timeline; 17: approvals_open (both ways); 16: questions (both ways), answer, answer_result; 15: setting, state settings; 14: halt, lift_halt, state act; 13: state (both ways); 12: callout, steps, sources, follow_up; 11: dendrogram; 10: knowledge_tree, widget spec knowledge; 9: resume workspace, clear, branch, stop, model_state; 8: catalogue (both ways), limbs, act, acted, action_approval; 7: resume, workspace_load, workspace_save, workspace, said, replay; 6: dashboard, kpi, working_for, model_options, model_pick; 3: table_results name/query/matched/total, markdown, table, list, record, chart; 4: tree, timeline, graph, form, choice, delta, sequence; 5: row_diff_approval op/title/read_from
+contract_version: 22   # 22: interrupted (a closed connection ends the turn, replayed); 21: chart horizontal_bar, radar, radial; fact_cards; 20: hello {bench}, plan_evidence (both ways), program_approval; 19: the relay's read hello (read: true, one approvals_open); 18: widget spec reader, a widget answers red_status, table, timeline; 17: approvals_open (both ways); 16: questions (both ways), answer, answer_result; 15: setting, state settings; 14: halt, lift_halt, state act; 13: state (both ways); 12: callout, steps, sources, follow_up; 11: dendrogram; 10: knowledge_tree, widget spec knowledge; 9: resume workspace, clear, branch, stop, model_state; 8: catalogue (both ways), limbs, act, acted, action_approval; 7: resume, workspace_load, workspace_save, workspace, said, replay; 6: dashboard, kpi, working_for, model_options, model_pick; 3: table_results name/query/matched/total, markdown, table, list, record, chart; 4: tree, timeline, graph, form, choice, delta, sequence; 5: row_diff_approval op/title/read_from
 fixture: files/anatomy/contracts/thalamus-shell.fixture.json
 
 producer:
@@ -24,7 +24,7 @@ wire:
   framing: "newline-delimited JSON, one message per line, UTF-8"
   tag: "every message is an object whose `t` names its variant (snake_case)"
   to_thalamus: [turn, approval_decision, control, widget, form_submit, choice_reply, working_for, model_options, model_pick, resume, workspace_load, workspace_save, catalogue, limbs, acted, clear, branch, stop, state, halt, lift_halt, setting, questions, answer, approvals_open, hello, plan_evidence]
-  to_shell: [session, text, render, approval_request, refused, activity, widget, form_result, table_changed, working_for, model_options, said, replay, workspace, catalogue, act, model_state, state, questions, answer_result, approvals_open, plan_evidence]
+  to_shell: [session, text, render, approval_request, refused, activity, widget, form_result, table_changed, working_for, model_options, said, replay, interrupted, workspace, catalogue, act, model_state, state, questions, answer_result, approvals_open, plan_evidence]
   widget: >-
     A widget is a spec the person placed; the face Iris re-runs it over `widget {widget, spec, trigger}`
     and the thalamus answers as that person, without the model, with `widget {session, widget,
@@ -109,7 +109,7 @@ wire:
     `resume`, asked before anything else on a connection, opens the person's last session closed by its
     connection (connection_closed) again: the same `session` uuid (a second agent_session_start says
     resumed), then `replay {session, log, open}`: that session's chat oldest first (said, text,
-    render, approval_request, refused; at most 200 lines), and `open` the approvals and choices still
+    render, approval_request, refused, interrupted; at most 200 lines), and `open` the approvals and choices still
     waiting, each decided or answered once, as before. `said {session, text}` is the person's own turn.
     With none to resume it opens a fresh one, with no replay; any other first message opens a fresh one too.
     A `turn` without `session` is the open session's (the shell has not heard it yet); one naming another is refused.
@@ -131,6 +131,13 @@ wire:
     each model and tool call and every 200 ms of a model request (which is left to finish on its own): the calls
     not run are answered as stopped, the ledger keeps agent_message {role: thalamus, text: "Stopped."}, the shell
     gets `text` "Stopped." and the turn's idle. A stop between turns stops nothing and is answered with nothing.
+  interrupted: >-
+    v22 (operator ruling 2026-12-10): a turn whose connection closed ends as a stop does (checked at the same
+    points, so the local model is freed after the call in flight), and serve writes `interrupted {session}`
+    into the session's chat after what the turn said and asked; the ledger keeps agent_message {role:
+    thalamus, text, interrupted: true}, which a resumed session's model hears. A resume replays the chat with
+    the marker in place (replay's log admits it); a card the turn asked stays open and runs only on a decision
+    made after the resume. The shell draws the marker and lets the person continue: the next turn is theirs.
   model_state: >-
     v9: `model_state {session, loaded}` says whether the session's local model is in memory (loaded: a model of
     Ollama's GET <origin>/api/ps, base_url <origin>/v1, is the binding's model id), asked when a session opens, at
