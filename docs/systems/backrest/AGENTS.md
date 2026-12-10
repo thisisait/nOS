@@ -8,7 +8,7 @@
 
 ### Context
 
-- Runs as host launchd `eu.thisisait.nos.backrest`; its own login is disabled (`auth.disabled`), so Authentik forward-auth (Tier 1 admin) is the sole gate.
+- Runs as host launchd `eu.thisisait.nos.backrest`; Authentik forward-auth (Tier 1 admin) gates the edge; its own login is ON (REM-214) because containers reach its loopback port.
 - Config `~/backrest/config/config.json` is owned and rewritten by the daemon — do not hand-edit expecting persistence; change repos/plans in the UI.
 - Emits A9 notifications on backup/check/prune errors via `backrest-notify.sh` (Bone HMAC POST).
 
