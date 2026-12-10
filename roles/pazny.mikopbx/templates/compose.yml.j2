@@ -2,10 +2,9 @@
 # Official image, Asterisk 22 + SQLite + Redis inside; listens on :80 (web),
 # :5060 udp/tcp (SIP), RTP range below. No shared infra DB.
 #
-# Env is read by MikoPBX's DockerCloud provisioning ON FIRST BOOT ONLY (it
-# stamps CLOUD_PROVISIONING=1 in /cf and skips afterwards, measured
-# 2026-10-03); tasks/post.yml re-asserts ports/NAT/password via REST on every
-# converge, so a config.yml change still lands without a wipe.
+# Env maps onto PbxSettings on every start (DockerCloud::applyEnvironmentOverrides,
+# image source 2026.9.5); one-time cloud detection runs after it. tasks/post.yml
+# re-asserts ports/NAT via REST on every converge.
 
 services:
   mikopbx:
@@ -41,6 +40,9 @@ services:
       # Authentik gate the web UI, SIP exposure is the ports: block above.
       PBX_FIREWALL_ENABLED: "0"
       PBX_FAIL2BAN_ENABLED: "0"
+      # Skip cloud detection: on an Azure VM its IMDS sorts before DockerCloud and
+      # resets the admin password to the VM id (CI voip 401, reproduced 2026-12-10).
+      CLOUD_PROVISIONING: "1"
     healthcheck:
       # PUBLIC endpoint (ResourceSecurity system_ping); curl is in the image.
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1/pbxcore/api/v3/system:ping"]
