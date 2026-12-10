@@ -64,7 +64,10 @@ def main() -> int:
     req.add_header("authorization", f"Bearer {TOKEN_RW}")
     req.add_header("x-keap-agent", "keap-lint")
     try:
-        with urllib.request.urlopen(req, timeout=120) as res:
+        # lint/run held KEAP 130-214 s on 5 nights (fs-sync timer lag, 2026-12); 120 s
+        # failed 10 of 11 nights. 265 s + notify's 30 s stays under max_runtime_s 300,
+        # which cortex-corpus-diff's 05:30 margin depends on.
+        with urllib.request.urlopen(req, timeout=265) as res:
             report = json.loads(res.read().decode())["data"]
     except (urllib.error.URLError, OSError, KeyError, ValueError) as exc:
         print(f"keap-lint: KEAP unreachable or bad response: {exc}", file=sys.stderr)
