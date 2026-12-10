@@ -1,4 +1,5 @@
-"""A local-built app whose image is absent is skipped by name; a registry image still refuses.
+"""A local-built app whose image is absent is skipped by name; a registry image still refuses,
+and so does a local app that already has a container here (--remove-orphans would delete it).
 
 THE SYMPTOM (2026-12-10, All-on CI). The install stopped at "Refuse run when any image
 is unreachable": chronos-timeline, kin and rodina-web are built on the operator's host,
@@ -30,6 +31,7 @@ DOCKER_STUB = """#!/bin/sh
 case "$1 $2" in
   "image inspect") grep -qxF "$3" "{d}/local.txt" ;;
   "manifest inspect") grep -qxF "$3" "{d}/registry.txt" ;;
+  "ps -a") cat "{d}/existing.txt" 2>/dev/null ;;
   *) exit 0 ;;
 esac
 """
@@ -67,8 +69,10 @@ def _manifest(name: str, images: list[str], local: bool) -> dict:
     }
 
 
-def _run(tmp: Path, manifests: dict[str, tuple[list[str], bool]], local: list[str], registry: list[str]):
+def _run(tmp: Path, manifests: dict[str, tuple[list[str], bool]], local: list[str], registry: list[str],
+         existing: list[str] = ()):
     (tmp / "apps").mkdir()
+    (tmp / "existing.txt").write_text("".join(i + "\n" for i in existing))
     for name, (images, is_local) in manifests.items():
         (tmp / "apps" / f"{name}.yml").write_text(yaml.safe_dump(_manifest(name, images, is_local)))
     (tmp / "local.txt").write_text("".join(i + "\n" for i in local))
@@ -114,3 +118,11 @@ def test_an_unresolved_registry_image_still_refuses(tmp_path):
 def test_a_registry_image_in_an_unmarked_manifest_is_not_skipped(tmp_path):
     out, _ = _run(tmp_path, {"unmarked": (["homebuilt-web:0.1.0"], False)}, local=[], registry=[])
     assert out.returncode != 0 and "cannot be resolved" in out.stdout, out.stdout[-2500:]
+
+
+def test_a_local_app_with_a_container_here_refuses_never_removed(tmp_path):
+    # up --remove-orphans would delete a skipped app's container: one that exists refuses instead.
+    out, override = _run(tmp_path, {"homebuilt": (["homebuilt-web:0.2.0"], True)}, local=[], registry=[],
+                         existing=["homebuilt"])
+    assert out.returncode != 0 and "cannot be resolved" in out.stdout, out.stdout[-2500:]
+    assert override is None, "a refused run must not write the compose override"

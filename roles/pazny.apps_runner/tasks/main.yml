@@ -256,6 +256,18 @@
         # without them (a CI runner) skips that app by name. An image any registry-sourced
         # manifest owns still refuses below (operator ruling 2026-12-10).
         # Gate: tests/anatomy/test_apps_runner_skips_absent_local_images.py.
+        # A local-built app that already has a container here is NOT skipped: up --remove-orphans
+        # would delete it (a version bumped before its image was built). It refuses as before.
+        - name: "[pazny.apps_runner] List the apps stack's existing services"
+          ansible.builtin.command: >-
+            {{ docker_bin | default('docker') }} ps -a --filter label=com.docker.compose.project=apps
+            --format '{% raw %}{{.Label "com.docker.compose.service"}}{% endraw %}'
+          register: _apps_existing_services
+          changed_when: false
+          failed_when: false
+          check_mode: false
+          when: _apps_bad_image_owners | length > 0
+
         - name: "[pazny.apps_runner] Skip local-built apps whose image is absent"
           ansible.builtin.set_fact:
             _apps_local_skipped: "{{ _skipped }}"
@@ -265,7 +277,13 @@
                                                      'ids': _apps_render.ids | reject('in', _skipped) | list}) }}"
             apps_skip: "{{ (apps_skip | default([])) + _skipped }}"
           vars:
-            _local_ids: "{{ _apps_render.apps | selectattr('image_source', 'equalto', 'local') | map(attribute='id') | list }}"
+            _existing: "{{ (_apps_existing_services.stdout | default('')).split() }}"
+            # a local app with a container here refuses below instead (never removed by --remove-orphans)
+            _running_ids: >-
+              {% set r = [] %}{% for a in _apps_render.apps if a.image_source | default('registry') == 'local'
+              and ((a.compose.services | default({})).keys() | list | intersect(_existing) | length > 0) %}{% set _ = r.append(a.id) %}{% endfor %}{{ r }}
+            _local_ids: "{{ _apps_render.apps | selectattr('image_source', 'equalto', 'local') | map(attribute='id')
+                            | reject('in', _running_ids) | list }}"
             # a row is local only when it HAS owners and every one is local; an orphan still refuses
             _local_rows: "{{ _apps_bad_image_owners | selectattr('manifests') | selectattr('manifests', 'subset', _local_ids) | list }}"
             _skipped: "{{ _local_rows | map(attribute='manifests') | flatten | unique | sort }}"
