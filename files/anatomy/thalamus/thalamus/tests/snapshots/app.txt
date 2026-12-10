@@ -23,11 +23,13 @@ d_params_b): it runs, badly
   not offered: ollama qwen3:1.7b: 'qwen3:1.7b' has 1.7B parameters, below the 3B
  minimum (llm_cell_min_params_b)
 you: find rows about backups in the roadmap
-resumed: 3 lines of this session
+resumed: 4 lines of this session
 you: set its status to done
 iris: Two rows match.
 refused: an approval is waiting: decide it first
+interrupted: the connection closed before Iris finished; say continue to go on
 refused: an act desktop.open_app, but this shell has no limbs
+interrupted: the connection closed before Iris finished; say continue to go on
 halt: ON since 2026-10-28T09:00:00Z (/Users/alice/.nos/halt)
 loops paused: off (no file at /Users/alice/.nos/loops-paused)
 setting pulse.paused: {"backup:nightly":{"at":"2026-10-29T08:00:00Z","by":"alice

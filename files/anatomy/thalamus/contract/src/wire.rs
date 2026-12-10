@@ -224,6 +224,9 @@ pub enum ToShell {
     Said { session: String, text: String },
     /// A resumed session's chat, oldest first; `open` names its approvals and choices still waiting.
     Replay { session: String, log: Vec<ToShell>, open: Vec<String> },
+    /// v22: the turn ended because its connection closed; kept in the chat, so a resume replays it after what
+    /// the turn said and asked (operator ruling 2026-12-10).
+    Interrupted { session: String },
     /// The person's workspace document; None when the thalamus holds none.
     Workspace { doc: Option<serde_json::Value> },
     /// The tables the person may read under the scope, to mark their input (asked by `catalogue`).
@@ -696,7 +699,7 @@ fn check_shell(m: &ToShell) -> Result<(), String> {
             }
         }
         ToShell::Text { session, .. } | ToShell::Activity { session, .. } | ToShell::TableChanged { session, .. }
-        | ToShell::Said { session, .. } | ToShell::ModelState { session, .. } => {
+        | ToShell::Said { session, .. } | ToShell::ModelState { session, .. } | ToShell::Interrupted { session } => {
             need_uuid("session", session)
         }
         ToShell::FormResult { session, widget, form, .. } => {
@@ -772,9 +775,9 @@ fn check_shell(m: &ToShell) -> Result<(), String> {
             log.iter().try_for_each(|m| {
                 let of = match m {
                     ToShell::Said { session, .. } | ToShell::Text { session, .. } | ToShell::Render { session, .. }
-                    | ToShell::ApprovalRequest { session, .. } => Some(session),
+                    | ToShell::ApprovalRequest { session, .. } | ToShell::Interrupted { session } => Some(session),
                     ToShell::Refused { widget: None, .. } => None,
-                    _ => return Err("a replay holds said, text, render, approval_request and refused only".to_string()),
+                    _ => return Err("a replay holds said, text, render, approval_request, interrupted and refused only".to_string()),
                 };
                 if of.is_some_and(|s| s != session) {
                     return Err("a replayed line is of another session".into());

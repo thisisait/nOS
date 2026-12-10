@@ -127,6 +127,17 @@
 		<p class="muted">table {msg.table} changed (row {msg.row})</p>
 	{:else if msg.t === 'said'}
 		<p class="said">{msg.text}</p>
+	{:else if msg.t === 'interrupted'}
+		<!-- v22: the page closed mid-turn; what came before it is what Iris got to. The next turn is the person's. -->
+		<p class="interrupted">
+			interrupted: the page closed before Iris finished
+			<button
+				type="button"
+				class="pin"
+				disabled={!onsuggest}
+				onclick={() => onsuggest?.('continue')}>continue</button
+			>
+		</p>
 	{:else if msg.t === 'replay'}
 		<!-- App unpacks a replay into its log (resume.ts); drawn here for any other host of a message. -->
 		<p class="muted">
@@ -275,6 +286,11 @@
 		align-self: flex-end;
 		margin: 0;
 		white-space: pre-wrap;
+	}
+	.interrupted {
+		margin: 0;
+		color: var(--warn-ink);
+		font-size: 12px;
 	}
 	.scope {
 		margin: 0;

@@ -312,6 +312,8 @@ export type ToShell =
 	| { t: 'model_options'; session: string; options: ModelOption[]; refused: string[] }
 	| { t: 'said'; session: string; text: string }
 	| { t: 'replay'; session: string; log: ToShell[]; open: string[] }
+	/** v22: the turn ended because its connection closed; a replay shows it after what the turn said and asked. */
+	| { t: 'interrupted'; session: string }
 	| { t: 'workspace'; doc: { [k: string]: Value } | null }
 	| { t: 'catalogue'; session: string; tables: Catalogue['tables'] }
 	| ({ t: 'act'; session: string } & Act)
