@@ -168,13 +168,6 @@
           when: (_apps_render.generated_secrets | default({})) | length > 0
           no_log: true
 
-        # ── Render the compose override fragment for the apps stack ──────────
-        - name: "[pazny.apps_runner] Render apps compose override"
-          ansible.builtin.template:
-            src: apps-compose-override.yml.j2
-            dest: "{{ apps_overrides_path }}"
-            mode: '0600'
-
         # ── Pre-flight: verify each manifest's images actually exist ─────────
         # Two blanks lost to image typos (ghcr.io/documenso/documenso:1.10.4 —
         # wrong registry; docker.io/twofauth/twofauth — wrong org name from
@@ -259,6 +252,32 @@
               {%- endfor -%}
               {{ rows }}
 
+        # A manifest with meta.image_source: local builds its images on this host; a host
+        # without them (a CI runner) skips that app by name. An image any registry-sourced
+        # manifest owns still refuses below (operator ruling 2026-12-10).
+        # Gate: tests/anatomy/test_apps_runner_skips_absent_local_images.py.
+        - name: "[pazny.apps_runner] Skip local-built apps whose image is absent"
+          ansible.builtin.set_fact:
+            _apps_local_skipped: "{{ _skipped }}"
+            _apps_bad_image_owners: "{{ _apps_bad_image_owners | reject('in', _local_rows) | list }}"
+            _apps_bad_images: "{{ _apps_bad_image_owners | reject('in', _local_rows) | map(attribute='image') | list }}"
+            _apps_render: "{{ _apps_render | combine({'apps': _apps_render.apps | rejectattr('id', 'in', _skipped) | list,
+                                                     'ids': _apps_render.ids | reject('in', _skipped) | list}) }}"
+            apps_skip: "{{ (apps_skip | default([])) + _skipped }}"
+          vars:
+            _local_ids: "{{ _apps_render.apps | selectattr('image_source', 'equalto', 'local') | map(attribute='id') | list }}"
+            # a row is local only when it HAS owners and every one is local; an orphan still refuses
+            _local_rows: "{{ _apps_bad_image_owners | selectattr('manifests') | selectattr('manifests', 'subset', _local_ids) | list }}"
+            _skipped: "{{ _local_rows | map(attribute='manifests') | flatten | unique | sort }}"
+          no_log: true  # _apps_render holds every app password and edge token
+
+        - name: "[pazny.apps_runner] Warn: local-built app(s) skipped, image absent on this host"
+          ansible.builtin.debug:
+            msg: >-
+              WARNING: skipped {{ _apps_local_skipped | join(', ') }} (not deployed this run):
+              meta.image_source is local and the image is not on this host. Build it here, then re-run.
+          when: _apps_local_skipped | length > 0
+
         - name: "[pazny.apps_runner] Refuse run when any image is unreachable"
           ansible.builtin.fail:
             msg: |
@@ -292,6 +311,13 @@
           when:
             - (_apps_bad_images | length) > 0
             - not (apps_force_image_check_skip | default(false) | bool)
+
+        # ── Render the compose override fragment for the apps stack ──────────
+        - name: "[pazny.apps_runner] Render apps compose override"
+          ansible.builtin.template:
+            src: apps-compose-override.yml.j2
+            dest: "{{ apps_overrides_path }}"
+            mode: '0600'
 
         # ── Per-app summary ──────────────────────────────────────────────────
         - name: "[pazny.apps_runner] Render summary"
