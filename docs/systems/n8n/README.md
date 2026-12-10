@@ -13,7 +13,7 @@
 | **Stack** | `iiab` |
 | **Node id** | `nos.iiab.n8n` |
 | **Toggle** | `install_n8n: true` |
-| **Image** | `n8nio/n8n:3.4.4` (`n8n_version`). Each release migrates the database forward: the converge keeps a cold copy first (`tasks/one-way-upgrade-guard.yml`); 2.x → 3.x is `upgrades/n8n.yml`, read the 2.x Migration Report before it |
+| **Image** | `n8nio/n8n:3.5.6` (`n8n_version`). Each release migrates the database forward: the converge keeps a cold copy first (`tasks/one-way-upgrade-guard.yml`); 2.x → 3.x is `upgrades/n8n.yml`, read the 2.x Migration Report before it |
 | **Compose** | `~/stacks/iiab/docker-compose.yml` + `~/stacks/iiab/overrides/n8n.yml` (role) + `~/stacks/iiab/overrides/n8n-base.yml` (plugin extension) |
 | **Container** | `iiab-n8n-1` |
 | **Data** | `~/n8n` (`n8n_data_dir`) → `/home/node/.n8n`. Filesystem-only — `database.sqlite`, workflow definitions, encrypted credentials |

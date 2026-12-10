@@ -935,7 +935,7 @@ openhuman_skills: [nos-datatables, nos-for-openhuman]  # copied into ~/.openhuma
 # 2026-12-05: a MAJOR (2.48.8 -> 2.49.9 -> 3.4.4), not migrate-on-start: the one-way guard keeps a
 # cold copy, upgrades/n8n.yml carries the hop. A 2.x host with complex workflows reads n8n's 2.49
 # Migration Report first (hold 2.49.9 in config.yml); this estate's two workflows use no removed node.
-n8n_version: "3.4.4"  # 3.x stable from 3.4.1 (3.0.x beta, < GHSA-w6f8 docker floor 3.4.0); clears 9p7v/f2cw too. Major: upgrades/n8n.yml, one-way guard. Prior 2.49.9.
+n8n_version: "3.5.6"  # GHSA-crff, -wmc2 (HIGH) fixed 3.5.6, no 3.4.x fix. 3.x stable from 3.4.1. Major from 2.x: upgrades/n8n.yml, one-way guard. Prior 3.4.4.
 n8n_v3_ack: false  # true = a 2.x below 2.49 (no Migration Report) may jump to 3.x anyway
 n8n_data_dir: "{{ ansible_facts['env']['HOME'] }}/n8n"
 
