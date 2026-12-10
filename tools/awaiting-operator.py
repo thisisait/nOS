@@ -34,6 +34,9 @@ Usage:
     tools/awaiting-operator.py            # the list, most urgent first
     tools/awaiting-operator.py --json     # for a caller
     tools/awaiting-operator.py --quiet    # count only
+    tools/awaiting-operator.py --ruled <topic|uuid> [--json]
+                                          # newest binding ruling (face/medulla
+                                          # only), following `supersedes`
 
 Exit 0 always, including when everything is waiting. Reporting IS its job.
 """
@@ -129,6 +132,36 @@ def questions(conn: sqlite3.Connection) -> list[dict]:
                  else f"expires {r['expires_at']}, then {r['default_on_expiry']}"
                  if r["expires_at"] else None),
     } for r in rows]
+
+
+#: A person answered in the face Inbox or through the medulla relay. A token answer
+#: may be the asker's own (the filer holds the token), and api/wing never prove who.
+BINDING = ("face", "medulla")
+
+
+def ruled(conn: sqlite3.Connection, key: str) -> dict:
+    """The newest binding answer for a topic or uuid, following `supersedes` forward.
+    Raises sqlite3.Error when the table cannot be read — the caller says UNKNOWN."""
+    rows = [dict(r) | _asked(r["context_json"]) for r in conn.execute(
+        "SELECT uuid, prompt, status, answer, answered_by, answered_via, answered_at, context_json"
+        "  FROM agent_questions")]
+    seen = {r["uuid"] for r in rows if r["uuid"] == key} or {r["uuid"] for r in rows if r["topic"] == key}
+    while more := {r["uuid"] for r in rows if r["supersedes"] in seen} - seen:
+        seen |= more  # a set, so a supersede cycle in the data still ends
+    reached = [r for r in rows if r["uuid"] in seen]
+    binding = [r for r in reached
+               if r["status"] == "answered" and r["answered_via"] in BINDING and r["answered_at"]]
+    gone = {r["supersedes"] for r in binding}
+    # Superseded only by a BINDING answer: a token-answered superseder cannot void a ruling.
+    best = max(binding, key=lambda r: (r["uuid"] not in gone, r["answered_at"]), default=None)
+    keep = ("uuid", "topic", "class", "prompt", "answer", "answered_by", "answered_via", "answered_at")
+    return {
+        "query": key,
+        "ruling": {k: best[k] for k in keep} if best else None,
+        "ignored": [{"uuid": r["uuid"], "via": r["answered_via"], "answered_by": r["answered_by"]}
+                    for r in reached if r["answered_at"] and r not in binding],
+        "unknown": [],
+    }
 
 
 def inbox(conn: sqlite3.Connection) -> list[dict]:
@@ -299,11 +332,45 @@ def collect() -> dict:
     return {"generated_at": _now().isoformat(), "items": items, "unknown": unknown}
 
 
+def show_ruled(key: str, as_json: bool) -> int:
+    report = {"query": key, "ruling": None, "ignored": [], "unknown": []}
+    conn, how = _db()
+    if conn is None:
+        report["unknown"].append(f"{WING_DB} — {how}; whether a ruling exists is UNKNOWN")
+    else:
+        try:
+            report = ruled(conn, key)
+        except sqlite3.Error as exc:
+            report["unknown"].append(f"{WING_DB} — agent_questions unreadable: {exc}; UNKNOWN")
+        finally:
+            conn.close()
+    if as_json:
+        json.dump(report, sys.stdout, indent=2, sort_keys=True)
+        sys.stdout.write("\n")
+        return 0
+    r = report["ruling"]
+    if r:
+        print(f"ruled {r['uuid']} ({r['topic'] or 'no topic'}): {r['answer']}")
+        print(f"  by {r['answered_by']} via {r['answered_via']} at {r['answered_at']}")
+    elif not report["unknown"]:
+        print(f"no binding ruling for {key}")
+    for i in report["ignored"]:
+        print(f"  ignored {i['uuid']}: answered '{i['answered_by']}' via {i['via']} — non-binding")
+    for u in report["unknown"]:
+        print(f"  ? {u}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--quiet", action="store_true", help="the count line only")
+    ap.add_argument("--ruled", metavar="TOPIC|UUID",
+                    help="the newest binding ruling (answered via face or medulla) for a topic or question uuid")
     args = ap.parse_args()
+
+    if args.ruled is not None:
+        return show_ruled(args.ruled, args.json)
 
     report = collect()
     items, unknown = report["items"], report["unknown"]
