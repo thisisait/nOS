@@ -19,7 +19,8 @@
         "homepage": { "type": "string", "format": "uri" },
         "tags":     { "type": "array", "items": { "type": "string" } },
         "ports":    { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } },
-        "category": { "type": "string", "description": "Mindmap bucket, e.g. 'productivity', 'media', 'devops'." }
+        "category": { "type": "string", "description": "Mindmap bucket, e.g. 'productivity', 'media', 'devops'." },
+        "image_source": { "type": "string", "enum": ["registry", "local"], "default": "registry", "description": "local = every image is built on this host; where absent, the runner skips the app by name instead of refusing." }
       }
     },
 

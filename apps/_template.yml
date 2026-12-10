@@ -23,6 +23,8 @@ meta:
   category: "productivity"   # mindmap bucket, free-form
   ports: [8080]              # http port the container exposes (first = primary)
   tags: ["self-hosted", "demo"]
+  # image_source: local      # every image is built on this host (no registry). A host without
+  #                          # it skips this app by name; default `registry` refuses the run instead.
 
 # ── GDPR Article 30 register entry — MANDATORY ───────────────────────────────
 # The parser will REJECT this manifest if any required key below is missing.
