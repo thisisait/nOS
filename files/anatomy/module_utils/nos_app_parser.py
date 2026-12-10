@@ -78,6 +78,10 @@ REQUIRED_TOP_LEVEL = ("meta", "gdpr", "compose")
 
 REQUIRED_META = ("name", "version", "summary")
 
+# meta.image_source: `local` = every image is built on this host, so a host without
+# it skips the app by name; `registry` (default) must resolve or the runner refuses.
+IMAGE_SOURCES = ("registry", "local")
+
 # `gdpr` block — every key REQUIRED. No defaults. The whole point is
 # that operators have to think about each one before the app deploys.
 REQUIRED_GDPR = (
@@ -198,6 +202,10 @@ def validate(record: Dict[str, Any], app_name: Optional[str] = None) -> None:
         if "name" in meta and not _is_valid_app_name(meta["name"]):
             violations.append(
                 "meta.name %r must match [a-z][a-z0-9-]*" % meta.get("name")
+            )
+        if meta.get("image_source", "registry") not in IMAGE_SOURCES:
+            violations.append(
+                "meta.image_source %r not in %s" % (meta.get("image_source"), list(IMAGE_SOURCES))
             )
 
     # ── 3. gdpr block — every key required ──────────────────────────────

@@ -16,6 +16,7 @@ meta:
   homepage: "https://github.com/PaznerA/chronos-timeline"
   category: "knowledge"
   ports: [8787]
+  image_source: local     # built on this host; absent (a CI runner) = skipped by name
   tags: ["self-hosted", "timeline", "news", "llm", "ollama"]
 
 # ── GDPR Article 30 ─────────────────────────────────────────────────────────

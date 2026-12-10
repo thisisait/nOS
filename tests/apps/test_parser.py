@@ -83,6 +83,14 @@ class TestSchema(object):
             validate(rec)
         assert any("meta.name" in v for v in exc.value.violations)
 
+    def test_meta_image_source_is_registry_or_local(self):
+        for ok in ("local", "registry"):
+            validate(_valid_record(meta={"name": "demo", "version": "1", "summary": "x", "image_source": ok}))
+        rec = _valid_record(meta={"name": "demo", "version": "1", "summary": "x", "image_source": "built"})
+        with pytest.raises(AppParseError) as exc:
+            validate(rec)
+        assert any("meta.image_source" in v for v in exc.value.violations)
+
     @pytest.mark.parametrize("missing", [
         "purpose", "legal_basis", "data_categories", "data_subjects",
         "retention_days", "processors", "transfers_outside_eu",

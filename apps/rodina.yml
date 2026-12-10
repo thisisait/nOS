@@ -18,6 +18,7 @@ meta:
   summary: "Rodokmen rodiny, jen pro rodinu: přihlášení odkazem z emailu."
   category: "knowledge"
   ports: [8080]
+  image_source: local     # built on this host; absent (a CI runner) = skipped by name
   tags: ["self-hosted", "genealogy", "static", "kin"]
 
 gdpr:
