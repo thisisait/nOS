@@ -512,6 +512,8 @@ def introspect_apps(apps_dir: str, role_vars: Optional[Dict[str, Any]] = None) -
     if not runner:
         return {"runner_enabled": False, "deployed": []}
     skip = {str(s) for s in (role_vars.get("apps_skip") or [])}
+    # the runner's own skip (local-built image absent); its apps_skip append loses to an -e apps_skip
+    skip |= {str(s) for s in (role_vars.get("_apps_local_skipped") or [])}
     if not _truthy(role_vars.get("install_openhuman", False)):
         skip.add("openhuman")
     try:
