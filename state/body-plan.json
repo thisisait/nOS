@@ -17,7 +17,7 @@
     "law": 57,
     "reflex": 54,
     "heartbeat": 1,
-    "internal": 83,
+    "internal": 84,
     "edges": 464
   },
   "nodes": {
@@ -414,6 +414,10 @@
       "kind": "authentik"
     },
     "authentik:qdrant": {
+      "level": "internal",
+      "kind": "authentik"
+    },
+    "authentik:qgis-server": {
       "level": "internal",
       "kind": "authentik"
     },
