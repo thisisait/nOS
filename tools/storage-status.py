@@ -3,7 +3,9 @@
 
 The kinds, roots, budgets and molt rules are state/genome/storage.yml (the one list). Per kind: size
 (disk blocks, hard links once: what `du -sk` counts), budget, OVER when past it, and what `nos molt`
-would shed by the rule with the size that would be left. A root that does not render (a config var
+would shed by the rule with the size that would be left. A `proposal` (a rule awaiting the operator's
+ruling) marks entries `proposed`, never `shed`; a file past `file_ceiling_mb` is named and reads OVER.
+A root that does not render (a config var
 that needs a filter, a relative or $HOME path), a tree it cannot read (the first path named) or a molt
 rule it does not know is UNKNOWN, never ok, and an UNKNOWN kind sheds nothing. Protected paths
 (nos_data_root, stacks_dir, restic_repo, ~/.nos) are never planned for shedding; a remote restic_repo
@@ -84,13 +86,16 @@ def guard_paths(guard: dict) -> list[str]:
     return [os.path.realpath(p) for p in guard.values() if p and os.path.isabs(p)]
 
 
-def measure(path: str) -> tuple[int, float, list[str]]:
-    """(kb, newest mtime, unreadable paths) of a tree, symlinks not followed, a hard link once."""
+def measure(path: str, ceiling: int = 0, big: list | None = None) -> tuple[int, float, list[str]]:
+    """(kb, newest mtime, unreadable paths) of a tree, symlinks not followed, a hard link once.
+    Each regular file larger than `ceiling` bytes lands in `big` as (bytes, path)."""
     seen, total, newest, errs = set(), 0, 0.0, []
 
-    def add(st):
+    def add(st, p):
         nonlocal total, newest
         newest = max(newest, st.st_mtime)
+        if ceiling and big is not None and stat.S_ISREG(st.st_mode) and st.st_size > ceiling:
+            big.append((st.st_size, p))
         if st.st_nlink > 1 and not stat.S_ISDIR(st.st_mode):
             if (st.st_dev, st.st_ino) in seen:
                 return
@@ -101,12 +106,12 @@ def measure(path: str) -> tuple[int, float, list[str]]:
         st = os.lstat(path)
     except OSError:
         return 0, 0.0, [path]
-    add(st)
+    add(st, path)
     if stat.S_ISDIR(st.st_mode):
         for root, dirs, files in os.walk(path, onerror=lambda e: errs.append(e.filename)):
             for n in dirs + files:
                 try:
-                    add(os.lstat(os.path.join(root, n)))
+                    add(os.lstat(os.path.join(root, n)), os.path.join(root, n))
                 except OSError:
                     errs.append(os.path.join(root, n))
     return total // 1024, newest, errs
@@ -134,21 +139,70 @@ def _unlistable(d: str) -> bool:
         return True
 
 
-def rule_error(molt: dict) -> str:
-    """'' for a molt rule this reader knows; anything else sheds nothing (never falls to the age rule)."""
-    known = {"by": ("owner",), "keep_newest_per": ("version",)}
+RULES = ("age_days", "keep_newest_per", "keep_newest")  # the keys that shed; `by` only says who does
+
+
+def rule_error(molt: dict, proposal: bool = False) -> str:
+    """'' for a rule this reader knows; anything else sheds nothing (never falls to the age rule).
+    A proposal must say `proposed: true`; a live molt rule must not."""
+    known = {"by": ("owner",), "keep_newest_per": ("version", "service")}
     bad = [f"{key}: {v!r}" for key, v in molt.items()
-           if key not in (*known, "age_days") or (key in known and v not in known[key])
-           or (key == "age_days" and (isinstance(v, bool) or not isinstance(v, int) or v < 1))]
-    return f"molt rule not understood ({', '.join(bad)}): sheds nothing" if bad else ""
+           if key not in (*known, "proposed", "age_days", "keep_newest") or (key in known and v not in known[key])
+           or (key == "proposed" and (v is not True or not proposal))
+           or (key in ("age_days", "keep_newest") and (isinstance(v, bool) or not isinstance(v, int) or v < 1))]
+    if proposal and molt.get("proposed") is not True:
+        bad.append("proposed: true missing")
+    what = "proposal" if proposal else "molt rule"
+    return f"{what} not understood ({', '.join(bad)}): sheds nothing" if bad else ""
+
+
+def decide(entries: list, rule: dict, flag: str, real: str, protect: list[str], now: float) -> None:
+    """Set ent[flag] ('shed', or 'proposed' for a rule awaiting a ruling) and its reason by one rule."""
+    note, age, kept_newest = ("why" if flag == "shed" else "proposed_why"), rule.get("age_days", 0), {}
+    services, rule_s = owg_services() if rule.get("keep_newest_per") else [], f" (rule {age} d)" if age else ""
+    for ent in entries:
+        p, ent[flag] = ent["path"], False
+        rp = os.path.realpath(p)
+        if os.path.islink(p) or not _within(rp, real) or rp == real:
+            ent[note] = "a symlink or outside its root: kept"
+        elif any(_within(rp, g) or _within(g, rp) for g in protect):
+            ent[note] = "protected"
+        elif rule.get("keep_newest_per"):
+            base = os.path.basename(p)
+            m = STAMP.search(base)
+            svc = next((s for s in services if base.startswith(s + "-")), None)
+            ver = base[len(svc) + 1:m.start()] if m and svc else ""
+            if not ver or ver == "unknown":  # each -unknown- copy may be a different data state
+                ent[note] = "name not <service>-<version>-<stamp>.tar.gz, or version unknown: kept"
+                continue
+            made = datetime.strptime(m.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).timestamp()
+            key = svc if rule["keep_newest_per"] == "service" else f"{svc}-{ver}"
+            ent.update(copy_of=key, age_days=round((now - made) / DAY, 1))
+            if key not in kept_newest or made > kept_newest[key][0]:
+                kept_newest[key] = (made, ent)
+        else:
+            ent[flag] = ent["age_days"] >= age
+            ent[note] = f"untouched {ent['age_days']} d{rule_s}"
+    for key, (_, newest_ent) in kept_newest.items():
+        for ent in entries:
+            if ent.get("copy_of") == key:
+                ent[flag] = ent is not newest_ent and ent["age_days"] >= age
+                ent[note] = (f"newest copy of {key}" if ent is newest_ent
+                             else f"{ent['age_days']} d old, a newer {key} copy exists{rule_s}")
+    if rule.get("keep_newest"):
+        for ent in sorted(entries, key=lambda e: e["age_days"])[:rule["keep_newest"]]:
+            if ent[flag]:
+                ent.update({flag: False, note: f"one of the newest {rule['keep_newest']}"})
 
 
 def plan_kind(name: str, k: dict, merged: dict, home: str, guard: dict, now: float) -> dict:
-    molt = k.get("molt") or {}
+    molt, prop = k.get("molt") or {}, k.get("proposal")
     if not isinstance(molt, dict):
         molt = {"molt": molt}
+    if prop is not None and not isinstance(prop, dict):
+        prop = {"proposal": prop}
     row = {"kind": name, "owner": k.get("owner", ""), "budget_kb": int(float(k["budget_gb"]) * 1024 ** 2),
-           "molt": molt, "root": None, "status": "UNKNOWN", "why": "", "size_kb": 0, "entries": []}
+           "molt": molt, "proposal": prop, "root": None, "status": "UNKNOWN", "why": "", "size_kb": 0, "entries": []}
     root = render(str(k.get("root", "")), merged, home)
     real = os.path.realpath(root) if root else ""
     if not root or not os.path.isabs(root) or real in ("/", os.path.realpath(home)):
@@ -164,55 +218,40 @@ def plan_kind(name: str, k: dict, merged: dict, home: str, guard: dict, now: flo
     parents = {root} | {d for pat in pats if os.path.dirname(pat)
                         for d in glob.glob(os.path.join(glob.escape(root), os.path.dirname(pat)))}
     errs = [d for d in sorted(parents) if _unlistable(d)] if pats else []
-    services, kept_newest, protect, bad_rule = owg_services(), {}, guard_paths(guard), rule_error(molt)
+    bad_rule = rule_error(molt) or (rule_error(prop, proposal=True) if prop is not None else "")
+    ceiling, big = int(float(k.get("file_ceiling_mb") or 0) * 1024 ** 2), []
     for p in paths:
-        kb, newest, e = measure(p)
+        kb, newest, e = measure(p, ceiling, big)
         errs += e
-        ent = {"path": p, "kb": kb, "age_days": round((now - newest) / DAY, 1), "shed": False, "why": ""}
-        row["entries"].append(ent)
-        if bad_rule:
-            ent["why"] = "molt rule not understood: kept"
-            continue
-        if not pats or molt.get("by") == "owner" or not molt.get("age_days"):
-            ent["why"] = "the owner sheds it"
-            continue
-        rp = os.path.realpath(p)
-        if os.path.islink(p) or not _within(rp, real) or rp == real:
-            ent["why"] = "a symlink or outside its root: kept"
-        elif any(_within(rp, g) or _within(g, rp) for g in protect):
-            ent["why"] = "protected"
-        elif molt.get("keep_newest_per") == "version":
-            base = os.path.basename(p)
-            m = STAMP.search(base)
-            svc = next((s for s in services if base.startswith(s + "-")), None)
-            ver = base[len(svc) + 1:m.start()] if m and svc else ""
-            if not ver or ver == "unknown":  # each -unknown- copy may be a different data state
-                ent["why"] = "name not <service>-<version>-<stamp>.tar.gz, or version unknown: kept"
-                continue
-            made = datetime.strptime(m.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).timestamp()
-            ent.update(copy_of=f"{svc}-{ver}", age_days=round((now - made) / DAY, 1))
-            if ent["copy_of"] not in kept_newest or made > kept_newest[ent["copy_of"]][0]:
-                kept_newest[ent["copy_of"]] = (made, ent)
-        else:
-            ent["shed"] = ent["age_days"] >= molt["age_days"]
-            ent["why"] = f"untouched {ent['age_days']} d (rule {molt['age_days']} d)"
-    for copy_of, (_, newest_ent) in kept_newest.items():
+        row["entries"].append({"path": p, "kb": kb, "age_days": round((now - newest) / DAY, 1), "shed": False, "why": ""})
+    row["by_owner"] = not pats or molt.get("by") == "owner" or not any(molt.get(r) for r in RULES)
+    protect = guard_paths(guard)
+    if bad_rule:
         for ent in row["entries"]:
-            if ent.get("copy_of") == copy_of:
-                ent["shed"] = ent is not newest_ent and ent["age_days"] >= molt["age_days"]
-                ent["why"] = (f"newest copy of {copy_of}" if ent is newest_ent
-                              else f"{ent['age_days']} d old, a newer {copy_of} copy exists (rule {molt['age_days']} d)")
+            ent["why"] = "rule not understood: kept"
+    else:
+        if not row["by_owner"]:
+            decide(row["entries"], molt, "shed", real, protect, now)
+        else:
+            for ent in row["entries"]:
+                ent["why"] = "the owner sheds it"
+        if prop and pats:
+            decide(row["entries"], prop, "proposed", real, protect, now)
     if errs:  # an age read from part of a tree is a guess: an UNKNOWN kind sheds nothing
-        for ent in (e for e in row["entries"] if e["shed"]):
-            ent.update(shed=False, why="kind UNKNOWN: kept")
+        for ent in (e for e in row["entries"] if e["shed"] or e.get("proposed")):
+            ent.update(shed=False, proposed=False, why="kind UNKNOWN: kept")
     row["size_kb"] = sum(e["kb"] for e in row["entries"])
     row["shed_kb"] = sum(e["kb"] for e in row["entries"] if e["shed"])
+    row["proposed_kb"] = sum(e["kb"] for e in row["entries"] if e.get("proposed"))
     row["after_kb"] = row["size_kb"] - row["shed_kb"]
-    row["by_owner"] = not pats or molt.get("by") == "owner" or not molt.get("age_days")
+    row["big_files"] = [{"path": p, "kb": b // 1024} for b, p in sorted(big, reverse=True)]
     if bad_rule:
         row.update(status="UNKNOWN", why=bad_rule, rule_error=bad_rule)
     elif errs:
         row.update(status="UNKNOWN", why=f"{len(errs)} path(s) unreadable, first {errs[0]}: size is a floor")
+    elif big:
+        row.update(status="OVER", why=f"{len(big)} file(s) past the {k['file_ceiling_mb']} M per-file ceiling,"
+                                      f" largest {gb(max(big)[0] // 1024)} {max(big)[1]}")
     else:
         row["status"] = "OVER" if row["size_kb"] > row["budget_kb"] else "ok"
     return row
@@ -250,10 +289,13 @@ def main() -> int:
         return 0
     for k in rep["kinds"]:
         shed = [e for e in k["entries"] if e["shed"]]
+        prop = [e for e in k["entries"] if e.get("proposed")]
         tail = (f"molt sheds {len(shed)} ({gb(k.get('shed_kb', 0))}) -> {gb(k.get('after_kb', 0))}" if shed
+                else f"a ruling would shed {len(prop)} ({gb(k.get('proposed_kb', 0))})" if prop
+                else "a file past its ceiling" if k.get("big_files")
                 else "its owner sheds it" if k["status"] == "OVER" and k.get("by_owner")
                 else "no molt rule reaches it" if k["status"] == "OVER" else "")
-        print(f"{k['status']:7} {k['kind']:18} {gb(k['size_kb']):>7} / {gb(k['budget_kb']):>5}  {tail:32} {k['root'] or ''}"
+        print(f"{k['status']:7} {k['kind']:25} {gb(k['size_kb']):>7} / {gb(k['budget_kb']):>5}  {tail:32} {k['root'] or ''}"
               + (f"  ({k['why']})" if k["why"] else ""))
     over = [k for k in rep["kinds"] if k["status"] == "OVER"]
     lever = any(e["shed"] for k in over for e in k["entries"])

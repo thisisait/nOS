@@ -142,3 +142,32 @@ def test_an_unknown_molt_rule_refuses_confirm(tmp_path, monkeypatch):
     assert mod.main() == 2 and old.exists()
 
 
+def test_a_proposal_is_listed_and_never_removed(tmp_path, monkeypatch):
+    """A rule awaiting the operator's ruling (row storage-leaks-molt-misses) names what it would shed;
+    --confirm removes none of it, and a proposal without `proposed: true` refuses --confirm."""
+    h, ow = tmp_path / "home", "backups/pre-upgrade/"
+    estate(h, "x: 1\n")
+    files = [mk(h / ".claude/jobs/j/tmp/a", True), mk(h / "backups/pre-blank/20250101T000000Z/d", True),
+             mk(h / "backups/hold/x", True), mk(h / ".cache/trivy/db", True),
+             mk(h / (ow + "jellyfin-10.1-20250101T000000Z.tar.gz"), True),
+             mk(h / "backups/pre-blank/20250201T000000Z/d"),  # the newest pre-blank copy
+             mk(h / (ow + "jellyfin-10.2-20250201T000000Z.tar.gz"), True)]  # the newest jellyfin copy
+    want = [h / ".claude/jobs/j/tmp", h / "backups/pre-blank/20250101T000000Z", h / "backups/hold/x",
+            h / ".cache/trivy", h / (ow + "jellyfin-10.1-20250101T000000Z.tar.gz")]
+    rc, plan, out = molt(h, "--confirm")
+    assert rc == 0 and plan["shed"] == [], out
+    assert sorted(plan["proposed"]) == sorted(map(str, want)), plan["proposed"]
+    assert all(p.exists() for p in files)
+    genome = tmp_path / "storage.yml"
+    genome.write_text("kinds:\n  hold:\n    root: \"{{ ansible_facts['env']['HOME'] }}/backups/hold\"\n"
+                      "    entries: [\"*\"]\n    budget_gb: 1\n    molt: { by: owner }\n    proposal: { age_days: 1 }\n")
+    spec = importlib.util.spec_from_file_location("nos_molt", TOOL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.reader.GENOME = genome
+    for k, v in {"HOME": str(h), "NOS_ESTATE_DIR": str(h / "estate")}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(sys, "argv", ["nos-molt", "--confirm"])
+    assert mod.main() == 2 and all(p.exists() for p in files)
+
+

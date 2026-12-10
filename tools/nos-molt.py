@@ -3,7 +3,8 @@
 
 Dry run by default: the plan tools/storage-status.py computes from state/genome/storage.yml (the same
 code; the plan also keeps any entry a running process holds open: lsof through tools/nos_host.py,
-/proc on Linux). Only build caches and one-way copies are shed (operator 2026-12-06). `--confirm`
+/proc on Linux). Only build caches and one-way copies are shed (operator 2026-12-06); what a kind's
+`proposal` would shed is listed as awaiting a ruling and never removed. `--confirm`
 re-checks each entry (not a symlink, inside its kind's root, clear of nos_data_root, stacks_dir,
 restic_repo and ~/.nos), removes it and appends {time, kind, path, bytes, result} to
 ~/.nos/events/molt.jsonl. A protected path that does not render, a molt rule the reader does not
@@ -71,6 +72,7 @@ def main() -> int:
             if e["shed"] and held and any(reader._within(h, os.path.realpath(e["path"])) for h in held):
                 e.update(shed=False, why="held open by a running process")
     shed = [(k, e) for k in rep["kinds"] for e in k["entries"] if e["shed"]]
+    proposed = [(k, e) for k in rep["kinds"] for e in k["entries"] if e.get("proposed")]  # listed, never removed
     unknown = [g for g, p in rep["protected"].items() if not p] + ([] if held is not None else ["open files"])
     unknown += [f"{k['kind']} {k['rule_error']}" for k in rep["kinds"] if k.get("rule_error")]
     if rep["status"] == "UNKNOWN" and not rep["kinds"]:
@@ -84,14 +86,20 @@ def main() -> int:
             unknown.append(f"record {record} unwritable ({err.strerror})")
 
     if a.json:
-        print(json.dumps({**rep, "unknown": unknown, "shed": [e["path"] for _, e in shed]}, indent=2))
+        print(json.dumps({**rep, "unknown": unknown, "shed": [e["path"] for _, e in shed],
+                          "proposed": [e["path"] for _, e in proposed]}, indent=2))
     else:
         for k, e in shed:
-            print(f"{k['kind']:16} {reader.gb(e['kb']):>7}  {e['path']}  ({e['why']})")
+            print(f"{k['kind']:25} {reader.gb(e['kb']):>7}  {e['path']}  ({e['why']})")
+        for k, e in proposed:
+            print(f"{k['kind']:25} {reader.gb(e['kb']):>7}  {e['path']}  (would shed after a ruling: {e['proposed_why']})")
         if unknown:
             print(f"UNKNOWN: {'; '.join(unknown)}: --confirm removes nothing")
         verb = "removing" if a.confirm and not unknown else "would remove (dry run; --confirm to act)"
         print(f"{verb}: {len(shed)} entr(ies), {reader.gb(sum(e['kb'] for _, e in shed))}")
+        if proposed:
+            print(f"awaiting a ruling (never removed): {len(proposed)} entr(ies), "
+                  f"{reader.gb(sum(e['kb'] for _, e in proposed))}")
 
     if not a.confirm:
         return 0

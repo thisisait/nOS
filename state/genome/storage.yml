@@ -7,8 +7,14 @@
 #
 #   molt.age_days         an entry untouched this long goes
 #   molt.keep_newest_per  version: the newest copy of each <service>-<version> stays at any age, so the
-#                         last copy from before a one-way migration survives (`-unknown-` copies all stay)
+#                         last copy from before a one-way migration survives (`-unknown-` copies all stay);
+#                         service: only the newest copy of each service stays
+#   molt.keep_newest      the N newest entries stay at any age
 #   molt.by: owner        its owner sheds it; nos molt only measures
+#   proposal              a rule awaiting the operator's ruling (`proposed: true` + the keys above): the
+#                         reader and `nos molt` list what it would shed, nothing removes it. A ruling
+#                         moves it into molt (row storage-leaks-molt-misses, measured 2026-12-09).
+#   file_ceiling_mb       one file past it is named and the kind reads OVER (logs, transcripts)
 # Any other key or value makes the kind UNKNOWN: it sheds nothing and `nos molt --confirm` exits 2.
 version: 1
 kinds:
@@ -18,10 +24,13 @@ kinds:
     entries: ["*/tmp"]
     budget_gb: 5
     molt: { by: owner }  # job scratch holds worktrees and authored docs: report only
+    # 12-09: 17 G, nobody shed it. A registered worktree inside one must be removed with git first.
+    proposal: { proposed: true, age_days: 7 }
   agent-transcripts:
     owner: Claude Code (cleanupPeriodDays, default 30 days); memory/ beside them is never shed
     root: "{{ ansible_facts['env']['HOME'] }}/.claude/projects"
     budget_gb: 12
+    file_ceiling_mb: 1024  # 12-09: one session's jsonl was 5.1 G and growing
     molt: { by: owner }
   build-caches:
     owner: the agents' cargo builds (CARGO_TARGET_DIR, tests/conftest.py)
@@ -35,6 +44,54 @@ kinds:
     entries: ["*.tar.gz"]
     budget_gb: 20
     molt: { age_days: 30, keep_newest_per: version }
+  superseded-one-way-copies:
+    owner: tasks/one-way-upgrade-guard.yml; the same tars as one-way-copies, read by the proposed rule
+    root: "{{ one_way_upgrade_backup_dir }}"
+    entries: ["*.tar.gz"]
+    budget_gb: 20
+    molt: { by: owner }
+    # a later copy of the service proves it ran a newer version; an only copy (rustfs-1.0.3, 12-09) is missed
+    proposal: { proposed: true, keep_newest_per: service }
+  pre-blank-copies:
+    owner: tasks/pre-wipe-backup.yml (the staging set as a blank found it; it keeps the newest 2)
+    root: "{{ backup_pre_blank_dir }}"
+    entries: ["2*Z"]
+    budget_gb: 8
+    molt: { by: owner }
+    proposal: { proposed: true, keep_newest: 1 }  # the "older than the last green drill" gate has no record yet
+  hold:
+    owner: the operator (data set aside by hand around a blank, 2026-11-15/16)
+    root: "{{ ansible_facts['env']['HOME'] }}/backups/hold"
+    entries: ["*"]
+    budget_gb: 4
+    molt: { by: owner }
+    proposal: { proposed: true, age_days: 30 }
+  agent-logs:
+    owner: launchd stdout/stderr of the host organs (ollama); nothing rotates them, molt cannot
+    root: "{{ ansible_facts['env']['HOME'] }}/agents/log"
+    entries: ["*.log"]
+    budget_gb: 1
+    file_ceiling_mb: 50
+    molt: { by: owner }
+  scanner-db:
+    owner: tools/image-sbom.py (the one grype DB nOS keeps, refreshed in place)
+    root: "{{ ansible_facts['env']['HOME'] }}/.nos/sbom/grype-db"
+    budget_gb: 4
+    molt: { by: owner }
+  scanner-db-strays:
+    owner: nobody in the repo (grype/trivy run by hand, default macOS cache)
+    root: "{{ ansible_facts['env']['HOME'] }}/Library/Caches"
+    entries: ["grype", "trivy"]
+    budget_gb: 0
+    molt: { by: owner }
+    proposal: { proposed: true, age_days: 7 }
+  scanner-db-strays-xdg:
+    owner: nobody in the repo (trivy run by hand, default XDG cache)
+    root: "{{ ansible_facts['env']['HOME'] }}/.cache"
+    entries: ["trivy"]
+    budget_gb: 0
+    molt: { by: owner }
+    proposal: { proposed: true, age_days: 7 }
   exit-audit:
     owner: the operator (blank-drill notes and KEAP copies, 2026-09)
     root: "{{ ansible_facts['env']['HOME'] }}/nos-exit-audit"
