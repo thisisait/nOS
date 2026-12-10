@@ -19,7 +19,7 @@
 
 ## Authentication
 
-- **App-level auth:** disabled. `config.json` sets `auth.disabled: true` because backrest binds loopback only and the edge gate is the sole gate.
+- **App-level auth:** ON (`admin` + the derived `backrest_admin_password`, `tools/nos-secret.py`). A loopback bind is not isolation: containers with a host-gateway alias reach `:9898` (REM-214), so `roles/pazny.backrest/files/enable-auth.py` turns the daemon's login on and the role fails unless an unauthenticated RPC answers 401. Behind Authentik this is a second login (row `backrest-login-behind-sso`).
 - **SSO bucket:** `forward_auth`, **Tier 1 (admin)**. The Traefik file provider derives `backrest.<tld>` → host-gateway `:9898` and applies the `authentik@file` middleware; a Tier-1 Authentik session (`nos-providers` / `nos-admins`) is required. backrest can read every backup and trigger restores, so it is admin-only.
 
 ## Health Check

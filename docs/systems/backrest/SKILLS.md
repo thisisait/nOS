@@ -4,11 +4,11 @@
 
 ## No invocable nOS action
 
-Backup, restore, prune and DR-verify all happen inside backrest's web UI, which is loopback-bound and Authentik forward-auth gated (Tier 1). nOS does not wire an agent-facing REST API on top of it, and backrest's own auth is disabled precisely because access is decided at the edge. So no skill nodes are declared here — an invented backup/restore endpoint would be worse than this honest gap.
+Backup, restore, prune and DR-verify all happen inside backrest's web UI, which is loopback-bound and Authentik forward-auth gated (Tier 1). nOS does not wire an agent-facing REST API on top of it, and backrest's own login (ON since REM-214) guards the fabric, not an agent API. So no skill nodes are declared here — an invented backup/restore endpoint would be worse than this honest gap.
 
 ## Authentication
 
-- **Method:** N/A — backrest's own login is disabled (`config.json` `auth.disabled: true`); the only gate is Authentik forward-auth at the Traefik edge (Tier 1 admin).
+- **Method:** N/A for agents — Authentik forward-auth at the Traefik edge (Tier 1 admin), then backrest's own login (`admin`, derived password; ON since REM-214).
 
 ## Host daemon lifecycle (operator, not agent API)
 

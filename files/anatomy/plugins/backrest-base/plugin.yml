@@ -35,8 +35,9 @@ requires:
 
 # =============================================================================
 # AUTHENTIK — forward-auth gate (Tier 1 = admin). backrest can read every
-# backup + trigger restores → admin-only. backrest's own login is disabled
-# (config auth.disabled) so Authentik is the SOLE gate (no double-login).
+# backup + trigger restores → admin-only. backrest's own login is ON
+# (REM-214: the fabric reaches its loopback port; roles/pazny.backrest
+# enable-auth.py), so today an operator logs in twice (row backrest-login-behind-sso).
 # =============================================================================
 authentik:
   mode: forward_auth

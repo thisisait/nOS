@@ -252,11 +252,10 @@ traefik_auth_modes:
                         # SASL against Stalwart's own store and is not routed through
                         # Traefik at all. This entry gates the WEB admin surface,
                         # which is the only thing this router carries.
-  backrest: proxy       # LOAD-BEARING, not cosmetic: backrest's own auth is
-                        # DISABLED (sec-backrest-auth — GetConfig answered 200 from
-                        # inside devops-gitea-1). Until that row closes, this
-                        # middleware is the only thing in front of it, and it was
-                        # being supplied by a default nobody had written down.
+  backrest: proxy       # LOAD-BEARING: the only gate at the edge. backrest's own
+                        # auth is ON since sec-backrest-auth (GetConfig answered 200
+                        # from inside devops-gitea-1) and guards the fabric, not the
+                        # edge; this entry was once a default nobody had written down.
 
 
 # REM-144: a routed service with auth_mode 'none' is anonymously reachable at the
