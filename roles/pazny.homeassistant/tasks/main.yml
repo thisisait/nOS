@@ -89,7 +89,7 @@
 
 - name: "[pazny.homeassistant] Is auth_oidc missing or not the pin"
   ansible.builtin.set_fact:
-    _ha_oidc_stale: "{{ ((_ha_oidc_manifest.content | default('e30=') | b64decode | from_json).version | default('')) != homeassistant_auth_oidc_version }}"
+    _ha_oidc_stale: "{{ ((_ha_oidc_manifest.content | default('e30=', true) | b64decode | from_json).version | default('')) != homeassistant_auth_oidc_version }}"
   when: install_authentik
 
 - name: "[pazny.homeassistant] Download auth_oidc plugin release"
@@ -167,7 +167,7 @@
       failed (dead tag or network). Re-run --tags homeassistant once reachable.
   when:
     - install_authentik
-    - ((_ha_oidc_final.content | default('e30=') | b64decode | from_json).version | default('')) != homeassistant_auth_oidc_version
+    - ((_ha_oidc_final.content | default('e30=', true) | b64decode | from_json).version | default('')) != homeassistant_auth_oidc_version
 
 - name: "[pazny.homeassistant] Render secrets.yaml for OIDC credentials"
   ansible.builtin.copy:
