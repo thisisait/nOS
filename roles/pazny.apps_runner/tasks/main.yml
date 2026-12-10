@@ -282,7 +282,9 @@
             _running_ids: >-
               {% set r = [] %}{% for a in _apps_render.apps if a.image_source | default('registry') == 'local'
               and ((a.compose.services | default({})).keys() | list | intersect(_existing) | length > 0) %}{% set _ = r.append(a.id) %}{% endfor %}{{ r }}
-            _local_ids: "{{ _apps_render.apps | selectattr('image_source', 'equalto', 'local') | map(attribute='id')
+            # docker ps failed = cannot tell what exists here: skip nothing (refuse, never remove)
+            _local_ids: "{{ [] if (_apps_existing_services.rc | default(0)) != 0 else
+                            _apps_render.apps | selectattr('image_source', 'equalto', 'local') | map(attribute='id')
                             | reject('in', _running_ids) | list }}"
             # a row is local only when it HAS owners and every one is local; an orphan still refuses
             _local_rows: "{{ _apps_bad_image_owners | selectattr('manifests') | selectattr('manifests', 'subset', _local_ids) | list }}"
