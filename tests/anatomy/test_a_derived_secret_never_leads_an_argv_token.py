@@ -22,13 +22,15 @@ from __future__ import annotations
 import importlib.util
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools"))
+import nos_identity as ni  # noqa: E402
 FIXTURE = "-FAKE_derived_secret"
 ROOTS = ["main.yml", "tasks", "roles", "templates", "apps", "files", "upgrades", "tools", "modules", "state"]
 SUFFIXES = {".yml", ".yaml", ".j2", ".sh"}
-DEFAULT_LAYERS = ["default.credentials.yml", "default.config.yml", "config.d/*.yml", "roles/*/defaults/main.yml"]
 
 # Not a flag by how the consumer reads it (source read, not run here).
 SAFE = {
@@ -57,10 +59,10 @@ UNGUARDABLE = {
 def _derived_names() -> set[str]:
     defs: dict[str, str] = {}
     one = re.compile(r'^([a-z][a-z0-9_]*):\s*"(\{\{.*\}\})"', re.M)
-    for pattern in DEFAULT_LAYERS:
-        for f in sorted(REPO.glob(pattern)):
-            for name, value in one.findall(f.read_text(encoding="utf-8")):
-                defs.setdefault(name, value)
+    layers = [REPO / "default.credentials.yml", *ni.default_layers(), *sorted(REPO.glob("roles/*/defaults/main.yml"))]
+    for f in layers:
+        for name, value in one.findall(f.read_text(encoding="utf-8")):
+            defs.setdefault(name, value)
     names: set[str] = set()
     while True:
         new = {n for n, v in defs.items() if n not in names and (
