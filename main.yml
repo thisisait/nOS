@@ -1930,6 +1930,23 @@
       when: query('vars', *item.forced_by, default=false) | map('bool') | select | list | length > 0
       tags: ['always']
 
+    # Only an extra var outranks that set_fact, so a provider still false here was
+    # pinned by -e or -e @profile (core.yml + install_wordpress: no MariaDB, a 500).
+    - name: Refuse a forced provider an extra var pins false
+      ansible.builtin.assert:
+        that: lookup('vars', item.install_flag) | bool
+        quiet: true
+        fail_msg: >-
+          {{ item.install_flag }} is pinned false by an extra var (-e or a -e @profile),
+          but {{ item.id }} is required by
+          {{ item.forced_by | zip(query('vars', *item.forced_by, default=false) | map('bool'))
+             | selectattr('1') | map('first') | join(', ') }}. Add -e {{ item.install_flag }}=true after the profile, or drop the service that needs it.
+      loop: "{{ (lookup('file', playbook_dir ~ '/state/manifest.yml') | from_yaml).services | selectattr('forced_by', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.id }}"
+      when: query('vars', *item.forced_by, default=false) | map('bool') | select | list | length > 0
+      tags: ['always']
+
     # ──────────────────────────────────────────────────────────────────────────
     # Stateless secret regeneration - every run
     #
