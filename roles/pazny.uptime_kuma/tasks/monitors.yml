@@ -353,6 +353,8 @@
   ansible.builtin.set_fact:
     _kuma_spec:
       monitors: "{{ _kuma_spec_monitors }}"
+      # Tier-2 names to keep; same formula as the Tier-2 append. [] = prune no app monitor.
+      tier2_declared: "{{ _kuma_tier2_declared | default([]) | map('replace', '_', ' ') | map('title') | list }}"
       notifications:
         ntfy:
           enabled: "{{ install_ntfy | default(false) }}"

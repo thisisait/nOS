@@ -491,13 +491,17 @@
     # tasks/stacks/stack-up.yml; until 2026-08-05 this was monitors.yml's ONLY
     # caller, so an estate without Tier-2 apps monitored nothing at all.
     # _kuma_manifest_apps is what this hook adds; monitors.yml defaults it to []
-    # so the Tier-1 call is complete on its own. setup-monitors.py prunes only
-    # nos-managed monitors and never tier2-marked ones, so the Tier-1 call
-    # leaves these alone.
+    # so the Tier-1 call is complete on its own. Tier-2 monitors are pruned only
+    # here, and only when their app has no apps/*.yml left: a skipped (apps_skip)
+    # or failed app is still declared. Ids mirror nos_apps_render._kuma_monitor.
     - name: "[Apps Post] Set _kuma_manifest_apps fact for uptime_kuma reconverge"
       ansible.builtin.set_fact:
         _kuma_manifest_apps: >-
           {{ _apps_render.apps | map(attribute='kuma_monitor') | list }}
+        _kuma_tier2_declared: >-
+          {{ ((_apps_manifests.files | default([]) | map(attribute='path') | map('basename')
+               | map('splitext') | map('first') | list) + (apps_skip | default([])))
+             | map('regex_replace', '^', 'app_') | unique | list }}
 
     - name: "[Apps Post] Reconverge Uptime Kuma monitors (picks up Tier-2 entries)"
       ansible.builtin.include_role:
