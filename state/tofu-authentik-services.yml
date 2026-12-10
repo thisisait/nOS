@@ -290,6 +290,11 @@ tofu_authentik_services:
   enabled: false
   external_host: https://qdrant.{{ apps_subdomain | default('apps') }}.{{ tenant_domain }}
   retired: true
+- slug: qgis-server
+  name: QGIS Server
+  mode: forward_auth
+  enabled: '{{ install_qgis_server | default(false) }}'
+  external_host: https://{{ qgis_domain }}
 - slug: roundcube
   name: Roundcube
   mode: forward_auth
