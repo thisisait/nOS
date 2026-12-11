@@ -6707,7 +6707,8 @@ fn a_resumed_session_gets_the_interrupted_turns_chat_and_card() {
     say(&s, &ToThalamus::Acted { act: id, ok: true, result: None, reason: None });
     until(&mut r, "text");
     turn(&s, &mut r, Some(session), "continue");
-    let heard = rig.model.lock().unwrap()[2].1.clone();
+    // the turn's own request, not the warm-up the limbs above started (both carry the history)
+    let heard = turn_posts(&rig).last().unwrap().to_string();
     assert!(heard.contains("rename a to b") && heard.contains("[thalamus] interrupted: the person's page closed after face_act"),
             "the model continues from the saved turn: {heard}");
 }

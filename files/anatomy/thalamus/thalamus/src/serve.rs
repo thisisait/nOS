@@ -411,13 +411,13 @@ struct Face {
     bench: bool,
     /// The connection closed (its reader ended): a running turn ends interrupted (v22).
     gone: Cell<bool>,
-    /// The warm-up request's socket (warm()), closed with the connection.
-    warm: Line,
+    /// The latest warm-up request's socket (warm()): a newer warm-up or the connection's end closes it.
+    warm: RefCell<Line>,
 }
 
 impl Drop for Face {
     fn drop(&mut self) {
-        self.warm.cut();
+        self.warm.borrow().cut();
     }
 }
 
@@ -437,7 +437,7 @@ impl Face {
                 }
             }
         });
-        Face { rx, held: RefCell::default(), limbs: vec![], catalogue: false, bench: false, gone: Cell::new(false), warm: Line::default() }
+        Face { rx, held: RefCell::default(), limbs: vec![], catalogue: false, bench: false, gone: Cell::new(false), warm: RefCell::default() }
     }
 
     /// The next line, or a Tick when none came for `tick` (the model-state poll), or the End.
@@ -3767,8 +3767,9 @@ carry on from their last request.");
         }
         let mut body = Self::request_body(&m, o, &face.tools(), face.said());
         body["max_tokens"] = json!(1);
-        let (line, at) = (face.warm.clone(), Instant::now());
-        self.quiet(format!("warming {} for session {}", m.model_id, o.session));
+        let (line, at) = (Line::default(), Instant::now());
+        face.warm.replace(line.clone()).cut();
+        self.say(format!("warming {} for session {}", m.model_id, o.session));
         std::thread::spawn(move || {
             let r = post_local(&m, body, &line);
             eprintln!("thalamus: warm-up {} in {} ms", if r.is_ok() { "done" } else { "ended" }, at.elapsed().as_millis());
