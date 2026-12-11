@@ -33,7 +33,7 @@ foreach ($argv as $arg) {
 	// That is deliberate (a token powerful elsewhere is not a way in), and it is
 	// why these are provisioned together or not at all.
 	// Ops-plane route class: comma-separated wing.read / wing.write. Required:
-	// an unscoped row grants nothing (see init-db.php's column note).
+	// an unscoped row is a grant nobody declared (see init-db.php's column note).
 	if ($arg === '--deactivate') {
 		$deactivate = true;
 	}
@@ -123,7 +123,7 @@ if ($given > 0 && $given < 3) {
 // An e2e tester row is a person under test, outside the roster: no principal, and it must lapse.
 $tester = str_starts_with($name, 'tester:e2e:');
 if (!array_filter($requested, 'strlen')) {
-	echo "A mint needs --scopes: an unscoped row grants nothing. Refused for '{$name}'\n";
+	echo "A mint needs --scopes: an unscoped row is a grant nobody declared. Refused for '{$name}'\n";
 	exit(1);
 }
 if (isset($principal) ? !preg_match('/^(agent|organ|door):[A-Za-z0-9._-]+$/', $principal) : !$tester) {
