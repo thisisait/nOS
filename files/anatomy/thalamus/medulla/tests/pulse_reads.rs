@@ -88,6 +88,17 @@ fn the_auth_table_is_phps() {
     ] {
         token(&db, plain, name, scopes, active);
     }
+    // A lapsed row is refused as Wing's TokenRepository refuses it (expires_at, ISO-8601 UTC; unparseable = lapsed).
+    let c = rusqlite::Connection::open(&db).unwrap();
+    c.execute_batch("ALTER TABLE api_tokens ADD COLUMN expires_at TEXT").unwrap();
+    token(&db, "lapsed", "agent-session", Some("wing.read"), 1);
+    token(&db, "garbled", "agent-session", Some("wing.read"), 1);
+    token(&db, "leased", "agent-session", Some("wing.read"), 1);
+    c.execute_batch(&format!(
+        "UPDATE api_tokens SET expires_at = '2026-01-01T00:00:00Z' WHERE token = '{}';
+         UPDATE api_tokens SET expires_at = 'soon' WHERE token = '{}';
+         UPDATE api_tokens SET expires_at = '2999-01-01T00:00:00Z' WHERE token = '{}';",
+        sha256_hex("lapsed"), sha256_hex("garbled"), sha256_hex("leased"))).unwrap();
     let missing = "Missing or invalid Authorization header. Use: Authorization: Bearer <token>";
     let t1 = "This estate-wide read is Tier 1 (nos-providers or nos-admins) only";
     let thal = "the thalamus token speaks for a person only to start or stop an agent session and read it";
@@ -96,6 +107,9 @@ fn the_auth_table_is_phps() {
         (&[("Authorization", "bearer read")], 401, missing),
         (&[("Authorization", "Bearer nope")], 401, "Invalid or inactive API token"),
         (&[("Authorization", "Bearer gone")], 401, "Invalid or inactive API token"),
+        (&[("Authorization", "Bearer lapsed")], 401, "Invalid or inactive API token"),
+        (&[("Authorization", "Bearer garbled")], 401, "Invalid or inactive API token"),
+        (&[("Authorization", "Bearer leased")], 200, ""),
         (&[("Authorization", "Bearer read")], 200, ""),
         (&[("authorization", "Bearer write")], 200, ""),
         (&[("Authorization", "Bearer null")], 200, ""),

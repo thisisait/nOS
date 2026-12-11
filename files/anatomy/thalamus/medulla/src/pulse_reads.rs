@@ -89,11 +89,19 @@ pub fn auth_scoped(db: &Connection, action: &str, operator_reads: &[&str], bff_a
     };
     let hash: String = ring::digest::digest(&ring::digest::SHA256, token.as_bytes()).as_ref().iter().map(|b| format!("{b:02x}")).collect();
     let row = db
-        .query_row("SELECT name, scopes FROM api_tokens WHERE token = ? AND active = 1", [hash], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+        .query_row("SELECT * FROM api_tokens WHERE token = ? AND active = 1", [hash], |r| {
+            // A table without expires_at (old wing.db, test rigs) still reads, as TokenRepository::validate.
+            Ok((r.get::<_, String>("name")?, r.get::<_, Option<String>>("scopes")?, r.get::<_, Option<String>>("expires_at").ok().flatten()))
         })
         .optional()?;
-    let Some((name, scopes)) = row else { return Ok(Err(err(401, "Invalid or inactive API token"))) };
+    let Some((name, scopes, expires)) = row else { return Ok(Err(err(401, "Invalid or inactive API token"))) };
+    // TokenRepository.php: a lapsed row is no row, and an expiry that does not parse is lapsed.
+    if let Some(at) = expires.filter(|e| !e.is_empty()) {
+        let live: Option<bool> = db.query_row("SELECT unixepoch(?1) > unixepoch('now')", [at], |r| r.get(0))?;
+        if live != Some(true) {
+            return Ok(Err(err(401, "Invalid or inactive API token")));
+        }
+    }
     // TokenRepository::permits: NULL/'' is unrestricted; a GET needs wing.read or wing.write.
     let scopes = scopes.unwrap_or_default();
     let granted: Vec<&str> = scopes.split(',').map(|s| s.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])).filter(|s| !s.is_empty() && *s != "0").collect();
@@ -147,6 +155,7 @@ pub fn auth_scoped(db: &Connection, action: &str, operator_reads: &[&str], bff_a
 /// EndUser::fromToken (files/anatomy/contracts/delegation.yml): (sub, tctx.groups) when the token is EdDSA over its
 /// received bytes with the NOS_DELEGATION_JWKS key its kid names; iss Bone, aud Wing, act.sub this bearer's door, all
 /// under NOS_TRUST_DOMAIN; nos_deleg 1; live now and <= 300 s; sub canonical. None for anything else.
+/// scope is not read: only a GET reaches here (metrics.rs), and a GET is Wing's to allow without wing.write.
 pub fn delegated(jws: &str, door: &str) -> Option<(String, Vec<String>)> {
     let td = std::env::var("NOS_TRUST_DOMAIN").ok().filter(|t| !t.is_empty())?;
     let jwks: Value = serde_json::from_str(&std::env::var("NOS_DELEGATION_JWKS").ok()?).ok()?;
