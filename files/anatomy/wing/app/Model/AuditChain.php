@@ -200,6 +200,13 @@ final class AuditChain
         $set = $pdo->prepare('INSERT INTO audit_chain_meta (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
         $set->execute(['chain_key_id', $kid]);
         $set->execute(['chain_rekey_boundary_id', $id]);
+        if ($have === '') {                     // the legacy segment's anchors now need this key's tag
+            $anchors = $pdo->query("SELECT v FROM audit_chain_meta WHERE (k LIKE 'chain_segment_anchor_%' "
+                . "OR k = 'last_purged_hash') AND v <> '' ORDER BY k")->fetchAll(\PDO::FETCH_COLUMN);
+            foreach ($anchors as $h) {
+                $set->execute(['chain_anchor_tag_' . $h, self::anchorTag($key, (string) $h)]);
+            }
+        }
         error_log("audit-chain: re-key boundary at event {$id}: " . $row['result_json']);
         return $row['row_hash'];
     }

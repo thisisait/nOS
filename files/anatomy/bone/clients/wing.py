@@ -200,6 +200,12 @@ def _append_tail(conn: sqlite3.Connection, key: str, ts: str) -> str:
     for k, v in (("chain_key_id", kid), ("chain_rekey_boundary_id", str(cur.lastrowid))):
         conn.execute("INSERT INTO audit_chain_meta (k,v) VALUES (?,?) "
                      "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+    if not have:  # the legacy segment's anchors now need this key's tag (AuditChain::appendTail)
+        for (h,) in conn.execute("SELECT v FROM audit_chain_meta WHERE (k LIKE 'chain_segment_anchor_%' "
+                                 "OR k = 'last_purged_hash') AND v <> '' ORDER BY k").fetchall():
+            tag = hmac.new(key.encode(), f"nos-audit-anchor-v2:{h}".encode(), hashlib.sha256).hexdigest()
+            conn.execute("INSERT INTO audit_chain_meta (k,v) VALUES (?,?) "
+                         "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (f"chain_anchor_tag_{h}", tag))
     _log.warning("audit-chain: re-key boundary at event %s: %s", cur.lastrowid, values["result_json"])
     return row_hash
 

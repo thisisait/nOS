@@ -581,3 +581,95 @@ def test_a_retired_key_cannot_purge_into_the_era_after_its_handover(tmp_path):
     con.close()
     result = _verify(db, OLD_SECRET, "", kf)
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+
+
+# ── F1 (final review 2026-12-11): the legacy segment below a boundary ───────
+# Once the pin shows a boundary, a segment start below it counts only at GENESIS or
+# at an anchor a file key tagged, and a restart resumes at the last verified row.
+# Both runs exit 0 on the integrate base: the anchor they add is unkeyed.
+
+def _legacy5_db(tmp_path) -> tuple[pathlib.Path, pathlib.Path]:
+    """5 legacy rows, then the boundary (id 6) and 2 keyed rows."""
+    db = _fresh_db(tmp_path)
+    os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE", None)
+    _write_events(db, OLD_SECRET, 5, "legacy")
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY + "\n")
+    kf.chmod(0o600)
+    _write_keyed(db, kf, 2, "keyed")
+    return db, kf
+
+
+def _first_break(db: pathlib.Path, kf: pathlib.Path) -> dict | None:
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    out = json.loads(result.stdout)
+    assert (result.returncode == 0) == out["ok"], result.stdout
+    return out["first_break"] if result.returncode == 2 else None
+
+
+def test_the_legacy_prefix_cannot_be_rewritten_behind_an_unkeyed_anchor(tmp_path):
+    """(a) An ingest-secret holder re-signs rows 1-3 from GENESIS, un-signs row 4 and
+    anchors row 5's prev_hash; row 5 (the head the boundary commits to) is untouched."""
+    db, kf = _legacy5_db(tmp_path)
+    assert _first_break(db, kf) is None, "the honest chain must verify first"
+    rows, key, prev, edits = _rows(db), _legacy_key(), "nos-audit-chain-genesis-v1", []
+    for r in rows[:3]:
+        r["task"] = "FORGED"
+        h = _sign(key, prev, r)
+        edits.append(("UPDATE events SET task = ?, prev_hash = ?, row_hash = ? WHERE id = ?",
+                      (r["task"], prev, h, r["id"])))
+        prev = h
+    a = rows[4]["prev_hash"]
+    _attack(db, *edits, ("UPDATE events SET row_hash = NULL WHERE id = 4", ()),
+            ("INSERT INTO audit_chain_meta (k, v) VALUES (?, ?)", (f"chain_segment_anchor_{a}", a)))
+    brk = _first_break(db, kf)
+    assert brk and brk["id"] == 5, f"the legacy prefix was rewritten unseen: {brk}"
+
+
+def test_the_legacy_prefix_cannot_be_dropped_behind_an_unkeyed_anchor(tmp_path):
+    """(b) No key at all: delete rows 1-3, un-sign row 4, anchor row 5's prev_hash."""
+    db, kf = _legacy5_db(tmp_path)
+    a = _rows(db)[4]["prev_hash"]
+    _attack(db, ("DROP TRIGGER events_worm_delete", ()), ("DELETE FROM events WHERE id <= 3", ()),
+            ("UPDATE events SET row_hash = NULL WHERE id = 4", ()),
+            ("INSERT INTO audit_chain_meta (k, v) VALUES (?, ?)", (f"chain_segment_anchor_{a}", a)))
+    brk = _first_break(db, kf)
+    assert brk and brk["id"] == 5, f"the legacy prefix was dropped unseen: {brk}"
+
+
+def test_legacy_anchors_and_a_purge_before_the_crossing_still_verify(tmp_path):
+    """Counterweight: an honest rotation anchor and retention purge before the crossing.
+    The crossing writer tags them, so the stricter legacy segment still verifies."""
+    db = _fresh_db(tmp_path)
+    os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE", None)
+    os.environ.update(WING_DB_PATH=str(db), WING_EVENTS_HMAC_SECRET=OLD_SECRET, WING_AUDIT_CHAIN_ENABLED="1")
+    import clients.wing as W
+    for i in range(2):
+        W.insert_event({"ts": "2024-01-01T00:00:00Z", "run_id": "r", "type": "task_ok", "task": f"old{i}"})
+    W.insert_event({"ts": "2026-12-01T00:00:00Z", "run_id": "r", "type": "task_ok", "task": "kept"})
+    _record_anchor(db, _head_hash(db))
+    os.environ["WING_EVENTS_HMAC_SECRET"] = NEW_SECRET
+    W.insert_event({"ts": "2026-12-01T00:00:01Z", "run_id": "r", "type": "task_ok", "task": "rotated"})
+    p = _wing_bin(PURGE, [f"--db={db}", "--older-than-days=365"], NEW_SECRET, None, OLD_SECRET)
+    assert p.returncode == 0, p.stderr
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY)
+    kf.chmod(0o600)
+    os.environ["WING_EVENTS_HMAC_SECRET_RETIRED"] = OLD_SECRET
+    _write_keyed(db, kf, 1, "keyed")
+    result = _verify(db, NEW_SECRET, OLD_SECRET, kf, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+
+
+def test_an_unsigned_row_after_the_boundary_breaks_at_that_row(tmp_path):
+    """A DB writer appends an unsigned row at the tail. Without a keyed anchor at the
+    last verified row it is the break, not the honest write that follows it."""
+    db, kf = _legacy5_db(tmp_path)
+    _attack(db, ("INSERT INTO events (ts, run_id, type, source) VALUES (?,?,?,?)",
+                 ("2026-12-11T23:00:00Z", "forged", "task_ok", "test")))
+    forged = _rows(db)[-1]["id"]
+    brk = _first_break(db, kf)
+    assert brk and brk["id"] == forged, f"an unsigned tail row after the boundary verified: {brk}"
+    _write_keyed(db, kf, 1, "honest")
+    brk = _first_break(db, kf)
+    assert brk and brk["id"] == forged, f"the break is not at the forged row: {brk}"

@@ -131,6 +131,10 @@ if ($fileKey !== null) {
 
 $anchorOk = fn (string $h, string $stageKid): bool
     => isset($keyedAnchors[$h]) && $keyedAnchors[$h] >= ($keyOrder[$stageKid] ?? PHP_INT_MAX);
+// Once the pin shows a boundary the legacy segment below it is strict too (review F1):
+// a start only at GENESIS or a file-key-tagged anchor (the crossing writer tags the
+// anchors it finds), and a restart resumes at the last verified row.
+$strict = $pin !== [];
 
 // Authorized segment-start hashes: GENESIS, every recorded re-enable anchor,
 // and the retention purge survivor boundary.
@@ -157,6 +161,11 @@ $break = null;
 $nextKey = null;
 while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
     if ($row['row_hash'] === null) {     // unsigned: legacy prefix or chain-off window
+        // After the boundary only a keyed anchor at the last verified row (backfill) opens a window.
+        if ($crossed && !($lastHash !== null && $anchorOk($lastHash, \App\Model\AuditChain::keyId((string) $key)))) {
+            $break = ['id' => $row['id'], 'why' => 'unsigned row after the re-key boundary without a keyed anchor'];
+            break;
+        }
         $segmentOpen = false;
         $prev = null;
         $skipped++;
@@ -171,20 +180,23 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
     // ring was never consulted. Measured: the very first post-rotation row
     // failed as "content tampered". An anchor is the authorization to change
     // keys; whether a row happens to also start a segment is incidental.
-    $atAnchor = $crossed
-        ? $anchorOk((string) $row['prev_hash'], \App\Model\AuditChain::keyId((string) $key))
-        : isset($anchors[(string) $row['prev_hash']]);
+    $atAnchor = match (true) {
+        $crossed => $anchorOk((string) $row['prev_hash'], \App\Model\AuditChain::keyId((string) $key)),
+        $strict => $row['prev_hash'] === \App\Model\AuditChain::GENESIS
+            || ($keyedAnchors[(string) $row['prev_hash']] ?? -1) >= 0,
+        default => isset($anchors[(string) $row['prev_hash']]),
+    };
     if (!$segmentOpen) {                  // first chained row of a (possibly new) segment
         if (!$atAnchor) {
-            $break = ['id' => $row['id'], 'why' => $crossed
-                ? 'segment start after the re-key boundary has no keyed anchor'
+            $break = ['id' => $row['id'], 'why' => $crossed || $strict
+                ? 'segment start ' . ($crossed ? 'after' : 'below') . ' the re-key boundary has no keyed anchor'
                 : 'segment start prev_hash neither genesis nor recorded anchor'];
             break;
         }
         // After the boundary a restart must resume at the last row that verified:
         // a tagged anchor is no licence to un-sign the rows before it.
-        if ($crossed && $lastHash !== null && $row['prev_hash'] !== $lastHash) {
-            $break = ['id' => $row['id'], 'why' => 'segment restart after the re-key boundary skips signed rows'];
+        if (($crossed || $strict) && $lastHash !== null && $row['prev_hash'] !== $lastHash) {
+            $break = ['id' => $row['id'], 'why' => 'segment restart around the re-key boundary skips signed rows'];
             break;
         }
         $prev = (string) $row['prev_hash'];

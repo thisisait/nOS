@@ -177,6 +177,34 @@ def test_php_and_python_cross_the_boundary_byte_identically(tmp_path):
     assert _meta(py_db) == _meta(php_db) and "chain_key_id" in _meta(py_db)
 
 
+def test_php_and_python_tag_the_legacy_anchors_alike_at_the_crossing(tmp_path):
+    """Review F1: below a boundary an anchor counts only with a file-key tag, so the
+    crossing tags the anchors and purge survivor hash the legacy segment holds."""
+    seed = _fresh_db(tmp_path)
+    for i in (1, 2):
+        _bone(seed, None).insert_event(_event(i))
+    con = sqlite3.connect(seed)
+    con.executemany("INSERT INTO audit_chain_meta (k, v) VALUES (?, ?)",
+                    [("chain_segment_anchor_aa", "aa"), ("last_purged_hash", "bb")])
+    con.commit()
+    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")   # shutil.copy takes wing.db, not its -wal
+    con.close()
+    py_db, php_db = tmp_path / "py.db", tmp_path / "php.db"
+    shutil.copy(seed, py_db)
+    shutil.copy(seed, php_db)
+    kf = _key_file(tmp_path, KEY_A, "a.key")
+    ev = _event(3)
+    _bone(py_db, kf).insert_event(ev)
+    r = _php_write(php_db, kf, {f: None for f in FIELDS} | {k: ev[k] for k in ("ts", "run_id", "type", "task", "source")},
+                   tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(_rows(py_db)[2]["result_json"])["old_head_id"] == 2, "the seed did not reach the copy"
+    tag = lambda h: hmac.new(KEY_A.encode(), f"nos-audit-anchor-v2:{h}".encode(), hashlib.sha256).hexdigest()  # noqa: E731
+    assert _meta(py_db) == _meta(php_db), "the two writers tagged different anchors"
+    assert {k: v for k, v in _meta(py_db).items() if k.startswith("chain_anchor_tag_")} == {
+        "chain_anchor_tag_aa": tag("aa"), "chain_anchor_tag_bb": tag("bb")}
+
+
 def test_a_writer_holding_another_key_refuses_and_writes_nothing(tmp_path):
     """(c) Once the chain is re-keyed, a stale writer must not extend it."""
     db = _fresh_db(tmp_path)
