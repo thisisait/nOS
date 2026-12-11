@@ -255,7 +255,7 @@
       # declared, not grandfathered. permits() grants reads to writers.
       # pulse.write: the catalog upsert below; no agent row may hold it.
       - --scopes=wing.write,pulse.write
-      - --principal={{ [nos_actors['ansible-provisioned'], 'ansible-provisioned'] | join(':') }}
+      - --principal=organ:ansible-provisioned
     chdir: "{{ wing_app_dir }}"
   register: _wing_token_result
   changed_when: >
@@ -321,7 +321,7 @@
       - --cortex-verbs=get,resolve,map,filter,rank,classify
       - --cortex-namespaces=tax,rel
       - --cortex-tenants=default
-      - --principal={{ [nos_actors['cortex-executor'], 'cortex-executor'] | join(':') }}
+      - --principal=door:cortex-executor
     chdir: "{{ wing_app_dir }}"
   register: _wing_cortex_token
   changed_when: >
@@ -418,7 +418,7 @@
       - --token={{ face_bff_wing_api_token }}
       - --name=face-bff
       - --scopes=wing.operator,wing.write
-      - --principal={{ [nos_actors['face-bff'], 'face-bff'] | join(':') }}
+      - --principal=door:face-bff
     chdir: "{{ wing_app_dir }}"
   register: _wing_face_bff_token
   changed_when: >
@@ -439,7 +439,7 @@
       - --token={{ thalamus_wing_api_token }}
       - --name=thalamus
       - --scopes=wing.write
-      - --principal={{ [nos_actors['thalamus'], 'thalamus'] | join(':') }}
+      - --principal=door:thalamus
     chdir: "{{ wing_app_dir }}"
   register: _wing_thalamus_token
   changed_when: >
@@ -459,7 +459,7 @@
       - --token={{ medulla_wing_api_token }}
       - --name=medulla
       - --scopes=wing.write,pulse.run
-      - --principal={{ [nos_actors['medulla'], 'medulla'] | join(':') }}
+      - --principal=organ:medulla
     chdir: "{{ wing_app_dir }}"
   register: _wing_medulla_token
   changed_when: >
@@ -479,7 +479,7 @@
       - --token={{ gitleaks_wing_api_token }}
       - --name=gitleaks
       - --scopes=wing.write
-      - --principal={{ [nos_actors['gitleaks'], 'gitleaks'] | join(':') }}
+      - --principal=organ:gitleaks
     chdir: "{{ wing_app_dir }}"
   register: _wing_gitleaks_token
   changed_when: >
@@ -499,7 +499,7 @@
       - --token={{ wing_halt_token }}
       - --name=wing-halt
       - --scopes=wing.halt,wing.write
-      - --principal={{ [nos_actors['wing-halt'], 'wing-halt'] | join(':') }}
+      - --principal=door:wing-halt
     chdir: "{{ wing_app_dir }}"
   register: _wing_halt_token
   changed_when: >
@@ -518,7 +518,7 @@
       - --token={{ wing_answer_token }}
       - --name=wing-answer
       - --scopes=wing.answer,wing.write
-      - --principal={{ [nos_actors['wing-answer'], 'wing-answer'] | join(':') }}
+      - --principal=door:wing-answer
     chdir: "{{ wing_app_dir }}"
   register: _wing_answer_token
   changed_when: >
@@ -538,7 +538,7 @@
       - --token={{ wing_intents_token }}
       - --name=wing-intents
       - --scopes=wing.intents,wing.read,wing.write
-      - --principal={{ [nos_actors['wing-intents'], 'wing-intents'] | join(':') }}
+      - --principal=door:wing-intents
     chdir: "{{ wing_app_dir }}"
   register: _wing_intents_token
   changed_when: >
@@ -629,7 +629,7 @@
       # `wing_api_token`, not this one. If a write does surface it 403s loudly;
       # widen this line back and say what asked.
       - --scopes=wing.read
-      - --principal={{ [nos_actors['openclaw'], 'openclaw'] | join(':') }}
+      - --principal=agent:openclaw
     chdir: "{{ wing_app_dir }}"
   register: _wing_openclaw_token
   changed_when: >
