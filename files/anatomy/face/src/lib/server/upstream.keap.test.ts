@@ -142,8 +142,9 @@ describe('KEAP tables via the human door', () => {
 		expect(ids[1]).toBe(ids[0]);
 		expect(ids[2]).not.toBe(ids[0]);
 	});
-	it('a second submit of one slug reuses the table KEAP already holds', async () => {
-		// A tiny KEAP: POST refuses a duplicate id (400, as routes.ts does), GET reads one.
+	// A tiny KEAP: POST refuses a bad body (400) or a duplicate id (`dup`: 409 since
+	// K5, 400 before it), GET reads one.
+	function tinyKeap(dup = 409): Map<string, unknown> {
 		const store = new Map<string, unknown>();
 		vi.stubGlobal(
 			'fetch',
@@ -151,35 +152,8 @@ describe('KEAP tables via the human door', () => {
 				const id = String(url).split('/api/tables/')[1];
 				if (init.method === 'POST') {
 					const t = JSON.parse(String(init.body));
-					if (store.has(t.id)) return new Response('{"success":false}', { status: 400 });
-					store.set(t.id, t);
-					return new Response(JSON.stringify({ success: true, data: t }));
-				}
-				const t = id && store.get(decodeURIComponent(id));
-				return t
-					? new Response(JSON.stringify({ success: true, data: t }))
-					: new Response('{}', { status: 404 });
-			})
-		);
-		const a = (await keapCreateTable({ slug: 'budget', title: 'B' }, ALICE)) as {
-			data: { id: string };
-		};
-		const b = (await keapCreateTable({ slug: 'budget', title: 'B' }, ALICE)) as {
-			data: { id: string };
-		};
-		expect(store.size).toBe(1);
-		expect(b.data.id).toBe(a.data.id);
-	});
-	// A tiny KEAP: POST refuses a duplicate id or a bad body (400), GET reads one.
-	function tinyKeap(): Map<string, unknown> {
-		const store = new Map<string, unknown>();
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (url: URL | string, init: RequestInit = {}) => {
-				const id = String(url).split('/api/tables/')[1];
-				if (init.method === 'POST') {
-					const t = JSON.parse(String(init.body));
-					if (!t.title || store.has(t.id)) return new Response('{"error":"bad"}', { status: 400 });
+					if (!t.title) return new Response('{"error":"bad"}', { status: 400 });
+					if (store.has(t.id)) return new Response('{"error":"exists"}', { status: dup });
 					store.set(t.id, t);
 					return new Response(JSON.stringify({ success: true, data: t }));
 				}
@@ -191,19 +165,31 @@ describe('KEAP tables via the human door', () => {
 		);
 		return store;
 	}
+	it.each([409, 400])('a second submit of one slug reuses the held table (dup %i)', async (dup) => {
+		const store = tinyKeap(dup);
+		const a = (await keapCreateTable({ slug: 'budget', title: 'B' }, ALICE)) as {
+			data: { id: string };
+		};
+		const b = (await keapCreateTable({ slug: 'budget', title: 'B' }, ALICE)) as {
+			data: { id: string };
+		};
+		expect(store.size).toBe(1);
+		expect(b.data.id).toBe(a.data.id);
+	});
 	const cols = (...keys: string[]) => ({ schema: { columns: keys.map((key) => ({ key })) } });
 	it('a real validation 400 surfaces as that 400, never an empty success', async () => {
 		tinyKeap();
 		const r = keapCreateTable({ slug: 'budget', title: '' }, ALICE);
 		await expect(r).rejects.toMatchObject({ status: 400 });
 	});
-	it('a re-submit that changes the table is refused (409), not silently reused', async () => {
-		const store = tinyKeap();
+	it.each([409, 400])('a re-submit that changes the table is refused (dup %i)', async (dup) => {
+		const store = tinyKeap(dup);
 		const base = { slug: 'budget', title: 'B', visibility: 'tier-managers', ...cols('a') };
 		await keapCreateTable(base, ALICE);
 		for (const change of [{ title: 'C' }, { visibility: 'shared' }, cols('a', 'b')])
 			await expect(keapCreateTable({ ...base, ...change }, ALICE)).rejects.toMatchObject({
-				status: 409
+				status: 409,
+				message: expect.stringContaining('already names a different table')
 			});
 		await expect(keapCreateTable(base, ALICE)).resolves.toBeTruthy();
 		expect(store.size).toBe(1);

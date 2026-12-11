@@ -567,8 +567,9 @@ export async function keapCreateTable(
 			})
 		);
 	} catch (e) {
-		if (!id || !(e instanceof UpstreamError) || e.status !== 400) throw e;
-		// No such table → the 400 was a real validation error: surface that one.
+		// KEAP K5 answers a held id 409; older KEAP 400 (drop it at the pin bump).
+		if (!id || !(e instanceof UpstreamError) || ![400, 409].includes(e.status)) throw e;
+		// No such table → the refusal was a real one (validation): surface it.
 		const held = await keapTableDef(id, who).catch(() => Promise.reject(e));
 		if (sameTable(held, rest)) return held;
 		throw new UpstreamError(409, `"${slug}" already names a different table (${id})`);
