@@ -12,7 +12,7 @@ today. Reader only — it never writes.
   tools/party-graph.py synthetic-mesto-lipno --out g.md   # write a ```mermaid``` doc
   tools/party-graph.py synthetic-mesto-lipno --dump json  # {nodes, edges} for a shaper
 
-Exit 0 ok · 2 KEAP unreadable.
+Exit 0 ok · 2 KEAP unreadable, or a listed table truncated or unreadable (nothing printed).
 """
 from __future__ import annotations
 
@@ -23,15 +23,14 @@ import pathlib
 import subprocess
 import sys
 import urllib.error
-import urllib.request
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "files" / "anatomy" / "module_utils"))
-from keap_api import proxy_header  # noqa: E402
+from keap_api import TruncatedTable, proxy_header  # noqa: E402
+import digest_absorb  # noqa: E402
 import nos_digest  # noqa: E402
 
-AGENT = "http://127.0.0.1:8091/agent/v1/tables"
 TABLES_DIR = REPO / "state" / "keap-tables"
 
 
@@ -41,20 +40,6 @@ def _ro_token() -> str:
         return tok
     return subprocess.run(["docker", "exec", "iiab-keap-1", "printenv", "KEAP_AGENT_TOKEN_RO"],
                           capture_output=True, text=True).stdout.strip()
-
-
-def _reader(hdr):
-    def read(table):
-        req = urllib.request.Request(f"{AGENT}/{table}/rows", headers=hdr)
-        try:
-            with urllib.request.urlopen(req, timeout=15) as r:
-                d = json.loads(r.read() or b"{}")
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return []
-            raise
-        return (d.get("data") or {}).get("rows") or d.get("rows") or []
-    return read
 
 
 def to_mermaid(graph: dict, party_slug: str) -> str:
@@ -72,7 +57,7 @@ def to_mermaid(graph: dict, party_slug: str) -> str:
             lines.append(f"  {f} -->|{e['column']}| {t}")
     center = ids.get(f"party:{party_slug}")
     if center:
-        lines.append(f"  classDef master fill:#1a7f6e,stroke:#0d3f36,color:#fff,font-weight:bold;")
+        lines.append("  classDef master fill:#1a7f6e,stroke:#0d3f36,color:#fff,font-weight:bold;")
         lines.append(f"  class {center} master;")
     return "\n".join(lines)
 
@@ -86,7 +71,12 @@ def main() -> int:
 
     hdr = {"Authorization": f"Bearer {_ro_token()}", **proxy_header()}
     try:
-        graph = nos_digest.party_graph(args.party, _reader(hdr), TABLES_DIR)
+        # the erasure's reader: unlisted table = absent; a listed one truncated or unreadable
+        # refuses, so the DSAR export never writes a partial footprint
+        graph = nos_digest.party_graph(args.party, digest_absorb.closure_reader(hdr), TABLES_DIR)
+    except TruncatedTable as exc:
+        print(f"UNKNOWN: {exc} — no footprint over rows unseen", file=sys.stderr)
+        return 2
     except (urllib.error.URLError, OSError) as exc:
         print(f"REFUSING: KEAP unreadable ({exc})", file=sys.stderr)
         return 2

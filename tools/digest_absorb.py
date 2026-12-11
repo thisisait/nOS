@@ -125,6 +125,25 @@ def read_rows(table: str, hdr: dict | None = None, missing_ok: bool = False) -> 
         raise MissingTable(f"{table}: no such table (404) — its rows are UNKNOWN") from None
 
 
+def closure_reader(hdr: dict):
+    """The rowRef-closure reader (erasure, merge, the DSAR export): KEAP's table list
+    asked once; a closure table not in it is not installed here and holds no rows
+    (logged); a listed one reads strictly (read_rows: a 404 or truncation raises)."""
+    listed, told = None, set()
+
+    def read(table: str) -> list:
+        nonlocal listed
+        if listed is None:
+            listed = listed_tables(hdr)
+        if table in listed:
+            return read_rows(table, hdr)
+        if table not in told:
+            told.add(table)
+            print(f"  · {table}: not installed here — no rows", file=sys.stderr)
+        return []
+    return read
+
+
 def build_party_index() -> dict:
     """{by_key: {(scheme, value): party_slug}, by_name: {normname: [slug]}} for
     resolve_party — party-tax-identity ⋈ party over the live party table. Shared by

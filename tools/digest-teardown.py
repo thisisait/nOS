@@ -94,24 +94,6 @@ def _table_rows(table: str, ro_hdr: dict) -> list:
     return digest_absorb.read_rows(table, ro_hdr)
 
 
-def _closure_reader(ro_hdr: dict):
-    """The rowRef-closure reader: KEAP's table list asked once; a closure table not in
-    it is not installed here and holds no rows (logged); a listed one reads strictly."""
-    listed, told = None, set()
-
-    def read(table: str) -> list:
-        nonlocal listed
-        if listed is None:
-            listed = digest_absorb.listed_tables(ro_hdr)
-        if table in listed:
-            return _table_rows(table, ro_hdr)
-        if table not in told:
-            told.add(table)
-            print(f"  · {table}: not installed here — no rows", file=sys.stderr)
-        return []
-    return read
-
-
 def _merge(loser: str, winner: str, H: dict, ro_hdr: dict, confirm: bool) -> int:
     """--merge-party: nos_digest.merge_party wired to KEAP (row upsert by slug, the
     referrers probe as the delete gate) and to a Bone audit event."""
@@ -140,7 +122,7 @@ def _merge(loser: str, winner: str, H: dict, ro_hdr: dict, confirm: bool) -> int
 
     try:
         out = nos_digest.merge_party(
-            loser, winner, _closure_reader(ro_hdr), REPO / "state" / "keap-tables",
+            loser, winner, digest_absorb.closure_reader(ro_hdr), REPO / "state" / "keap-tables",
             write_row=lambda t, r: digest_absorb._post_row(t, r, rw_hdr),
             delete_row=lambda t, s: _json(f"{API}/{t}/rows/{s}", H, method="DELETE"),
             referrers=lambda t, s: _referrers(t, s, ro_hdr), audit=audit, confirm=confirm)
@@ -202,7 +184,7 @@ def main() -> int:
     if args.erase_party:
         try:
             seed = nos_digest.erasure_plan(
-                args.erase_party, _closure_reader(ro_hdr), REPO / "state" / "keap-tables")
+                args.erase_party, digest_absorb.closure_reader(ro_hdr), REPO / "state" / "keap-tables")
         except (urllib.error.URLError, OSError) as exc:
             print(f"REFUSING: KEAP unreadable ({exc}) — cannot build the erasure closure", file=sys.stderr)
             return 2

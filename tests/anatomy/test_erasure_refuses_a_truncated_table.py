@@ -314,3 +314,41 @@ def test_table_ids_refuses_a_list_it_cannot_read(body):
     from keap_api import TruncatedTable, table_ids
     with pytest.raises(TruncatedTable):
         table_ids(lambda url: body, "/agent/v1/tables")
+
+
+# The DSAR export (tasks/gdpr-export.yml) writes digest_party.json only on rc 0: party-graph
+# reads the closure like the erasure, so a partial footprint is never exported.
+def _run_party_graph(monkeypatch, capsys):
+    spec = importlib.util.spec_from_file_location("party_graph", REPO / "tools" / "party-graph.py")
+    pg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pg)
+    monkeypatch.setattr(pg, "_ro_token", lambda: "ro")
+    monkeypatch.setattr(pg, "proxy_header", lambda: {})
+    monkeypatch.setattr(sys, "argv", ["party-graph.py", "p1", "--dump", "json"])
+    rc = pg.main()
+    return rc, capsys.readouterr()
+
+
+def test_party_graph_skips_tables_this_estate_never_installed(keap, monkeypatch, capsys):
+    _closure_empty(keap, but={"party-contact": [{"slug": "c1", "__id": "c1", "party": "p1"}]})
+    keap["unlisted"] |= {"apiary-site", "halyard-project"}
+    rc, out = _run_party_graph(monkeypatch, capsys)
+    assert rc == 0 and "apiary-site: not installed here" in out.err
+    assert "party-contact:c1" in {n["id"] for n in json.loads(out.out)["nodes"]}
+
+
+@pytest.mark.parametrize("broken", ["404", "garbage", "500", "truncated", "list"])
+def test_party_graph_exports_nothing_over_a_table_it_could_not_read(keap, monkeypatch, capsys, broken):
+    _closure_empty(keap)
+    if broken == "404":
+        keap["missing"].add("party-contact")
+    elif broken == "garbage":
+        keap["rows"]["party-contact"] = b'{"success": true, "data": {}}'
+    elif broken == "500":
+        keap["failing"].add("party-contact")
+    elif broken == "truncated":
+        del keap["rows"]["party-contact"]          # one full page, no nextCursor key
+    else:
+        keap["list"] = "garbage"
+    rc, out = _run_party_graph(monkeypatch, capsys)
+    assert rc == 2 and out.out == "", f"party-graph exported a footprint over an unread table ({broken})"
