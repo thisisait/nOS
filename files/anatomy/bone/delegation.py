@@ -20,7 +20,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 @lru_cache(maxsize=2)
 def _key(leaf: str) -> tuple[Ed25519PrivateKey, dict]:
-    """The leaf string -> its Ed25519 key: seed = sha256(utf-8 leaf), kid = first 16 hex of sha256(raw pub)."""
+    """The leaf string -> its Ed25519 key: seed = sha256(utf-8 leaf), kid = first 16 hex of sha256(raw pub).
+    Callers pass the leaf stripped; an empty one would be sha256(""), a key anyone can compute."""
+    if not leaf:
+        raise ValueError("empty delegation leaf")
     priv = Ed25519PrivateKey.from_private_bytes(hashlib.sha256(leaf.encode("utf-8")).digest())
     raw = priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     x = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -33,7 +36,10 @@ def jwks(leaf: str) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(jwks(sys.stdin.read().strip())))
+    _leaf = sys.stdin.read().strip()
+    if not _leaf:
+        sys.exit("delegation.py: empty leaf on stdin, no JWKS")  # exit 1: never publish sha256("")
+    print(json.dumps(jwks(_leaf)))
     sys.exit(0)
 
 # ── The minter (Bone only; the script path above needs nothing below) ─────────────────────────
@@ -74,7 +80,7 @@ class TokenIn(BaseModel):
 
 
 def _config() -> tuple[str, str, frozenset[str]]:
-    leaf, td = os.getenv("BONE_DELEGATION_SEED", ""), os.getenv("NOS_TRUST_DOMAIN", "")
+    leaf, td = os.getenv("BONE_DELEGATION_SEED", "").strip(), os.getenv("NOS_TRUST_DOMAIN", "")
     groups = frozenset(g for g in os.getenv("BONE_DELEGATION_GROUPS", "").split(",") if g)
     if not (leaf and td and groups):
         raise HTTPException(503, "delegation not configured (seed, trust domain or groups unset)")

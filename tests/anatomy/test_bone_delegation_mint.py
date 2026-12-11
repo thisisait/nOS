@@ -105,6 +105,11 @@ def test_a_read_only_door_cannot_ask_for_write(bone):
     assert _mint(bone, "nos-receptor", "nos:delegate:keap", scope="keap.write").status_code == 403
 
 
+@pytest.mark.parametrize("sub", sorted({c["uid"] for c in FACE_WING["fold"] + FACE_WING["claims"] if c["uid"]}))
+def test_every_canonical_uid_of_the_face_wing_fixture_mints(bone, sub):
+    assert _mint(bone, "nos-face-bff", "nos:delegate:keap", sub=sub).status_code == 200
+
+
 @pytest.mark.parametrize("sub", FACE_WING["not_canonical"])
 def test_a_non_canonical_sub_is_refused(bone, sub):
     assert _mint(bone, "nos-face-bff", "nos:delegate:keap", sub=sub).status_code == 400
@@ -129,6 +134,12 @@ def test_jwks_route_and_the_converge_render_serve_one_key(bone):
     raw = base64.urlsafe_b64decode(k["x"] + "==")
     import hashlib  # noqa: PLC0415
     assert k["kid"] == hashlib.sha256(raw).hexdigest()[:16]
+
+
+@pytest.mark.parametrize("leaf", ["", " \n"])
+def test_an_empty_leaf_renders_no_jwks(leaf):
+    r = subprocess.run([sys.executable, str(BONE / "delegation.py")], input=leaf, capture_output=True, text=True)
+    assert r.returncode != 0 and not r.stdout
 
 
 def test_the_converge_passes_the_seed_on_stdin_never_argv():
@@ -180,10 +191,8 @@ def test_each_fixture_sample_meets_its_expectation(name):
 # ── The door table is the config's, and each door is one roster principal ───────
 
 
-def test_the_door_table_is_the_config_clients_that_may_delegate():
-    import importlib  # noqa: PLC0415
-    sys.path.insert(0, str(BONE))
-    delegation = importlib.import_module("delegation")
+def test_the_door_table_is_the_config_clients_that_may_delegate(bone):
+    delegation = sys.modules["delegation"]
     declared = {}
     for c in default_config()["authentik_agent_clients"]:
         caps = c.get("capabilities")
