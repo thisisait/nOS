@@ -57,14 +57,14 @@ final class TokenRepository
 	 * read class and everything else is the write class; no second table of
 	 * route names to drift from the router.
 	 *
-	 * NULL/'' = unscoped = UNRESTRICTED. See the column's note in
-	 * bin/init-db.php for why this default is the opposite of cortex's.
+	 * NULL/'' = unscoped = NOTHING (ruling 2026-12-11 #0): every mint names its
+	 * scopes, so an unscoped row is one nobody declared. See bin/init-db.php.
 	 */
 	public static function permits(?string $scopes, string $method): bool
 	{
 		$granted = array_filter(array_map('trim', explode(',', (string) $scopes)));
 		if (!$granted) {
-			return true;
+			return false;
 		}
 		if (in_array(strtoupper($method), ['GET', 'HEAD'], true)) {
 			return (bool) array_intersect($granted, ['wing.read', 'wing.write']);

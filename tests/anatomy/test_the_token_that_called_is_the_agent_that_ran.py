@@ -16,9 +16,9 @@ WHAT THIS FILE PINS, in the order the request travels:
 
 1. `TokenRepository::permits()` — the decision, exercised for real in PHP over
    the whole matrix, including the two directions that matter: a read-scoped
-   token REFUSED on a write, and an unscoped (legacy) token still admitted.
-   The second is not a courtesy: defaulting the incumbents closed would 403
-   the estate on the converge that adds the column.
+   token REFUSED on a write, and an unscoped token refused on both. Every
+   mint now names its scopes (provision-token.php refuses one without), so an
+   unscoped row is one nobody declared (NULL-deny, operator ruling 2026-12-11).
 
 2. `BaseApiPresenter::startup()` — that the decision is actually consulted,
    and that its refusal is 403 and not 401. A 401 tells a correctly
@@ -78,11 +78,11 @@ def code_only(src: str) -> str:
 
 # ── 1. the decision ──────────────────────────────────────────────────────────
 
-# (scopes, method, expected). `None` is the legacy row every existing token has.
+# (scopes, method, expected). `None`/'' is an unscoped row: it grants nothing (ruling 2026-12-11 #0).
 MATRIX = [
-    (None, "GET", True),
-    (None, "POST", True),
-    ("", "POST", True),
+    (None, "GET", False),
+    (None, "POST", False),
+    ("", "POST", False),
     ("wing.read", "GET", True),
     ("wing.read", "HEAD", True),
     ("wing.read", "POST", False),
@@ -125,8 +125,8 @@ def test_a_read_scoped_token_is_refused_on_a_write():
         "TokenRepository::permits() decides the ops plane's route class "
         "wrongly:\n  " + "\n  ".join(wrong)
         + "\n\nA read-scoped token that passes a write is the whole point of "
-        "the column; an unscoped one that fails a write 403s every legacy "
-        "token on the converge that adds it."
+        "the column; an unscoped one that passes anything is a grant nobody "
+        "declared."
     )
 
 
@@ -156,8 +156,8 @@ def test_the_scope_check_runs_on_every_authenticated_request():
     # Ordering: the scope check is meaningless before the token is validated.
     assert body.index("requireTokenAuth") < body.index("TokenRepository::permits"), (
         "the scope check runs BEFORE requireTokenAuth() — it would read "
-        "$validatedToken while it is still null, which permits() treats as "
-        "unscoped, i.e. allows everything."
+        "$validatedToken while it is still null, i.e. it decides nothing "
+        "about the caller."
     )
 
 

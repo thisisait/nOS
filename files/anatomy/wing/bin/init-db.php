@@ -365,11 +365,9 @@ $addMissingColumns($db, 'api_tokens', [
 	// Comma-separated `wing.read` / `wing.write`, checked in
 	// BaseApiPresenter::startup() via TokenRepository::permits().
 	//
-	// NULL means UNRESTRICTED here, the OPPOSITE of the cortex axes above,
-	// and the difference is which door each guards. Cortex was a new door
-	// with no incumbents, so "granted to nobody" was free. This is the door
-	// every token already came through — defaulting them closed would 403
-	// the whole estate on the converge that adds the column.
+	// NULL grants NOTHING, like the cortex axes above (ruling 2026-12-11 #0;
+	// was unrestricted until every mint named its scopes). provision-token.php
+	// refuses a mint without --scopes; the live read 2026-12-11 showed 0 active NULL rows.
 	'scopes' => 'TEXT',
 	// api_tokens.principal — the roster principal (agent:conductor) a row's writes record
 	// as actor_id; NULL on rows minted before it, which record their name (2026-12-11, A1).
