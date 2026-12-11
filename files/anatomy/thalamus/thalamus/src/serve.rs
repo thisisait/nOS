@@ -507,9 +507,14 @@ impl Face {
             format!("{}.{} {{{}}}{}: {says}", l.app, l.action, ps.join(", "), if l.writes { " (asks the person first)" } else { "" })
         }).collect();
         each.extend(rest.iter().map(|l| format!("{}.{}", l.app, l.action)));
+        // 12-11 journey: "Open my roadmap table" got query_rows despite the rule; one worked call is what moved the 9b before.
+        let example = self.limbs.iter().filter(|l| !l.writes)
+            .find_map(|l| l.params.iter().find(|(_, p)| p.required == Some(true)).map(|(k, _)| (l, k)))
+            .map(|(l, k)| format!(" Example: \"open my X\" is face_act {}.", json!({"app": l.app, "action": l.action, "params": {(k.clone()): "X"}})))
+            .unwrap_or_default();
         (!each.is_empty()).then(|| format!("The person's face screen declares these limbs; call face_act {{app, action, params}} with one of \
 them only when the person asks for it (app is the part before the dot, action the part after; a person asking to open or show \
-what a limb opens wants the window, which query_rows never opens), and say in a line what you did: {}.", each.join("; ")))
+what a limb opens wants the window, which query_rows never opens), and say in a line what you did: {}.{example}", each.join("; ")))
     }
 }
 
