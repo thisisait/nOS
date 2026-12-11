@@ -332,7 +332,8 @@ def verdicts(tmp_path_factory):
     probe = tmp / "probe"
     probe.mkdir()
     fake = tmp / "claude"
-    fake.write_text(_FAKE_CLAUDE)
+    # The adapter hands the child an allow-listed env, so the probe dir is baked in.
+    fake.write_text(_FAKE_CLAUDE.replace("$NOS_PROBE_DIR", str(probe)))
     fake.chmod(0o755)
     home = tmp / "home"
     (home / ".nos").mkdir(parents=True)
