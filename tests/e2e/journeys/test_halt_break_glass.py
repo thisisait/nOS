@@ -1,7 +1,8 @@
 """Journey: the emergency halt through the API break-glass (`nos halt`).
 
-Halts and resumes through POST /api/v1/admin/{halt,resume} — the CLI's path,
-with the wing-halt bearer — and checks that three readers agree after each
+Halts through POST /api/v1/admin/halt — the CLI's path, with the wing-halt
+bearer — and `nos resume` is refused (operator ruling 2026-12-11, break-glass
+removed: a halt lifts only from nOS.app; the journey's undo lifts it). Checks that three readers agree after each
 act: the /admin Latte page (HALTED / RUNNING), GET /api/v1/admin/state, and
 `nos halt --status`. The agent-class bearer (WING_API_TOKEN, the
 ansible-provisioned row) must be refused. Offline gate:
@@ -59,7 +60,7 @@ def _three_readers_say(halted: bool) -> str:
 
 
 @needs_halt_token
-def test_break_glass_halts_and_resumes(journey):
+def test_break_glass_halts_and_the_shell_cannot_resume(journey):
     with journey("halt_break_glass", residue_probes=RESIDUE_PROBES) as j:
         with j.step("agent_bearer_refused") as s:
             code, body = _api("POST", "/api/v1/admin/halt", os.environ.get("WING_API_TOKEN", ""))
@@ -73,8 +74,7 @@ def test_break_glass_halts_and_resumes(journey):
             assert json.loads(r.stdout.strip().splitlines()[-1]).get("actor_id") == "wing-halt", r.stdout
             s.note = _three_readers_say(True)
 
-        with j.step("cli_resumes") as s:
+        with j.step("cli_resume_refused") as s:
             r = _nos("resume")
-            assert r.returncode == 0, r.stdout + r.stderr
-            assert not _emergency_halted(), "an emergency halt survived the resume"
-            s.note = _three_readers_say(False)
+            assert r.returncode == 65 and _emergency_halted(), "nos resume lifted the halt: " + r.stdout + r.stderr
+            s.note = _three_readers_say(True)

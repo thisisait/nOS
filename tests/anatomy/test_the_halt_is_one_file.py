@@ -6,7 +6,8 @@ pulse_jobs.paused on every job, so a halt needed Wing up and made Wing a
 second writer of the scheduler's table. Now ~/.nos/halt (NOS_HALT_FILE) IS
 the halt: `nos halt` writes it first, Pulse holds every due job while it
 exists, and Wing only records the event. A manual pause in the database is
-neither set nor lifted by a halt.
+neither set nor lifted by a halt. Operator ruling 2026-12-11 (break-glass
+removed): `nos resume` no longer deletes the file; a halt lifts only from nOS.app.
 """
 from __future__ import annotations
 
@@ -52,7 +53,8 @@ def test_nos_halt_needs_no_wing(tmp_path):
     s = _nos(tmp_path, "halt", "--status")
     assert "halt in force" in s.stdout, s.stdout + s.stderr
     r = _nos(tmp_path, "resume")
-    assert r.returncode == 0 and not (tmp_path / "halt").exists(), r.stdout + r.stderr
+    assert r.returncode == 65 and (tmp_path / "halt").exists(), "no terminal path lifts the halt: " + r.stdout + r.stderr
+    (tmp_path / "halt").unlink()
     assert "no halt" in _nos(tmp_path, "halt", "--status").stdout
 
 

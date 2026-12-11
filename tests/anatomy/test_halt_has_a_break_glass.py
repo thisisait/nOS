@@ -6,8 +6,10 @@ the edge down the operator had no way to stop every Pulse job. Now:
 
   * Wing API POST /api/v1/admin/{halt,resume} are operator verbs
     (Api\\AdminPresenter::$operatorActions) and record the actor;
-  * `nos halt` / `nos resume` reach them over loopback :9000 with the
-    wing-halt bearer (scope wing.halt), held only in ~/.nos/secrets.yml.
+  * `nos halt` reaches them over loopback :9000 with the wing-halt bearer
+    (scope wing.halt), held only in ~/.nos/secrets.yml;
+  * `nos resume` is gone (operator ruling 2026-12-11, break-glass removed): a
+    halt lifts only from nOS.app, so the shell refuses and sends nothing.
 
 wing.halt carries those two verbs and no other operator decision; no agent
 token carries it. The CLI is run against a stubbed Wing in a temp HOME; the
@@ -75,14 +77,23 @@ def _nos(tmp_path, srv, *args, token="f" * 64):
     return subprocess.run(["bash", str(NOS), *args], env=env, capture_output=True, text=True, timeout=30)
 
 
-def test_nos_halt_and_resume_reach_the_api_with_the_halt_bearer(tmp_path, wing):
+def test_nos_halt_reaches_the_api_with_the_halt_bearer(tmp_path, wing):
     for args, want in ((["halt"], ("POST", "/api/v1/admin/halt")),
-                       (["resume"], ("POST", "/api/v1/admin/resume")),
                        (["halt", "--status"], ("GET", "/api/v1/admin/state"))):
         r = _nos(tmp_path, wing, *args)
         assert r.returncode == 0, r.stdout + r.stderr
         assert _Wing.seen[-1] == (*want, "Bearer " + "f" * 64), _Wing.seen
     assert not any("agent-reachable" in (a or "") for *_, a in _Wing.seen), "the CLI sent the ansible-provisioned token"
+
+
+def test_nos_resume_is_refused_and_sends_nothing(tmp_path, wing):
+    # Operator ruling 2026-12-11: no terminal path deletes the halt file; it lifts only from nOS.app.
+    assert _nos(tmp_path, wing, "halt").returncode == 0 and (tmp_path / ".nos/halt").is_file()
+    seen = len(_Wing.seen)
+    r = _nos(tmp_path, wing, "resume")
+    assert r.returncode == 65 and "nOS.app" in r.stderr, r.stdout + r.stderr
+    assert (tmp_path / ".nos/halt").is_file(), "nos resume removed the halt file"
+    assert _Wing.seen[seen:] == [], f"nos resume reached Wing: {_Wing.seen[seen:]}"
 
 
 def test_no_halt_token_sends_nothing(tmp_path, wing):
