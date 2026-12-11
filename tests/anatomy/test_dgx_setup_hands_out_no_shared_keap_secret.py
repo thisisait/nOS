@@ -6,6 +6,8 @@ OpenHuman memory included — and KEAP_PROXY_SHARED_SECRET (forges any identity)
 into keap-rw.env for nos-maintainers. A user reaches KEAP as themselves: the
 identity outpost socket or a per-user Authentik token (keap-mcp-door).
 Operator ruling 2026-12-11 (N5). Rotation of the leaked values is a live step.
+No exemption: keap-compose.env is root:root 0600, compose runs under sudo
+(operator ruling 2026-12-11, NF6).
 """
 from __future__ import annotations
 
@@ -16,10 +18,6 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 SETUP = REPO / "bootstrap" / "minimal-linux-dgx" / "setup-root.sh"
 SECRETS = ("KEAP_AGENT_TOKEN_RO", "KEAP_PROXY_SHARED_SECRET")
 HUMAN_GROUPS = {"nos-users", "nos-managers", "nos-maintainers"}
-# The compose env_file: the operator account reads it to run `docker compose`,
-# and docker-group membership already reads every container's env. Open
-# question to the operator (root:root 0600 + compose under sudo), not this row.
-EXEMPT = {"/etc/nos/keap-compose.env"}
 
 
 def _writes(text: str) -> tuple[dict[str, str], dict[str, str]]:
@@ -64,7 +62,7 @@ def test_no_human_group_file_gets_the_ro_token_or_proxy_secret():
     leaks = [
         f"{path} (group {groups[path]}) gets {name}"
         for path, body in content.items()
-        if groups.get(path) in HUMAN_GROUPS and path not in EXEMPT
+        if groups.get(path) in HUMAN_GROUPS
         for name in SECRETS
         if name in body
     ]
