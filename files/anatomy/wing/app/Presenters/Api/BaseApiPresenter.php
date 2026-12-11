@@ -95,6 +95,7 @@ abstract class BaseApiPresenter extends Presenter
 				$this->validatedToken['name'] ?? null,
 				$req->getHeader('X-Nos-User-Uid'),
 				$req->getHeader('X-Nos-User-Groups'),
+				$req->getHeader('Txn-Token'),
 			);
 		} catch (\DomainException $e) {
 			$this->sendError($e->getMessage(), IResponse::S401_Unauthorized);

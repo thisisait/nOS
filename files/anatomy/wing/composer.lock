@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5a778b8bcc3ea908c95afd3e5acf97c6",
+    "content-hash": "c3618644945eac17c608f9cc8d6b30e4",
     "packages": [
         {
             "name": "ai-access/ai-access",
@@ -2593,7 +2593,8 @@
     "prefer-lowest": false,
     "platform": {
         "php": ">=8.3",
-        "ext-mbstring": "*"
+        "ext-mbstring": "*",
+        "ext-sodium": "*"
     },
     "platform-dev": {},
     "plugin-api-version": "2.9.0"

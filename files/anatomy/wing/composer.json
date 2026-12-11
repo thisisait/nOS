@@ -24,7 +24,8 @@
     "php-http/guzzle7-adapter": "^1.0",
     "symfony/yaml": "^7.1",
     "nette/security": "^3.2",
-    "ai-access/ai-access": "^1.0"
+    "ai-access/ai-access": "^1.0",
+    "ext-sodium": "*"
   },
   "autoload": {
     "psr-4": {

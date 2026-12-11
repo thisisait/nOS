@@ -113,6 +113,14 @@
         <string>{{ bone_secret_retired | default('') }}</string>
         <key>WING_AUDIT_CHAIN_ENABLED</key>
         <string>{{ '1' if (wing_audit_chain_enabled | default(false) | bool) else '' }}</string>
+        <!-- B2: who a Txn-Token may come from (Bone's public key, the trust domain), and whether the
+             legacy X-Nos-User-* headers still count (App\Security\EndUser). No key = no token holds. -->
+        <key>NOS_DELEGATION_JWKS</key>
+        <string>{{ nos_delegation_jwks | default({}) | tojson }}</string>
+        <key>NOS_TRUST_DOMAIN</key>
+        <string>{{ nos_trust_domain | default('') }}</string>
+        <key>WING_DELEGATION_REQUIRED</key>
+        <string>{{ '1' if (wing_delegation_required | default(false) | bool) else '' }}</string>
 {% if audit_chain_key_apart | default(false) | bool %}
         <!-- The audit chain key's PATH, never its value (A2; main.yml writes the 0600 file). -->
         <key>WING_AUDIT_CHAIN_KEY_FILE</key>

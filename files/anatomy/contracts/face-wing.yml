@@ -27,6 +27,7 @@ gates:
   face: files/anatomy/face/src/lib/security/uid.contract.test.ts
   wing: tests/anatomy/test_face_user_owns_its_sessions.py
   live: tests/e2e/journeys/test_two_users_cannot_see_each_others_sessions.py
+  delegation: tests/anatomy/test_wing_delegation_token.py   # and medulla/tests/pulse_reads.rs, the same matrix
 
 # ── 1. The uid ──────────────────────────────────────────────────────────────
 uid:
@@ -54,7 +55,14 @@ wire:
     believes the X-Authentik-* headers only with X-Face-Edge-Token (ssot/doctrine/face.md §3).
     So the chain is edge -> face hook -> face-bff bearer -> Wing; Wing trusts
     the face as a delegate and cannot re-check the user itself.
+  # B2 (files/anatomy/contracts/delegation.yml): the person may instead come from a Txn-Token Bone signed
+  # with aud .../organ/wing and act.sub .../door/<this bearer's row name>. Dual-accept: a token, when
+  # present, is the only source (X-Nos-User-* beside it is not read); without one, the headers above
+  # count while wing_delegation_required is false. EndUser::$actor names the door (act.sub).
+  txn_token: "Txn-Token: <compact JWS> — on the face-bff or the thalamus bearer only; ignored on any other"
   refusals:
+    - "face-bff or thalamus bearer with a Txn-Token that fails any check (signature, kid, iss, aud, door, exp, <= 300 s, canonical sub) -> 401, never the headers"
+    - "face-bff or thalamus bearer without a Txn-Token while wing_delegation_required is true -> 401"
     - "face-bff bearer without a canonical X-Nos-User-Uid -> 401"
     - "face-bff bearer on any action outside the allow-list below -> 403"
     - "face-bff bearer on an operator verb for a person below Tier 1 -> 403"
@@ -104,9 +112,10 @@ open:
     Authentik from creating the second. Proposed: refuse at enrolment a
     username whose fold collides with an existing user's.
   - >-
-    Wing cannot verify the user independently of the face. A signed identity
-    assertion (an Authentik JWT) would remove the delegate trust; not needed
-    while face is the only end-user surface.
+    Wing cannot verify the user independently of the face. The B2 Txn-Token
+    does not change that: its sub is asserted by the door (delegation.yml), and
+    it binds the person to one door, one audience and <= 300 s. No door sends
+    it yet (deferred B2-DOORS); until then the headers carry every request.
   - >-
     Proposed (2026-10-06 Wing study): a signed HMAC assertion over {uid,
     groups, method, path, body sha256, ts} instead of the plain X-Nos-User-*

@@ -9,9 +9,15 @@ producer:
   organ: bone
   code:
     - files/anatomy/bone/delegation.py     # POST /api/v1/delegation/token, GET /api/v1/delegation/jwks
-consumers: []   # B2-VERIFY (Wing, medulla) and B2-KEAP read the fixture; none believes a token yet
+consumers:   # aud .../organ/wing; dual-accept until wing_delegation_required; no door sends a token yet
+  - organ: wing
+    code: [files/anatomy/wing/app/Security/EndUser.php]
+  - organ: medulla
+    code: [files/anatomy/thalamus/medulla/src/pulse_reads.rs]   # Wing's reads behind the Caddy seam
 gates:
   producer: tests/anatomy/test_bone_delegation_mint.py
+  wing: tests/anatomy/test_wing_delegation_token.py
+  medulla: files/anatomy/thalamus/medulla/tests/pulse_reads.rs
 
 # ── 1. The token ─────────────────────────────────────────────────────────────
 # Claim names: draft-ietf-oauth-transaction-tokens-11 (txn, sub, scope, tctx, aud, iss,
@@ -82,5 +88,6 @@ open:
   - >-
     Under secret scheme v1 the leaf is <global_password_prefix>_pw_delegation_signing, so
     whoever knows the prefix can derive the key (ruling 2026-12-11 #12: separation is real
-    under v2). Nothing believes the token yet; the verifiers must not be switched on a v1 estate
-    without an operator decision.
+    under v2). Wing and the medulla believe the token beside the headers; that adds no reach, since
+    a token holds only on its door's bearer, which can send X-Nos-User-* anyway.
+    wing_delegation_required must not be flipped on a v1 estate without an operator decision.

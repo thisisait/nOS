@@ -129,6 +129,12 @@ wing_audit_chain_enabled: false
 audit_chain_key_apart: false
 audit_chain_key_file: "{{ ansible_facts['env']['HOME'] }}/.nos/audit/chain.key"
 
+# B2 (files/anatomy/contracts/delegation.yml). Wing and the medulla believe a person from a Txn-Token
+# Bone signed for the door's bearer; false = X-Nos-User-* on that bearer is still believed too.
+# True ends the headers: flip only once every door sends the token, and not on a scheme-v1 estate
+# without an operator decision (the contract's open note).
+wing_delegation_required: false
+
 # PEM bundle trusted while nOS BUILDS its own images (face, superset), never
 # baked into them — a BuildKit secret on the download steps. For a TLS-intercepting
 # egress: a corporate proxy, or the Claude cloud sandbox (tools/cloud/e2e.sh
