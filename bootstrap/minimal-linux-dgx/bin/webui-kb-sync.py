@@ -19,9 +19,10 @@ deleted from the knowledge base. Stdlib only (urllib) — no requests dep.
     sudo webui-kb-sync.py           # needs /etc/nos/openwebui.env (OPENWEBUI_API_KEY=…)
     sudo webui-kb-sync.py --dry-run
 
-Run as root: the KEAP RO token lives only in /etc/nos/keap-compose.env
-(root:root 0600, setup-root.sh header); without it the sync refuses rather
-than silently dropping the live roadmap.
+Run as root for the live roadmap: the KEAP RO token lives only in
+/etc/nos/keap-compose.env (root:root 0600, setup-root.sh header). Without it
+(a maintainer without sudo) the rest still syncs; the roadmap is skipped with a
+loud warning and its previous copy stays. Exit non-zero only if nothing can sync.
 
 The API key is an ADMIN's key, created in Open WebUI: Settings → Account →
 API keys (admin must allow API keys under Admin → Settings). Knowledge and
@@ -67,6 +68,7 @@ SHORT = os.environ.get("NOS_SHORT", subprocess.run(["hostname", "-s"], capture_o
 HOST = f"{SHORT}.local"
 KB_NAME = f"nOS on {SHORT}"
 MODEL_ID = "nos-assistant"
+WARNINGS = []   # said at the start and again as the last lines
 
 SYSTEM_PROMPT = f"""You are the nOS Assistant for the machine "{SHORT}" (an NVIDIA DGX Spark running a minimal nOS: KEAP DataTables, Open WebUI on local Ollama models, JupyterHub, n8n, per-user rootless Docker, restic backups).
 
@@ -128,8 +130,14 @@ def strip_frontmatter(text: str):
     return "", text
 
 
+def warn(msg):
+    WARNINGS.append(f"WARNING: {msg}")
+    print(WARNINGS[-1], file=sys.stderr)
+
+
 def documents():
-    docs = {}
+    """(docs, keep): keep names a document this run could not produce; its last copy stays."""
+    docs, keep = {}, set()
     for f in sorted((RT / "kb").glob("*.md")):
         fm, body = strip_frontmatter(f.read_text(encoding="utf-8"))
         title = next((l.split(":", 1)[1].strip().strip('"') for l in fm.splitlines() if l.startswith("title:")), f.stem)
@@ -156,14 +164,19 @@ def documents():
                           "", str(v.get("body", "")).strip(), ""]
             docs["live-roadmap.md"] = "\n".join(lines)
         except Exception as e:  # noqa: BLE001
-            print(f"  roadmap: unreadable ({e}) — kept the previous copy if any")
+            keep.add("live-roadmap.md")
+            warn(f"the live roadmap is unreadable ({e}): NOT synced, the previous copy stays")
+    else:
+        keep.add("live-roadmap.md")
+        warn("no KEAP RO token (it lives only in root-only /etc/nos/keap-compose.env): the live roadmap "
+             "is NOT synced, the previous copy stays. Run `sudo webui-kb-sync.py` to sync it.")
     # models
     ollama = subprocess.run(["ollama", "list"], capture_output=True, text=True,
                             env={**os.environ, "OLLAMA_HOST": os.environ.get("OLLAMA_HOST", "http://172.17.0.1:11434")})
     if ollama.returncode == 0:
         docs["live-models.md"] = (f"# Local models on {SHORT} (Ollama, live)\n\nThese are the models Chat, notebooks and n8n can use. "
                                   f"Pulling a new one is an admin action.\n\n```\n{ollama.stdout}```\n")
-    return docs
+    return docs, keep
 
 
 def pick_base(ids):
@@ -189,8 +202,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
-    if not os.environ.get("KEAP_AGENT_TOKEN_RO"):
-        sys.exit("no KEAP RO token: it lives only in /etc/nos/keap-compose.env (root:root 0600) — run: sudo webui-kb-sync.py")
     if not KEY:
         sys.exit(f"no OPENWEBUI_API_KEY — create an admin API key in Open WebUI (Settings → Account) and put it in {ENV_FILE}")
     st, me = api("GET", "/api/v1/auths/")
@@ -201,7 +212,12 @@ def main():
         sys.exit("the key must belong to an admin (knowledge + model are created public)")
 
     state = json.loads(STATE.read_text()) if STATE.exists() else {"files": {}}
-    docs = documents()
+    # an upload whose file id cannot be remembered is orphaned in the knowledge base
+    if not a.dry_run and not os.access(STATE if STATE.exists() else STATE.parent, os.W_OK):
+        sys.exit(f"{STATE} is not writable here: nothing synced (run: sudo webui-kb-sync.py)")
+    docs, keep = documents()
+    if not docs:
+        sys.exit("nothing to sync: no KB page, README, skill or model list was readable")
     print(f"{len(docs)} document(s)")
 
     # knowledge base: the one the state file remembers, else by name — and the
@@ -263,7 +279,7 @@ def main():
         changed += 1
         print(f"  {'replaced' if prev else 'added'} {name}")
     for name in list(state["files"]):
-        if name not in docs:
+        if name not in docs and name not in keep:
             if a.dry_run:
                 print(f"[dry] remove {name}"); continue
             api("POST", f"/api/v1/knowledge/{kid}/file/remove", {"file_id": state['files'][name]['id']})
@@ -304,4 +320,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        for w in WARNINGS:
+            print(w, file=sys.stderr)

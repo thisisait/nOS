@@ -65,8 +65,9 @@ them, and cannot write the estate roadmap — by KEAP's own rules.
 `bin/webui-kb-sync.py` uploads the KB pages, this README, the skill library,
 the live roadmap and the model list into an Open WebUI knowledge base
 ("nOS on <host>") and keeps a public model **nOS Assistant** on it; it needs
-an admin API key in `/etc/nos/openwebui.env` and runs as root (`sudo`: the KEAP
-RO token is only in root-only `keap-compose.env`). `mcpo-nos-tables.service`
+an admin API key in `/etc/nos/openwebui.env`. Run it with `sudo` for the live
+roadmap (the KEAP RO token is only in root-only `keap-compose.env`); without it the
+rest syncs and the roadmap is skipped with a warning. `mcpo-nos-tables.service`
 (user `nos-mcpo`, tier 2 through the identity outpost, no token) exposes the `nos_tables` MCP server as an
 OpenAPI tool server on `172.17.0.1:8500`; register it once in Open WebUI
 (Admin → Settings → Integrations → OpenAPI server
