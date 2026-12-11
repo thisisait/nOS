@@ -72,8 +72,8 @@
       # seeder drops on the floor projects nothing (the two-allow-list trap).
       graph: "{{ _face_tbl.def.graph | default(omit) }}"
     # 409 = the definition asks for something destructive (a dropped column or a
-    # changed kind). That is an AUTHORING error in the .table.yml, not a
-    # transient — it is surfaced by the next task rather than silently tolerated.
+    # changed kind), or a stored row fails the schema (KEAP refuses on any). Not
+    # a transient — surfaced with KEAP's answer below, never silently tolerated.
     # 400 = live KEAP (2.0.0-rc.1) still refuses rowRef facets the face contract
     # already allows. Retry below drops `view` so COLUMNS still land — same
     # chokepoint as tools/digest_absorb.py. A 400 that is not that still fails
@@ -131,14 +131,21 @@
     _face_tbl_create: "{{ _face_tbl_retry }}"
   when: _face_tbl_create.status | default(0) == 400
 
-- name: "[pazny.keap] Fail when the DataTable definition asks for a destructive change"
+# KEAP's 409 body names the refusal and, for stale rows, up to five row ids;
+# its messages carry column keys only, never row values, so it is safe to print.
+- name: "[pazny.keap] Fail when KEAP refuses the DataTable reconcile"
   ansible.builtin.fail:
     msg: >-
-      KEAP refused the schema for {{ _face_tbl.slug }} (409). The definition in
-      state/keap-tables/{{ _face_tbl.slug }}.table.yml drops a column or changes
-      a column's kind, and rows already hold those values. Add columns and
-      relabel freely; to remove or re-type one, drop and recreate the table
-      deliberately.
+      {% set _err = (_face_tbl_create.json | default({})).error | default('(no error body)') %}
+      KEAP refused the reconcile of DataTable '{{ _face_tbl.slug }}' (409): {{ _err }}.
+      {% if 'stored rows would be invalid' in _err %}
+      Those stored rows fail the table's schema, so every converge re-seed is refused until they change.
+      Fix or delete the named rows with `nos dtt` or the Tables app, then re-run 'nos --tags keap'.
+      {% else %}
+      The definition in state/keap-tables/{{ _face_tbl.slug }}.table.yml drops a column or changes
+      a column's kind, and rows already hold those values. Add columns and relabel freely; to remove
+      or re-type one, drop and recreate the table deliberately, then re-run 'nos --tags keap'.
+      {% endif %}
   when: _face_tbl_create.status | default(0) == 409
 
 - name: "[pazny.keap] Warn if the KEAP DataTable route is not live yet ({{ _face_tbl.slug }})"
@@ -147,8 +154,8 @@
       KEAP /agent/v1/tables did not accept the create for {{ _face_tbl.slug }}
       (status={{ _face_tbl_create.status | default('n/a') }}). The face BFF will
       serve the vendored repo defaults until the DataTable agent route lands.
-  # 404 only: the route itself is absent (a KEAP build predating it). 409 is a
-  # definition error and already failed above; 200/201 succeeded.
+  # 404 only: the route itself is absent (a KEAP build predating it). 409 already
+  # failed above; 200/201 succeeded.
   when: _face_tbl_create.status | default(0) == 404
 
 - name: "[pazny.keap] Fetch existing rows of {{ _face_tbl.slug }} (idempotency WHERE-guard)"
