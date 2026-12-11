@@ -229,18 +229,26 @@ KINDS = ("agent", "organ", "door")
 #: Ruling 2026-12-11 #1: the operator is a person, outside the roster (loopauth key `operator`).
 PERSONS = frozenset({"operator"})
 _CHANNEL_PREFIXES = ("agent:", "engine:")  # KEAP ACL / notifications; Bone loop's judge
+_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")  # one SPIFFE path segment
 
 
 @lru_cache(None)
 def actors() -> dict[str, str]:
-    """name -> principal. Raises on a name declared twice or an unknown kind:
-    two principals for one name is the defect this roster exists to refuse."""
+    """name -> principal. Raises ValueError on a name declared twice, an unknown kind, a name that is
+    not one URI segment or an unparsable roster: two principals for one name is the defect it refuses."""
+    declared = []
+    for p in sorted(AGENTS.glob("*/agent.yml")):
+        try:
+            doc = yaml.safe_load(p.read_text(encoding="utf-8"))
+        except yaml.YAMLError as e:
+            raise ValueError(f"{p.relative_to(REPO)}: {e}") from e
+        declared.append(((doc.get("name") if isinstance(doc, dict) else None) or p.parent.name, "agent"))
+    listed = default_config().get("nos_actors") or {}
+    if not isinstance(listed, dict):
+        raise ValueError(f"nos_actors is a {type(listed).__name__}, not a name: kind map")
     out: dict[str, str] = {}
-    declared = [(str((yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("name") or p.parent.name), "agent")
-                for p in sorted(AGENTS.glob("*/agent.yml"))]
-    declared += [(str(n), str(k)) for n, k in (default_config().get("nos_actors") or {}).items()]
-    for name, kind in declared:
-        if kind not in KINDS or name in out:
+    for name, kind in [*declared, *listed.items()]:
+        if not (isinstance(name, str) and _SEGMENT.fullmatch(name)) or kind not in KINDS or name in out:
             raise ValueError(f"actor {name!r}: kind {kind!r}" + (f", already {out[name]}" if name in out else ""))
         out[name] = f"{kind}:{name}"
     return out

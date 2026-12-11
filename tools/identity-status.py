@@ -426,7 +426,16 @@ def trust_domain(paths: list[Path] | None = None) -> tuple[str, bool]:
     names = ("nos_trust_domain", "instance_name", "tenant_domain")
     got, base = resolved(names, paths), default_config()
     known = bool(got["nos_trust_domain"]) and any(got[n] != base.get(n) for n in names[1:])
-    return str(got["nos_trust_domain"] or base.get("nos_trust_domain")), known
+    return str(got["nos_trust_domain"] or base.get("nos_trust_domain") or ""), known
+
+
+def actor_roster() -> tuple[dict | None, str]:
+    """(nos_identity.actors(), "") or (None, why): a duplicate name, an unknown kind or an
+    unreadable agent.yml makes the roster UNKNOWN here, never a traceback."""
+    try:
+        return actors(), ""
+    except (ValueError, OSError) as e:
+        return None, str(e)
 
 
 def actor_rows() -> list[dict]:
@@ -436,7 +445,7 @@ def actor_rows() -> list[dict]:
     for channel, spelling in actor_spellings():
         p = canonical_actor(spelling)
         rows.append({"channel": channel, "spelling": spelling, "principal": p,
-                     "uri": spiffe_id(p, domain) if p and "{{" not in domain else None})
+                     "uri": spiffe_id(p, domain) if p and domain and "{{" not in domain else None})
     return rows
 
 
@@ -535,14 +544,16 @@ def main() -> int:
                        (REPO / "files/anatomy/agents").glob("*/agent.yml")}
         # Roster actors that are not agent profiles (nos_actors: organs, doors,
         # openclaw). Their absence from files/anatomy/agents is correct, not orphanhood.
-        non_agents = set(actors()) - live_agents
+        roster_names, _ = actor_roster()
+        non_agents = None if roster_names is None else set(roster_names) - live_agents
         print(f"wing api_tokens ({len(tokens)}):")
         for t in tokens:
             flags = []
             if not (t["scopes"] or "").strip():
                 flags.append("UNRESTRICTED (NULL scopes)")
-            if t["name"] not in live_agents and t["name"] not in non_agents:
-                flags.append("no agent.yml — retired or parked")
+            if t["name"] not in live_agents and t["name"] not in (non_agents or ()):
+                flags.append("no agent.yml — retired or parked" if non_agents is not None
+                             else "no agent.yml; actor roster UNKNOWN")
             if t["last_used_at"] is None:
                 # provision UPSERT = delete+insert, so this resets on every
                 # converge — it means "not since the last converge", not ever.
@@ -559,7 +570,7 @@ def main() -> int:
             print(f"  {t['name']:<24} scopes={t['scopes'] or '(null)':<22}"
                   + ("  " + "; ".join(flags) if flags else ""))
         held = {t["name"] for t in tokens}
-        for name in sorted(live_agents - held - non_agents):
+        for name in sorted(live_agents - held - (non_agents or set())):
             declared = _declared_wing_scopes(name)
             if declared:
                 print(f"  ? {name}: manifest declares {declared} and no active "
@@ -567,11 +578,15 @@ def main() -> int:
         print("  note: deactivating a row is a WRITE and belongs to the "
               "operator — provision-token.php --deactivate is the machinery")
 
-    domain, known = trust_domain()
-    print(f"actors ({len(actors())} in the roster; trust domain "
-          + (domain if known else f"{UNKNOWN} — {domain}: instance_name and tenant_domain are "
-             "still defaults, so two default estates share every URI") + "):")
-    for r in actor_rows():
+    roster_names, why = actor_roster()
+    if roster_names is None:
+        print(f"? actors      roster unreadable ({why}) — every principal UNKNOWN, not assumed mapped")
+    else:
+        domain, known = trust_domain()
+        print(f"actors ({len(roster_names)} in the roster; trust domain "
+              + (domain if known else f"{UNKNOWN} — {domain}: instance_name and tenant_domain are "
+                 "still defaults, so two default estates share every URI") + "):")
+    for r in [] if roster_names is None else actor_rows():
         if r["principal"]:
             print(f"  {r['channel']:<17} {r['spelling']:<24} {r['principal']:<28} {r['uri'] or UNKNOWN}")
         elif r["spelling"] in PERSONS:
