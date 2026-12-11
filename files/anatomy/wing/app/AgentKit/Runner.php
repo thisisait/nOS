@@ -270,7 +270,7 @@ final class Runner
 		// record does not declare) must abort at the door, not mid-lineage.
 		// No resolver wired → the default decision, byte-identical behaviour.
 		$decision = $this->bindingResolver?->resolve($agent) ?? BindingDecision::default();
-		$llm = $this->llmFactory->fromUri($decision->uri ?? $agent->modelPrimaryUri, $decision->binding);
+		$llm = $this->llmFactory->fromUri($decision->uri ?? $agent->modelPrimaryUri, $decision->binding, $agent->name);
 		$this->activeBinding = $decision->binding;
 		$this->servedByUri = null;
 		$this->answeredBy = null;
@@ -1557,7 +1557,7 @@ final class Runner
 			} catch (BindingRefused $e) {
 				throw new LLMPermanentError('fallback refused: ' . $e->getMessage(), previous: $e);
 			}
-			return $this->llmFactory->fromUri($uri, $binding);
+			return $this->llmFactory->fromUri($uri, $binding, $agent->name);
 		}
 		if ($this->activeBinding !== null && $this->isBindableUri($agent->modelFallbackUri)) {
 			throw new LLMPermanentError(
@@ -1567,7 +1567,7 @@ final class Runner
 				. 'be served UNBOUND by the default backend. Bind it, or declare none.'
 			);
 		}
-		return $this->llmFactory->fromUri($uri);
+		return $this->llmFactory->fromUri($uri, null, $agent->name);
 	}
 
 	private function defaultPrompt(Agent $agent): string

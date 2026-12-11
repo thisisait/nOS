@@ -53,6 +53,8 @@ final class ClaudeCliAdapter implements LLMClientInterface
      *        because the flag OUTRANKS ANTHROPIC_MODEL and would silently
      *        undo the remap; the binding's tier-resolved model id drives via
      *        the env instead.
+     * @param ?string  $agentName      the agent this child serves (Runner's loaded name)
+     * @param ?string  $agentWingToken its own Wing row token, resolved by Factory
      */
     public function __construct(
         private readonly string $modelUri,
@@ -60,6 +62,8 @@ final class ClaudeCliAdapter implements LLMClientInterface
         private readonly string $binary = 'claude',
         private readonly int $timeoutS = 900,
         private readonly ?Binding $binding = null,
+        private readonly ?string $agentName = null,
+        private readonly ?string $agentWingToken = null,
     ) {
     }
 
@@ -331,7 +335,13 @@ final class ClaudeCliAdapter implements LLMClientInterface
      * BashReadOnlyTool::minimalEnv. The credentials here are the agent's own
      * (agents_env_keep's set); WING_API_TOKEN is the agent's row or absent,
      * never the operator's (claude-as-agent.sh.j2 applies the same rule).
-     * Gate: tests/anatomy/test_wing_claude_child_env.py.
+     * Gates: tests/anatomy/test_wing_claude_child_env.py, test_wing_claude_child_ui_run.py.
+     *
+     * CEILING, derived from source, not verified on host: with agents_separate_user
+     * off the child runs as Wing's uid under bypassPermissions, so it can still read
+     * ~/.nos/secrets.yml (every bearer and client secret), the 0600 Wing plist or
+     * ~/.config/systemd/user/wing.env (all of Wing's env), and `launchctl print` or
+     * /proc/<pid>/environ of any same-uid job. This list narrows exposure; it is not a boundary.
      *
      * @return array<string,string>
      */
@@ -345,6 +355,17 @@ final class ClaudeCliAdapter implements LLMClientInterface
             }
         }
         $env['PATH'] ??= '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin';
+        if ($this->agentWingToken !== null) {
+            $env['NOS_AGENT_WING_TOKEN'] = $this->agentWingToken;
+        }
+        // ponytail: these two file conductor_report by HMAC POST /api/v1/events, so their
+        // child holds the ingest key and can forge any event. Row A2-AGENTS (bearer append)
+        // removes it; until then this is the ceiling. No name (grader, direct build): no key.
+        $hmac = getenv('WING_EVENTS_HMAC_SECRET');
+        if (in_array($this->agentName, ['upgrade-architect', 'migration-author'], true)
+            && is_string($hmac) && $hmac !== '') {
+            $env['WING_EVENTS_HMAC_SECRET'] = $hmac;
+        }
         if (isset($env['NOS_AGENT_WING_TOKEN'])) {
             $env['WING_API_TOKEN'] = $env['NOS_AGENT_WING_TOKEN'];
         }

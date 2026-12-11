@@ -45,7 +45,7 @@ final class Factory
 	 *        2026.7.1 answers 404 on /v1/messages; its gateway's OpenAI surface
 	 *        is the one it actually serves (2026-10-01).
 	 */
-	public function fromUri(string $modelUri, ?Binding $binding = null): LLMClientInterface
+	public function fromUri(string $modelUri, ?Binding $binding = null, ?string $agentName = null): LLMClientInterface
 	{
 		[$provider, ] = $this->splitUri($modelUri);
 		if ($binding !== null && !in_array($provider, ['claude', 'anthropic', 'openai', 'openclaw'], true)) {
@@ -72,7 +72,7 @@ final class Factory
 			// gateway that was dead for weeks. That gap, not "two runtimes" in
 			// the abstract, is why agent_sessions held 3 rows and
 			// agent_iterations held 0.
-			'claude'    => $this->buildClaudeCli($modelUri, $binding),
+			'claude'    => $this->buildClaudeCli($modelUri, $binding, $agentName),
 			'openclaw'  => $this->buildOpenAiCompat($modelUri, $binding),
 			default     => throw new \InvalidArgumentException(
 				"LLM provider '{$provider}' not yet supported (URI: {$modelUri})"
@@ -112,14 +112,27 @@ final class Factory
 	 * capability toggled by data, and softer modes block on interactive
 	 * prompts no daemon can answer.
 	 */
-	private function buildClaudeCli(string $modelUri, ?Binding $binding = null): ClaudeCliAdapter
+	private function buildClaudeCli(string $modelUri, ?Binding $binding, ?string $agentName): ClaudeCliAdapter
 	{
 		[, $model] = $this->splitUri($modelUri);
 		// agents_separate_user on: NOS_CLAUDE_BIN is the nos-agent wrapper, whose launcher
 		// drops bypassPermissions for dontAsk + an allow-list (pazny.mac.agent_user).
 		$binary = getenv('NOS_CLAUDE_BIN') ?: 'claude';
 		$timeout = (int) (getenv('NOS_CLAUDE_TIMEOUT_S') ?: 900);
-		return new ClaudeCliAdapter($modelUri, $model, $binary, $timeout, $binding);
+		// The agent's own Wing row, by the key tools/run-agent.sh reads. A UI start
+		// (OperatorTrigger) inherits only Wing's env, whose bearer is the operator's.
+		// Unreadable store = no token (run-agent.sh warns the same way), never a dead run.
+		$own = getenv('NOS_AGENT_WING_TOKEN') ?: null;
+		if ($own === null && $agentName !== null) {
+			try {
+				$own = $this->credentials->dereferenceRef(
+					'nos:' . str_replace('-', '_', $agentName) . '_wing_api_token'
+				);
+			} catch (\Throwable) {
+				$own = null;
+			}
+		}
+		return new ClaudeCliAdapter($modelUri, $model, $binary, $timeout, $binding, $agentName, $own);
 	}
 
 	private function buildAnthropic(string $modelUri, ?Binding $binding = null): AnthropicAdapter
