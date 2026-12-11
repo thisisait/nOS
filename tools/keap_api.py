@@ -208,23 +208,34 @@ if __name__ == "__main__":
     sys.exit(0 if got or "--check" not in sys.argv else 1)
 
 
-def paged(fetch, rows_url: str, limit: int = 500) -> dict:
+class TruncatedTable(RuntimeError):
+    """A page came back full with no `nextCursor`: rows past it are unseen."""
+
+
+def paged(fetch, rows_url: str, limit: int = 500, strict: bool = False) -> dict:
     """GET every row of a table through `nextCursor`, in the caller's own fetch.
 
     `/rows` caps a page at 500 (limit=1000 is a 400). Readers that asked for one
     page saw a 508-row roadmap as 500 and roadmap-seed would re-insert the rest
     (2026-10-03). Returns the first response with ALL rows in data.rows.
+    strict: a full page without a cursor raises TruncatedTable (agent v1 /rows
+    caps at 500 and emits no cursor until KEAP K5); erasure and absorb use it.
     """
     first = fetch(f"{rows_url}?limit={limit}")
     data = first.get("data") or {}
     rows, cursor = list(data.get("rows") or []), data.get("nextCursor")
+    last = len(rows)
     while cursor and len(rows) < 100_000:
         page = (fetch(f"{rows_url}?limit={limit}&cursor={urllib.parse.quote(str(cursor))}")
                 .get("data") or {})
         if not page.get("rows"):
+            cursor = None
             break
         rows += page["rows"]
-        cursor = page.get("nextCursor")
+        last, cursor = len(page["rows"]), page.get("nextCursor")
+    if strict and (cursor or last >= limit):
+        raise TruncatedTable(f"{rows_url}: a page of {last} row(s) and "
+                             f"{'a cursor past the 100k cap' if cursor else 'no nextCursor'}")
     data["rows"] = rows
     data.pop("nextCursor", None)
     return first

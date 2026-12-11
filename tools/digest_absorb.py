@@ -25,7 +25,7 @@ import yaml
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "files" / "anatomy" / "module_utils"))
-from keap_api import proxy_header  # noqa: E402
+from keap_api import TruncatedTable, paged, proxy_header  # noqa: E402
 import nos_digest  # noqa: E402
 
 AGENT = "http://127.0.0.1:8091/agent/v1/tables"
@@ -81,12 +81,17 @@ def _rows_from_envelope(data: dict) -> list:
 
 
 def read_rows(table: str, hdr: dict | None = None) -> list:
-    """Every row of a table (RO). 404 → [] (a table this estate lacks is silent)."""
+    """Every row of a table (RO), cursor-walked. 404 → [] (a table this estate lacks
+    is silent); a truncated read raises keap_api.TruncatedTable."""
     hdr = hdr or {"Authorization": f"Bearer {ro_token()}", **proxy_header()}
-    req = urllib.request.Request(f"{AGENT}/{table}/rows", headers=hdr)
+
+    def fetch(url: str) -> dict:
+        with _open(urllib.request.Request(url, headers=hdr)) as r:
+            d = json.loads(r.read() or b"{}")
+        return {"data": {**(d.get("data") or {}), "rows": _rows_from_envelope(d)}}
     try:
-        with _open(req) as r:
-            return _rows_from_envelope(json.loads(r.read() or b"{}"))
+        # strict: a full page with no cursor raises TruncatedTable, never 500 of N.
+        return paged(fetch, f"{AGENT}/{table}/rows", strict=True)["data"]["rows"]
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return []
@@ -199,6 +204,9 @@ def absorb(bundle: dict) -> int:
         except urllib.error.HTTPError as exc:
             print(f"REFUSING: {table} schema HTTP {exc.code}", file=sys.stderr)
             return 1
+        except TruncatedTable as exc:
+            print(f"REFUSING: {table} read truncated ({exc}) — present-set UNKNOWN", file=sys.stderr)
+            return 2
         except (urllib.error.URLError, OSError) as exc:
             print(f"REFUSING: KEAP unreadable ({exc})", file=sys.stderr)
             return 2

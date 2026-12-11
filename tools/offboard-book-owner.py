@@ -214,12 +214,14 @@ def execute_keap(planned: dict) -> list[tuple[str, str]]:
 def load_live_rows(spec: dict | None = None) -> dict:
     spec = spec or load_map()
     sys.path.insert(0, str(REPO / "tools"))
-    from digest_absorb import read_rows  # noqa: E402
+    from digest_absorb import TruncatedTable, read_rows  # noqa: E402
     out: dict = {}
     tables = [s["table"] for s in (spec.get("keap_delete_order") or [])]
     for table in tables:
         try:
             out[table] = read_rows(table)
+        except TruncatedTable:
+            raise   # a partial table would offboard some of the firm's rows, silently
         except Exception:
             out[table] = []
     return out

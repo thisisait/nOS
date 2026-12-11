@@ -45,7 +45,8 @@ import yaml
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "files" / "anatomy" / "module_utils"))
-from keap_api import human_headers, proxy_header  # noqa: E402
+from keap_api import TruncatedTable, human_headers, proxy_header  # noqa: E402
+import digest_absorb  # noqa: E402
 import nos_digest  # noqa: E402
 
 API = "http://127.0.0.1:8091/api/tables"
@@ -88,22 +89,15 @@ def _referrers(table: str, row: str, ro_hdr: dict):
 
 
 def _table_rows(table: str, ro_hdr: dict) -> list:
-    """Every row of a table (for the erasure rowRef-closure walk). 404 = no such
-    table here → empty, so a closure over a table this estate lacks is silent."""
-    try:
-        d = _json(f"{AGENT}/{table}/rows", ro_hdr)
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return []
-        raise
-    return (d.get("data") or {}).get("rows") or d.get("rows") or []
+    """Every row of a table (for the erasure rowRef-closure walk), cursor-walked.
+    404 = no such table → []; a truncated read raises TruncatedTable."""
+    return digest_absorb.read_rows(table, ro_hdr)
 
 
 def _merge(loser: str, winner: str, H: dict, ro_hdr: dict, confirm: bool) -> int:
     """--merge-party: nos_digest.merge_party wired to KEAP (row upsert by slug, the
     referrers probe as the delete gate) and to a Bone audit event."""
     import importlib.util
-    import digest_absorb
     spec = importlib.util.spec_from_file_location("invoice_verify", REPO / "tools" / "invoice-verify.py")
     iv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(iv)
@@ -132,6 +126,9 @@ def _merge(loser: str, winner: str, H: dict, ro_hdr: dict, confirm: bool) -> int
             write_row=lambda t, r: digest_absorb._post_row(t, r, rw_hdr),
             delete_row=lambda t, s: _json(f"{API}/{t}/rows/{s}", H, method="DELETE"),
             referrers=lambda t, s: _referrers(t, s, ro_hdr), audit=audit, confirm=confirm)
+    except TruncatedTable as exc:
+        print(f"UNKNOWN: {exc} — not merging over rows unseen", file=sys.stderr)
+        return 2
     except ValueError as exc:
         print(f"REFUSING: {exc}", file=sys.stderr)
         return 1
@@ -191,6 +188,9 @@ def main() -> int:
         except (urllib.error.URLError, OSError) as exc:
             print(f"REFUSING: KEAP unreadable ({exc}) — cannot build the erasure closure", file=sys.stderr)
             return 2
+        except TruncatedTable as exc:
+            print(f"UNKNOWN: {exc} — the closure would miss rows; nothing erased", file=sys.stderr)
+            return 2
         source = f"erasure of {args.erase_party}"
     elif args.tables:
         tables = [t.strip() for t in args.tables.split(",") if t.strip()]
@@ -199,6 +199,9 @@ def main() -> int:
                     for t in tables}
         except (urllib.error.URLError, OSError) as exc:
             print(f"REFUSING: KEAP unreadable ({exc}) — cannot list the tables", file=sys.stderr)
+            return 2
+        except TruncatedTable as exc:
+            print(f"UNKNOWN: {exc} — the table list is partial; nothing deleted", file=sys.stderr)
             return 2
         source = f"live rows of {', '.join(tables)}"
     else:
