@@ -292,6 +292,9 @@ def test_a_listed_closure_table_that_will_not_read_refuses(keap, monkeypatch, ca
         keap["failing"].add("party-contact")
     rc = _run_teardown(monkeypatch, *argv)
     assert rc != 0, f"{argv[0]} planned over a listed table it could not read ({broken})"
+    if broken != "500":   # a 5xx refuses as REFUSING/FAILED (KEAP unreadable), not UNKNOWN
+        err = capsys.readouterr().err
+        assert "UNKNOWN" in err and "party-contact" in err, err
     assert keap["writes"] == []
 
 
