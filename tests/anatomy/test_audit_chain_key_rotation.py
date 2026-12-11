@@ -555,3 +555,29 @@ def test_a_key_file_no_write_has_crossed_to_reads_stale_and_says_why(tmp_path):
     assert result.returncode == 2, result.stdout
     out = json.loads(result.stdout)
     assert "re-key boundary" in out["stale_key"] and _key_id(FILE_KEY) in out["stale_key"], out
+
+
+def test_a_retired_key_cannot_purge_into_the_era_after_its_handover(tmp_path):
+    """A leaked retired key (the usual reason to rotate) plus DB write: delete every row
+    through the A->B handover and record a purge anchor tagged with A. A purge under A
+    ran while A was current, so it could never have reached past A's own handover."""
+    db, kf = _rekeyed_db(tmp_path)
+    _rotate_key_file(kf)
+    _write_keyed(db, kf, 2, "next")
+    handover = [r for r in _rows(db) if r["type"] == "audit.chain_rekey"][-1]
+    h = handover["row_hash"]
+    tag = hmac.new(FILE_KEY.encode(), f"nos-audit-anchor-v2:{h}".encode(), hashlib.sha256).hexdigest()
+    _attack(db, ("DROP TRIGGER events_worm_delete", ()), ("DELETE FROM events WHERE id <= ?", (handover["id"],)),
+            ("INSERT OR REPLACE INTO audit_chain_meta (k, v) VALUES ('last_purged_hash', ?)", (h,)),
+            ("INSERT OR REPLACE INTO audit_chain_meta (k, v) VALUES ('last_purged_tag', ?)", (tag,)))
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 2, f"a retired key's tag reopened the era after it\n{result.stdout}\n{result.stderr}"
+
+    # Counterweight: the same deletion with the anchor tagged by the current key verifies.
+    tag = hmac.new(NEXT_KEY.encode(), f"nos-audit-anchor-v2:{h}".encode(), hashlib.sha256).hexdigest()
+    con = sqlite3.connect(str(db))
+    con.execute("INSERT OR REPLACE INTO audit_chain_meta (k, v) VALUES ('last_purged_tag', ?)", (tag,))
+    con.commit()
+    con.close()
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"

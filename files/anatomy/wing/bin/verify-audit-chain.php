@@ -97,6 +97,16 @@ if ($crossed && $key === null) {
     fwrite(STDERR, "the pin puts the oldest event under a key no WING_AUDIT_CHAIN_KEY_FILE(.retired-*) file holds\n");
     exit(3);
 }
+// A tag counts under the key the anchor's segment is on or a later one, so a retired
+// key cannot purge into, or reopen, the era after its own handover. Residue: it can
+// still drop the prefix before that handover, as an honest purge then could have.
+$keyOrder = [];
+foreach ($pin as $line) {
+    $keyOrder[(string) json_decode($line, true)['to_key_id']] ??= count($keyOrder);
+}
+if ($fileKey !== null) {
+    $keyOrder[\App\Model\AuditChain::keyId($fileKey)] ??= count($keyOrder);
+}
 $keyedAnchors = [];
 if ($fileKey !== null) {
     $tags = [];
@@ -110,14 +120,17 @@ if ($fileKey !== null) {
     foreach ($tags as $k => $tag) {
         if (str_starts_with($k, 'chain_anchor_tag_')) {
             $h = substr($k, strlen('chain_anchor_tag_'));
-            foreach ($fileRing as $fk) {    // a tag written before a rotation carries the older file key
+            foreach ($fileRing as $kid => $fk) {    // remember the newest key that tagged it
                 if (hash_equals(\App\Model\AuditChain::anchorTag($fk, $h), $tag)) {
-                    $keyedAnchors[$h] = true;
+                    $keyedAnchors[$h] = max($keyedAnchors[$h] ?? -1, $keyOrder[$kid] ?? -1);
                 }
             }
         }
     }
 }
+
+$anchorOk = fn (string $h, string $stageKid): bool
+    => isset($keyedAnchors[$h]) && $keyedAnchors[$h] >= ($keyOrder[$stageKid] ?? PHP_INT_MAX);
 
 // Authorized segment-start hashes: GENESIS, every recorded re-enable anchor,
 // and the retention purge survivor boundary.
@@ -159,7 +172,7 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
     // failed as "content tampered". An anchor is the authorization to change
     // keys; whether a row happens to also start a segment is incidental.
     $atAnchor = $crossed
-        ? isset($keyedAnchors[(string) $row['prev_hash']])
+        ? $anchorOk((string) $row['prev_hash'], \App\Model\AuditChain::keyId((string) $key))
         : isset($anchors[(string) $row['prev_hash']]);
     if (!$segmentOpen) {                  // first chained row of a (possibly new) segment
         if (!$atAnchor) {
@@ -188,7 +201,8 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
         $oldId = $r['old_head_id'] ?? null;
         $oldHash = $oldId === null ? \App\Model\AuditChain::GENESIS
             : $s->querySingle('SELECT row_hash FROM events WHERE id = ' . (int) $oldId);
-        if ($oldHash === null && $minId > (int) $oldId && isset($keyedAnchors[$r['old_head_hash'] ?? ''])) {
+        if ($oldHash === null && $minId > (int) $oldId
+            && $anchorOk((string) ($r['old_head_hash'] ?? ''), $crossed ? \App\Model\AuditChain::keyId((string) $key) : $r['to_key_id'])) {
             $oldHash = $r['old_head_hash'];   // retention purged the old head and tagged its hash
         }
         $why = match (true) {
