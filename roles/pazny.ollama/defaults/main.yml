@@ -10,7 +10,7 @@ ollama_launchd_label: "com.ollama.agent"                # templates/ollama-agent
 ollama_linux_take_over: false
 
 # MLX is Ollama's default backend on Apple Silicon since 0.20.
-ollama_max_loaded_models: 1      # 1 for MoE 30B (dense); 2 if you use 20B/14B
+ollama_max_loaded_models: 2      # the estate value lives in default.config.yml
 ollama_num_parallel: 2           # Max concurrent inference requests
 ollama_keep_alive: "5m"          # Release model from RAM after this much idle time
 ollama_flash_attention: 1        # Flash attention for MLX (faster, less RAM)

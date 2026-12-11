@@ -681,7 +681,9 @@ php_composer_packages:
 # Ollama integration: https://ollama.com/blog/openclaw
 # ==============================================================================
 
-ollama_max_loaded_models: 1    # Max models in RAM (1 = saves SWAP on 36GB)
+# 2026-12-11: with 1, five models evicted each other (68 loads in a day); an embedder load threw out
+# qwen3.5:9b and Iris re-prefilled ~41 s (row iris-local-model-contention). Watch swap + KEAP after.
+ollama_max_loaded_models: 2    # Max models in RAM
 ollama_num_parallel: 2         # Max parallel inference requests
 ollama_keep_alive: "5m"        # Release model from RAM after idle (default 5m, 0 = immediate)
 ollama_flash_attention: 1      # Flash attention for MLX (faster, less memory)
