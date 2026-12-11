@@ -335,7 +335,7 @@ echo json_encode(['code' => $res->getCode(), 'body' => $r->getPayload()]);
 """
 
 
-@pytest.mark.skipif(not (WING / "vendor" / "autoload.php").exists(), reason="wing vendor/autoload.php missing")
+@pytest.mark.skipif(not (WING / "vendor/autoload.php").exists(), reason="wing vendor/autoload.php missing")
 @pytest.mark.parametrize("etype", ["audit.chain_rekey", "task_ok"])
 def test_the_wing_door_refuses_a_sent_rekey_row(tmp_path, etype):
     """(4) The HMAC POST door: 400 and no row for the rekey type; the control is stored."""

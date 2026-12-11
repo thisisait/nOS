@@ -26,8 +26,8 @@ from test_face_user_owns_its_sessions import AUTOLOAD, needs_php, needs_vendor
 pytestmark = [needs_php, needs_vendor]
 
 HMAC = "probe-WING_EVENTS_HMAC_SECRET"
-ROWS = {"upgrade_architect_wing_api_token": "row-upgrade-architect",
-        "librarian_wing_api_token": "row-librarian"}
+ROWS = {"upgrade_architect_wing_api_token": "fake-row-upgrade-architect",
+        "librarian_wing_api_token": "fake-row-librarian"}
 
 
 def _child_env(tmp_path: Path, agent: str) -> dict[str, str]:
@@ -58,9 +58,9 @@ def _child_env(tmp_path: Path, agent: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("agent,row,reports", [
-    ("upgrade-architect", "row-upgrade-architect", True),
+    ("upgrade-architect", "fake-row-upgrade-architect", True),
     ("migration-author", "", True),          # its bearer row was removed (parked)
-    ("librarian", "row-librarian", False),
+    ("librarian", "fake-row-librarian", False),
 ])
 def test_a_ui_started_child_gets_its_own_row(tmp_path: Path, agent: str, row: str, reports: bool) -> None:
     env = _child_env(tmp_path, agent)
