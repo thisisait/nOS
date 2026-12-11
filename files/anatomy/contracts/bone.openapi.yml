@@ -94,6 +94,35 @@ components:
       - diff_text
       title: ProposalIn
       type: object
+    TokenIn:
+      additionalProperties: false
+      properties:
+        aud:
+          title: Aud
+          type: string
+        groups:
+          items:
+            type: string
+          title: Groups
+          type: array
+        scope:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Scope
+        sub:
+          title: Sub
+          type: string
+        txn:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Txn
+      required:
+      - sub
+      - aud
+      title: TokenIn
+      type: object
     ValidationError:
       properties:
         ctx:
@@ -1006,6 +1035,56 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
           description: Validation Error
       summary: Upgrades Plan
+  /api/v1/delegation/jwks:
+    get:
+      operationId: get_jwks_api_v1_delegation_jwks_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Jwks Api V1 Delegation Jwks Get
+                type: object
+          description: Successful Response
+      summary: Get Jwks
+      tags:
+      - delegation
+  /api/v1/delegation/token:
+    post:
+      operationId: post_token_api_v1_delegation_token_post
+      parameters:
+      - in: header
+        name: authorization
+        required: false
+        schema:
+          default: ''
+          title: Authorization
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenIn'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Post Token Api V1 Delegation Token Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Post Token
+      tags:
+      - delegation
   /api/v1/estate/root-ca:
     get:
       description: 'The trusted root CA''s digest beside what the edge serves (row

@@ -17,7 +17,7 @@
     "law": 57,
     "reflex": 56,
     "heartbeat": 1,
-    "internal": 83,
+    "internal": 87,
     "edges": 470
   },
   "nodes": {
@@ -345,6 +345,10 @@
       "level": "internal",
       "kind": "authentik"
     },
+    "authentik:nos-face-bff": {
+      "level": "internal",
+      "kind": "authentik"
+    },
     "authentik:nos-forum": {
       "level": "internal",
       "kind": "authentik"
@@ -354,6 +358,10 @@
       "kind": "authentik"
     },
     "authentik:nos-librarian": {
+      "level": "internal",
+      "kind": "authentik"
+    },
+    "authentik:nos-mcp-tables": {
       "level": "internal",
       "kind": "authentik"
     },
@@ -369,11 +377,19 @@
       "level": "internal",
       "kind": "authentik"
     },
+    "authentik:nos-receptor": {
+      "level": "internal",
+      "kind": "authentik"
+    },
     "authentik:nos-state-manager": {
       "level": "internal",
       "kind": "authentik"
     },
     "authentik:nos-surveyor": {
+      "level": "internal",
+      "kind": "authentik"
+    },
+    "authentik:nos-thalamus": {
       "level": "internal",
       "kind": "authentik"
     },
