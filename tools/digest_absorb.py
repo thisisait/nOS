@@ -194,9 +194,13 @@ def ensure_table(table: str, hdr: dict) -> None:
         with _open(req):
             pass
     except urllib.error.HTTPError as e:
-        if e.code == 409:
-            raise SystemExit(f"KEAP refused {table} schema (409): a column drop/kind change "
-                             f"the def asks for conflicts with existing rows — {e.read().decode()[:160]}")
+        if e.code == 409:   # same two classes as seed-face-table's refusal
+            d = _json_or_none(e.read())
+            err = str((d.get("error") if isinstance(d, dict) else None) or "(no error body)")
+            fix = ("those stored rows fail the schema: fix or delete them with `nos dtt` or the "
+                   "Tables app, then re-run" if "stored rows would be invalid" in err else
+                   f"the definition is state/keap-tables/{table}.table.yml")
+            raise SystemExit(f"KEAP refused the reconcile of {table} (409): {err} — {fix}")
         raw = e.read().decode()
         # Live KEAP 2.0.0-rc.1 still refuses rowRef facets; face's contract already
         # allows them (book_owner / party). Drop view AND graph so COLUMNS still

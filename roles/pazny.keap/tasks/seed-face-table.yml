@@ -136,15 +136,13 @@
 - name: "[pazny.keap] Fail when KEAP refuses the DataTable reconcile"
   ansible.builtin.fail:
     msg: >-
-      {% set _err = (_face_tbl_create.json | default({})).error | default('(no error body)') %}
+      {% set _err = ((_face_tbl_create.json | default({}, true)).error | default('(no error body)', true)) | string %}
       KEAP refused the reconcile of DataTable '{{ _face_tbl.slug }}' (409): {{ _err }}.
       {% if 'stored rows would be invalid' in _err %}
       Those stored rows fail the table's schema, so every converge re-seed is refused until they change.
       Fix or delete the named rows with `nos dtt` or the Tables app, then re-run 'nos --tags keap'.
       {% else %}
-      The definition in state/keap-tables/{{ _face_tbl.slug }}.table.yml drops a column or changes
-      a column's kind, and rows already hold those values. Add columns and relabel freely; to remove
-      or re-type one, drop and recreate the table deliberately, then re-run 'nos --tags keap'.
+      The definition is state/keap-tables/{{ _face_tbl.slug }}.table.yml; re-run 'nos --tags keap' once it is resolved.
       {% endif %}
   when: _face_tbl_create.status | default(0) == 409
 
