@@ -66,11 +66,19 @@ def test_the_server_is_stdlib_only():
     imports = re.findall(r"^\s*(?:import|from)\s+([\w.]+)", src, re.MULTILINE)
     # http.client + socket: the unix-socket transport to the identity outpost
     # (dtt-per-user-tables) — still the standard library, still no `mcp` SDK.
-    stdlib_roots = {"json", "os", "sys", "urllib", "__future__", "http", "socket"}
+    # keap_api: first-party, ships beside the server (operator ruling 2026-12-11), so
+    # get-row/search walk KEAP's pages with the one shared walker, not a copy.
+    stdlib_roots = {"json", "os", "sys", "urllib", "__future__", "http", "socket", "keap_api"}
     foreign = [m for m in imports if m.split(".")[0] not in stdlib_roots]
     assert not foreign, (
         f"mcp-tables-server.py imports non-stdlib module(s) {foreign}; the tools/ "
         "readers are stdlib-only, and MCP stdio is small enough to hand-roll"
+    )
+    # The ruling's premise: keap_api's top-level imports are stdlib (its lazy ones are not).
+    helper = (REPO / "tools" / "keap_api.py").read_text(encoding="utf-8")
+    top = re.findall(r"^(?:import|from)\s+([\w.]+)", helper, re.MULTILINE)
+    assert top and all(m.split(".")[0] in sys.stdlib_module_names for m in top), (
+        f"keap_api.py imports {top} at top level; the server may import it only while it is stdlib-only"
     )
 
 
