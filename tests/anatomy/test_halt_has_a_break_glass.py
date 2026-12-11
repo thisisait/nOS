@@ -161,7 +161,8 @@ def test_provision_token_reserves_the_halt_scope(tmp_path):
 
     def mint(name: str) -> int:
         return subprocess.run(["php", str(WING / "bin/provision-token.php"), f"--db={tmp_path / 'wing.db'}",
-                               "--token=t-" + name, f"--name={name}", "--scopes=wing.halt,wing.write"],
+                               "--token=t-" + name, f"--name={name}", "--scopes=wing.halt,wing.write",
+                               f"--principal=door:{name}"],
                               capture_output=True, timeout=60).returncode
     assert mint("ansible-provisioned") == 1 and mint("face-bff") == 1 and mint("librarian") == 1
     assert mint("wing-halt") == 0

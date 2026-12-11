@@ -224,7 +224,7 @@ def test_provision_token_refuses_the_scope_to_any_other_name(tmp_path):
 
     def mint(name: str) -> int:
         return subprocess.run(["php", str(WING / "bin/provision-token.php"), f"--db={db}", "--token=t-" + name,
-                               f"--name={name}", "--scopes=wing.operator,wing.write"],
+                               f"--name={name}", "--scopes=wing.operator,wing.write", f"--principal=door:{name}"],
                               capture_output=True, timeout=60).returncode
     assert mint("librarian") == 1 and mint("ansible-provisioned") == 1
     assert mint("face-bff") == 0
