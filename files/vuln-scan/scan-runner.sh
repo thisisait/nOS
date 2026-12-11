@@ -224,6 +224,15 @@ SCAN_RC=0
     cd "$SECURITY_DIR" || exit 1
     export REPO_DIR="${VULNSCAN_REPO_DIR:-$REPO_DIR}"
     export SECURITY_DIR
+    # Allow-list: the job env carries WING_EVENTS_HMAC_SECRET (this script's own
+    # emits keep it). Unset, not `env -i NAME=value`, which would put a binding
+    # token in argv. Gate: tests/anatomy/test_scan_runner_child_env.py.
+    for _v in $(compgen -e); do
+        case "$_v" in
+            HOME|PATH|LANG|LC_ALL|LC_CTYPE|TZ|TMPDIR|USER|LOGNAME|REPO_DIR|SECURITY_DIR|ANTHROPIC_*|CLAUDE_CODE_*) ;;
+            *) unset "$_v" 2>/dev/null || true ;;
+        esac
+    done
     claude --dangerously-skip-permissions -p - < "$PROMPT_FILE" \
         --output-format text \
         2>>"$LOG_FILE"
