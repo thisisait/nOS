@@ -136,7 +136,7 @@ final class OperatorTrigger
 		// a null env would inherit the operator's WING_API_TOKEN. The child gets a session row of its
 		// own agent's instead, copied from the converge row and lapsing with the run's wall clock; no
 		// converge row = no token, and its Wing tools refuse. Extras cannot pass either key in.
-		// Gate: test_the_token_that_called_is_the_agent_that_ran.py §5.
+		// Gate: test_the_token_that_called_is_the_agent_that_ran.py, section 5.
 		$childEnv = $this->mergedEnv($env);
 		unset($childEnv['WING_API_TOKEN'], $childEnv['NOS_AGENT_WING_TOKEN']);
 		$ttl = (int) ($limits['wall_clock_s'] ?? Runner::ceilings()['wall_clock_s']);

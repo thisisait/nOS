@@ -64,7 +64,7 @@ DOORS: dict[str, tuple[str, frozenset[str]]] = {
     "nos-receptor": ("receptor", frozenset({"keap.read"})),
     "nos-mcp-tables": ("mcp-tables", frozenset({"keap.read"})),
 }
-_CANONICAL_UID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")  # a fixed point of face-wing.yml §1 fold
+_CANONICAL_UID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")  # a fixed point of the face-wing.yml section 1 fold
 _TXN = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 router = APIRouter(prefix="/api/v1/delegation", tags=["delegation"])
