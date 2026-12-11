@@ -89,15 +89,12 @@ def _actors(res: dict) -> list[str]:
     return sorted(r["actor_id"] for r in res["body"]["data"])
 
 
-def test_the_harness_key_is_the_contracts():
-    raw = _KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    assert _b64(raw) == JWK["x"] and hashlib.sha256(raw).hexdigest()[:16] == JWK["kid"]
-
-
 @needs_php
 @needs_vendor
 def test_a_token_bound_to_its_door_is_the_person(tmp_path):
     """RED on the base: the face-bff bearer with a Txn-Token and no X-Nos-User-* was 401."""
+    raw = _KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    assert _b64(raw) == JWK["x"] and hashlib.sha256(raw).hexdigest()[:16] == JWK["kid"], "the harness key is the contract's"
     listed, started, thal, forged = _run(tmp_path, [
         _list(txn=txn()),
         _start(txn=txn()),
@@ -125,7 +122,7 @@ def test_the_end_user_names_the_door_that_spoke():
 
 @needs_php
 @needs_vendor
-def test_a_token_that_does_not_hold_is_no_one(tmp_path):
+def test_a_token_that_does_not_hold_is_no_one(tmp_path, monkeypatch):
     """Each refused token is 401 and never falls back to the X-Nos-User-* beside it."""
     alice = {"uid": "alice", "groups": "nos-users"}
     cases = {
@@ -148,14 +145,10 @@ def test_a_token_that_does_not_hold_is_no_one(tmp_path):
     }
     got = _run(tmp_path, list(cases.values()))
     assert {k: g["code"] for k, g in zip(cases, got)} == dict.fromkeys(cases, 401)
-
-
-@needs_php
-@needs_vendor
-def test_without_a_key_a_token_is_refused(tmp_path, monkeypatch):
-    """Fail closed: no JWKS or trust domain rendered means no token holds; the headers still do."""
+    # Fail closed: no JWKS rendered means no token holds; the headers still do.
     monkeypatch.setenv("NOS_DELEGATION_JWKS", "{}")
-    token, legacy = _run(tmp_path, [_list(txn=txn()), _list(uid="alice", groups="nos-users")])
+    (tmp_path / "nokey").mkdir()
+    token, legacy = _run(tmp_path / "nokey", [_list(txn=txn()), _list(**alice)])
     assert token["code"] == 401 and legacy["code"] == 200, (token, legacy)
 
 
