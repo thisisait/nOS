@@ -7,7 +7,8 @@ into keap-rw.env for nos-maintainers. A user reaches KEAP as themselves: the
 identity outpost socket or a per-user Authentik token (keap-mcp-door).
 Operator ruling 2026-12-11 (N5). Rotation of the leaked values is a live step.
 No exemption: keap-compose.env is root:root 0600, compose runs under sudo
-(operator ruling 2026-12-11, NF6).
+(operator ruling 2026-12-11, NF6) — and the gate pins both owner and mode
+(operator ruling 2026-12-11 (keap-compose.env root:root 0600)).
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 SETUP = REPO / "bootstrap" / "minimal-linux-dgx" / "setup-root.sh"
 SECRETS = ("KEAP_AGENT_TOKEN_RO", "KEAP_PROXY_SHARED_SECRET")
 HUMAN_GROUPS = {"nos-users", "nos-managers", "nos-maintainers"}
+COMPOSE_ENV = "/etc/nos/keap-compose.env"   # every KEAP token
 
 
 def _writes(text: str) -> tuple[dict[str, str], dict[str, str]]:
@@ -67,3 +69,12 @@ def test_no_human_group_file_gets_the_ro_token_or_proxy_secret():
         if name in body
     ]
     assert not leaks, "a human group can read a shared KEAP secret: " + "; ".join(leaks)
+
+
+def test_keap_compose_env_is_root_root_0600():
+    text = SETUP.read_text()
+    path = re.escape(COMPOSE_ENV)
+    owners = re.findall(r"\bchown\s+(?:-\w+\s+)*(\S+)\s+" + path + r"\b", text)
+    modes = re.findall(r"\bchmod\s+(?:-\w+\s+)*(\S+)\s+" + path + r"\b", text)
+    assert owners and owners[-1] == "root:root", f"{COMPOSE_ENV} owner is {owners[-1:] or 'never set'}, want root:root"
+    assert modes and modes[-1] == "0600", f"{COMPOSE_ENV} mode is {modes[-1:] or 'never set'}, want 0600"
