@@ -386,11 +386,12 @@ def test_verify_warns_on_an_unbound_model_and_fails_on_anything_else():
     assert subprocess.run([sys.executable, "-c", snippet], input=_verify_rows(socket="RED"), text=True).returncode == 1
 
 
-def test_the_decider_list_names_the_medulla_and_nos_app_on_macos():
-    """Operator ruling 2026-10-28: `nos halt` goes through the medulla and nOS.app decides, so both are
-    listed by default; the terminal stays listed (it decided while the list was off), the pupil retired 2026-11-08.
-    Linux stays empty: SO_PEERCRED fails a set list closed (src/serve.rs decider_refusal). The app is
-    signed with the medulla's identity, so the decider it lists is the one the role installed."""
+def test_only_nos_app_decides_and_the_cli_only_halts_on_macos():
+    """Operator ruling 2026-11-11 (decider-is-a-signature, option a; GATE CHANGE ruled 2026-12-11): answer,
+    lift_halt and setting come only from the signed GUI, nOS.app (thalamus_decider_exes, checked by
+    codesign against thalamus_decider_gui_id); the terminal shell and the medulla (`nos halt`) only halt
+    (thalamus_decider_cli_exes). Together they are still the 2026-10-28 list; the pupil retired 2026-11-08.
+    Linux stays empty: SO_PEERCRED fails a set list closed (src/serve.rs decider_refusal)."""
     from jinja2.nativetypes import NativeEnvironment
     env = NativeEnvironment(undefined=jinja2.StrictUndefined)
     defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
@@ -401,15 +402,24 @@ def test_the_decider_list_names_the_medulla_and_nos_app_on_macos():
     ctx["medulla_bin_dir"] = env.from_string(mdef["medulla_bin_dir"]).render(**ctx)
     medulla_bin = env.from_string(mdef["medulla_bin"]).render(**ctx)
     assert ctx["thalamus_nos_app_exe"] == "/h/Applications/nOS.app/Contents/MacOS/nOS"
-    raw = defaults["thalamus_decider_exes"]
-    assert env.from_string(raw).render(**ctx, nos_service_manager="systemd") == []
-    exes = env.from_string(raw).render(**ctx, nos_service_manager="launchd")
-    assert exes == [ctx["thalamus_bin"], medulla_bin, ctx["thalamus_nos_app_exe"]]
+    gui_raw, cli_raw = defaults["thalamus_decider_exes"], defaults["thalamus_decider_cli_exes"]
+    for raw in (gui_raw, cli_raw):
+        assert env.from_string(raw).render(**ctx, nos_service_manager="systemd") == []
+    gui = env.from_string(gui_raw).render(**ctx, nos_service_manager="launchd")
+    cli = env.from_string(cli_raw).render(**ctx, nos_service_manager="launchd")
+    assert gui == [ctx["thalamus_nos_app_exe"]] and cli == [ctx["thalamus_bin"], medulla_bin]
+    assert set(cli) | set(gui) == {ctx["thalamus_bin"], medulla_bin, ctx["thalamus_nos_app_exe"]}, "the 2026-10-28 list changed"
+    assert defaults["thalamus_decider_gui_id"] == "eu.thisisait.nos.app"
     assert not any(k.startswith("thalamus_pupil") for k in defaults), "a retired pupil default came back"
-    assert _plist(thalamus_decider_exes=exes)["EnvironmentVariables"]["NOS_DECIDER_EXES"] == ":".join(exes)
-    assert "NOS_DECIDER_EXES" not in _plist(thalamus_decider_exes=[])["EnvironmentVariables"]
+    env_vars = _plist(thalamus_decider_exes=gui, thalamus_decider_cli_exes=cli,
+                      thalamus_decider_gui_id="eu.thisisait.nos.app")["EnvironmentVariables"]
+    assert (env_vars["NOS_DECIDER_EXES"], env_vars["NOS_DECIDER_CLI_EXES"], env_vars["NOS_DECIDER_GUI_ID"]) == \
+        (":".join(gui), ":".join(cli), "eu.thisisait.nos.app")
+    off = _plist(thalamus_decider_exes=[])["EnvironmentVariables"]
+    assert not {"NOS_DECIDER_EXES", "NOS_DECIDER_CLI_EXES", "NOS_DECIDER_GUI_ID"} & set(off)
     main = (REPO / "files/anatomy/thalamus/thalamus/src/cli.rs").read_text()
-    assert '"NOS_DECIDER_EXES"' in main, "serve does not read the list the plist renders"
+    for name in ("NOS_DECIDER_EXES", "NOS_DECIDER_CLI_EXES", "NOS_DECIDER_GUI_ID"):
+        assert f'"{name}"' in main, f"serve does not read {name}, which the plist renders"
     # The app is built, installed at thalamus_nos_app and signed after the identity exists, with it.
     flow = [t.get("name", "") for t in yaml.safe_load((MEDULLA / "tasks" / "macos.yml").read_text())]
     imp = [i for i, t in enumerate(yaml.safe_load((MEDULLA / "tasks" / "macos.yml").read_text()))
