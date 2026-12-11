@@ -37,6 +37,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import keap_api  # noqa: E402  first-party, stdlib-only at top level (operator ruling 2026-12-11)
+
 PROTOCOL_VERSION = "2025-06-18"  # echoed back to a client that speaks it; see initialize
 SERVER_INFO = {"name": "nos-tables", "version": "1"}
 
@@ -202,20 +205,25 @@ def _human_call(args: dict, base: str | None = None, headers: dict | None = None
         limit = int(args.get("limit") or 0)
         return out(*call("GET", f"/api/tables/{t}/rows" + (f"?limit={limit}" if limit > 0 else "")))
     if verb in ("get-row", "search-rows"):
-        st, d = call("GET", f"/api/tables/{t}/rows?limit=500")
-        if st != 200:
-            return out(st, d)
-        rows = (d.get("data") or {}).get("rows") or []
-        cursor, seen = (d.get("data") or {}).get("nextCursor"), set()
-        # keap_api.paged's walk, inline: the stdlib-only gate refuses the import. An empty page
-        # with a cursor is not the end; a failed page is an error, never a short list.
-        while cursor and cursor not in seen:
-            seen.add(cursor)
-            st, d = call("GET", f"/api/tables/{t}/rows?limit=500&cursor={urllib.parse.quote(str(cursor))}")
-            if st != 200:
-                return out(st, d)
-            rows += (d.get("data") or {}).get("rows") or []
-            cursor = (d.get("data") or {}).get("nextCursor")
+        class _Page(Exception):
+            pass
+
+        def fetch(path):
+            st, d = call("GET", path)
+            data = d.get("data") if isinstance(d, dict) else None
+            if st != 200 or not isinstance(data, dict) or not isinstance(data.get("rows"), list):
+                raise _Page(st, d)
+            return d
+        # strict: order=stable, one copy per id; a repeating cursor or the page cap refuses.
+        # A failed page is an error, never a short list.
+        try:
+            rows = keap_api.paged(fetch, f"/api/tables/{t}/rows", strict=True)["data"]["rows"]
+        except _Page as exc:
+            st, d = exc.args
+            return (out(st, d) if st != 200 else
+                    (f"HTTP 200 but no rows page for '{table}': its rows are UNKNOWN", True))
+        except keap_api.TruncatedTable as exc:
+            return f"refusing a partial table: {exc}", True
         if verb == "get-row":
             if not rid:
                 return "verb 'get-row' needs an `id`", True

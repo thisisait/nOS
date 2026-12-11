@@ -126,6 +126,7 @@ def _mcp(monkeypatch, pages: dict):
             return False
 
     def urlopen(req, timeout=None):
+        assert "order=stable" in req.full_url, req.full_url
         cur = re.search(r"cursor=([^&]+)", req.full_url)
         seen.append(cur.group(1) if cur else "")
         assert len(seen) < 20, "the walk does not end"
@@ -159,7 +160,14 @@ def test_a_page_that_fails_mid_walk_is_an_error_not_a_miss(monkeypatch):
     assert err and text.startswith("HTTP 503"), f"a failed page read as 'no such row': {text}"
 
 
-def test_a_repeating_cursor_ends_the_walk(monkeypatch):
+def test_a_repeating_cursor_is_refused(monkeypatch):
+    """strict paged: a cursor that comes back is a partial table, not the end of it."""
     call, seen = _mcp(monkeypatch, {"": (200, [_row(1)], "a"), "a": (200, [_row(2)], "a")})
     text, err = call(verb="get-row", table="t", id="r2")
-    assert not err and seen == ["", "a"], seen
+    assert err and "partial" in text and seen == ["", "a"], (text, seen)
+
+
+def test_a_row_read_twice_is_one_hit(monkeypatch):
+    call, _ = _mcp(monkeypatch, {"": (200, [_row(2)], "a"), "a": (200, [_row(2)], None)})
+    text, err = call(verb="search-rows", table="t", q="row 2")
+    assert not err and '"total": 1' in text, text
