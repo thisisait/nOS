@@ -1109,7 +1109,10 @@ MEASURED_WORK = {
     # RE-DERIVED 2026-12-11 (GATE CHANGE, operator ruling 2026-12-11) — fired at 9046 collected vs 8593
     # (signing-keys indicator, KEAP revision units). Run on feat/secretive-onboarding without the Wing
     # vendor, lane cut applied: 8662 passed + 1 failed (this ratchet) = 8663, 383 skipped, 702 deselected.
-    "pytest-anatomy": 8663,
+    # RE-DERIVED 2026-12-12 (GATE CHANGE, ruling 2026-12-11) — fired at 9123 collected vs 8663 (agent-identity
+    # F1/F2 units). Integration tip without the Wing vendor, lane cut: 8727 passed + 1 failed (this ratchet)
+    # = 8728, 394 skipped; a 2nd failure (iris eye, no face node_modules in a fresh tree) not counted.
+    "pytest-anatomy": 8728,
     "cortex-corpus-diff": 1,
 }
 
