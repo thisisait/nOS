@@ -178,3 +178,23 @@ def test_party_last_when_no_foreign_refs():
     assert "live KEAP DELETE not proven" not in planned["unsolved"]
     assert any("Art-17" in u for u in planned["unsolved"])
     assert planned["audit_post"]["body"]["request_type"] == "erase"
+
+
+def test_unreadable_table_refuses_before_any_removal(tmp_path, monkeypatch, capsys):
+    """A table KEAP failed to serve is UNKNOWN, never []: no rmtree, no DELETE."""
+    mod = _load()
+    sys.path.insert(0, str(REPO / "tools"))
+    import digest_absorb
+
+    def read_rows(table, hdr=None):
+        if table == "invoice":
+            raise OSError("connection reset")
+        return []
+
+    monkeypatch.setattr(digest_absorb, "read_rows", read_rows)
+    deleted = []
+    monkeypatch.setattr(mod, "delete_row", lambda t, s: deleted.append((t, s)))
+    live = _tree(tmp_path, ALFA)
+    rc = mod.main([ALFA, "--confirm", ALFA, "--data-root", str(tmp_path)])
+    assert rc != 0 and "UNKNOWN" in capsys.readouterr().err
+    assert (live / "incoming" / "inv.pdf").exists() and deleted == []

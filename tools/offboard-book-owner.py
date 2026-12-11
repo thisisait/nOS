@@ -214,17 +214,10 @@ def execute_keap(planned: dict) -> list[tuple[str, str]]:
 def load_live_rows(spec: dict | None = None) -> dict:
     spec = spec or load_map()
     sys.path.insert(0, str(REPO / "tools"))
-    from digest_absorb import TruncatedTable, read_rows  # noqa: E402
-    out: dict = {}
-    tables = [s["table"] for s in (spec.get("keap_delete_order") or [])]
-    for table in tables:
-        try:
-            out[table] = read_rows(table)
-        except TruncatedTable:
-            raise   # a partial table would offboard some of the firm's rows, silently
-        except Exception:
-            out[table] = []
-    return out
+    from digest_absorb import read_rows  # noqa: E402
+    # Any read failure (truncated, 5xx, timeout) propagates: [] would plan an
+    # erasure over a view missing the firm's rows. read_rows maps 404 to [].
+    return {s["table"]: read_rows(s["table"]) for s in (spec.get("keap_delete_order") or [])}
 
 
 def apply_fs(planned: dict, repo: pathlib.Path = REPO) -> list[str]:
@@ -266,7 +259,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.rows_json:
         rows = json.loads(pathlib.Path(args.rows_json).read_text(encoding="utf-8"))
     else:
-        rows = load_live_rows()
+        try:
+            rows = load_live_rows()
+        except Exception as exc:
+            print(f"REFUSING: KEAP rows UNKNOWN ({exc}); nothing planned or removed", file=sys.stderr)
+            return 1
     root = pathlib.Path(args.data_root) if args.data_root else None
     planned = plan(args.slug, rows, data_root=root)
 
