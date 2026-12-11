@@ -6542,16 +6542,36 @@ fn act(app: &str, action: &str, params: serde_json::Value) -> String {
     call("face_act", &serde_json::json!({"app": app, "action": action, "params": params}).to_string())
 }
 
-/// The tool names of the n-th model request, and its system prompt.
+/// The model requests a turn sent (a warm-up, max_tokens 1, is not a turn's), as JSON.
+fn turn_posts(rig: &Rig) -> Vec<serde_json::Value> {
+    rig.model.lock().unwrap().iter().map(|p| serde_json::from_str::<serde_json::Value>(&p.1).unwrap())
+        .filter(|b| b["max_tokens"] != 1).collect()
+}
+
+/// The tool names of the n-th turn's model request, and its system prompt.
 fn offered(rig: &Rig, n: usize) -> (Vec<String>, String) {
-    let body: serde_json::Value = serde_json::from_str(&rig.model.lock().unwrap()[n].1).unwrap();
+    let body = &turn_posts(rig)[n];
     let names = body["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect();
     (names, body["messages"][0]["content"].as_str().unwrap().to_string())
 }
 
+/// The warm-ups the model was sent (max_tokens 1), waiting up to 2 s for `n` of them: they run on a thread.
+fn warmups(rig: &Rig, n: usize) -> Vec<serde_json::Value> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let w: Vec<serde_json::Value> = rig.model.lock().unwrap().iter().map(|p| serde_json::from_str::<serde_json::Value>(&p.1).unwrap())
+            .filter(|b| b["max_tokens"] == 1).collect();
+        if w.len() >= n || std::time::Instant::now() > until {
+            return w;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn face_act_is_offered_only_to_a_session_that_declared_limbs() {
-    let rig = rig("nolimbs", mapped(), ROWS, vec![answer("hi"), answer("hi"), answer("hi")]);
+    // Five answers: three turns and the two warm-ups the limbs below start (each a session is open for).
+    let rig = rig("nolimbs", mapped(), ROWS, vec![answer("hi"), answer("hi"), answer("hi"), answer("hi"), answer("hi")]);
     let s = connect(&rig.sock);
     let mut r = BufReader::new(s.try_clone().unwrap());
     let got = turn(&s, &mut r, None, "open my tables");
@@ -6562,6 +6582,11 @@ fn face_act_is_offered_only_to_a_session_that_declared_limbs() {
     let (tools, prompt) = offered(&rig, 1);
     assert!(tools.contains(&"face_act".to_string()), "{tools:?}");
     assert!(prompt.contains("face_act") && prompt.contains("desktop.open_app"), "the prompt names the limbs: {prompt}");
+    // The limbs warmed the model with the prompt the next turn sent: same system line, same tools (12-11).
+    let warm = &warmups(&rig, 1)[0];
+    let turn1 = &turn_posts(&rig)[1];
+    assert_eq!(warm["messages"][0], turn1["messages"][0], "the warm-up caches the turn's own system line");
+    assert_eq!(warm["tools"], turn1["tools"], "and its tools");
     // D3: the prompt says 24 limbs in full (says cut to 80 chars), names the rest only; the wire still takes 64.
     let many: Vec<_> = (0..30).map(|i| serde_json::json!({"app": "desktop", "action": format!("a{i:02}"),
         "params": {"slug": {"type": "string", "required": true}}, "writes": false, "says": format!("s{i:02}{}", "x".repeat(197))})).collect();

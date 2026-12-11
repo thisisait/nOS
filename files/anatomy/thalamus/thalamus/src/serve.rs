@@ -411,6 +411,14 @@ struct Face {
     bench: bool,
     /// The connection closed (its reader ended): a running turn ends interrupted (v22).
     gone: Cell<bool>,
+    /// The warm-up request's socket (warm()), closed with the connection.
+    warm: Line,
+}
+
+impl Drop for Face {
+    fn drop(&mut self) {
+        self.warm.cut();
+    }
 }
 
 impl Face {
@@ -429,7 +437,7 @@ impl Face {
                 }
             }
         });
-        Face { rx, held: RefCell::default(), limbs: vec![], catalogue: false, bench: false, gone: Cell::new(false) }
+        Face { rx, held: RefCell::default(), limbs: vec![], catalogue: false, bench: false, gone: Cell::new(false), warm: Line::default() }
     }
 
     /// The next line, or a Tick when none came for `tick` (the model-state poll), or the End.
@@ -1445,7 +1453,12 @@ impl Server {
                     }
                 }
                 // The face's own declaration, never opening a session; the next model request offers them.
-                Ok(ToThalamus::Limbs { limbs }) => face.limbs = limbs,
+                Ok(ToThalamus::Limbs { limbs }) => {
+                    face.limbs = limbs;
+                    if let Some(o) = open.as_ref() {
+                        self.warm(o, &face);
+                    }
+                }
                 // Any listed person reads it (row medulla-settings); no session opens, nothing is written.
                 Ok(ToThalamus::State) => send(&mut out, &ToShell::State(crate::state::read())),
                 Ok(ToThalamus::Halt { reason }) => self.set_halt(&who, &mut out, &peer, true, reason.as_deref()),
@@ -3731,6 +3744,41 @@ carry on from their last request.");
 
     /// One chat-completions call; the model gets the conversation, never a KEAP header.
     fn complete(&self, model: &Binding, o: &mut Open, tools: &Value, limbs: Option<String>, face: &Face) -> Result<Value, String> {
+        let body = Self::request_body(model, o, tools, limbs);
+        let (span, before) = (o.trace.as_mut().map(|t| t.begin("iris.complete")), o.tokens);
+        let msg = self.chat(model, o, body, Some(face));
+        if let (Some(i), Some(t)) = (span, o.trace.as_mut()) {
+            t.end(i, msg.is_ok(), vec![("gen_ai.request.model", json!(model.model_id)),
+                                       ("gen_ai.usage.input_tokens", json!(o.tokens.0 - before.0)),
+                                       ("gen_ai.usage.output_tokens", json!(o.tokens.1 - before.1))]);
+        }
+        let msg = msg?;
+        o.moved = None;
+        Ok(msg)
+    }
+
+    /// The turn's prompt sent ahead with max_tokens 1 once the face has declared its limbs, so the local
+    /// model is loaded and the prefix cached before the person types (12-11: 9.5k tokens, 36 s cold, 0.1 s
+    /// warm). Built by request_body, as the first turn's is; a closed page cuts it like any request.
+    fn warm(&self, o: &Open, face: &Face) {
+        let Ok(m) = o.model.clone() else { return };
+        if !m.local || face.bench {
+            return;
+        }
+        let mut body = Self::request_body(&m, o, &face.tools(), face.said());
+        body["max_tokens"] = json!(1);
+        let (line, at) = (face.warm.clone(), Instant::now());
+        self.quiet(format!("warming {} for session {}", m.model_id, o.session));
+        std::thread::spawn(move || {
+            let r = post_local(&m, body, &line);
+            eprintln!("thalamus: warm-up {} in {} ms", if r.is_ok() { "done" } else { "ended" }, at.elapsed().as_millis());
+        });
+    }
+
+    /// One model request's body for this session: its messages with the limbs and a rebind said on the
+    /// system line (never kept in o.messages), and the tools. complete() and warm() share it, so the prefix
+    /// the warm-up caches is the one the turn sends.
+    fn request_body(model: &Binding, o: &Open, tools: &Value, limbs: Option<String>) -> Value {
         let mut body = json!({"model": model.model_id, "messages": o.messages, "tools": tools});
         // The limbs are the connection's, so they are said per request and never kept in o.messages.
         if let Some(line) = limbs {
@@ -3743,16 +3791,7 @@ carry on from their last request.");
             let head = &mut body["messages"][0]["content"];
             *head = json!(format!("{}\n\n{line}", head.as_str().unwrap_or_default()));
         }
-        let (span, before) = (o.trace.as_mut().map(|t| t.begin("iris.complete")), o.tokens);
-        let msg = self.chat(model, o, body, Some(face));
-        if let (Some(i), Some(t)) = (span, o.trace.as_mut()) {
-            t.end(i, msg.is_ok(), vec![("gen_ai.request.model", json!(model.model_id)),
-                                       ("gen_ai.usage.input_tokens", json!(o.tokens.0 - before.0)),
-                                       ("gen_ai.usage.output_tokens", json!(o.tokens.1 - before.1))]);
-        }
-        let msg = msg?;
-        o.moved = None;
-        Ok(msg)
+        body
     }
 
     /// One chat-completions request as `body` says, the binding's sampling added; the message it answered.
