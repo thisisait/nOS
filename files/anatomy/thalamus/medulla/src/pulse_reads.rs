@@ -112,7 +112,21 @@ pub fn auth_scoped(db: &Connection, action: &str, operator_reads: &[&str], bff_a
     if name != "face-bff" && name != "thalamus" {
         return Ok(Ok(None));
     }
-    let uid = header("x-nos-user-uid").unwrap_or_default();
+    // EndUser::fromRequest: a Txn-Token wins and never falls back; without one the headers count until required.
+    let (uid, groups) = match header("txn-token").filter(|t| !t.is_empty()) {
+        Some(t) => match delegated(&t, &name) {
+            Some(person) => person,
+            None => return Ok(Err(err(401, &format!("{name} request with a refused Txn-Token")))),
+        },
+        None if std::env::var("WING_DELEGATION_REQUIRED").as_deref() == Ok("1") => {
+            return Ok(Err(err(401, &format!("{name} request without a Txn-Token"))));
+        }
+        None => {
+            let uid = header("x-nos-user-uid").unwrap_or_default();
+            let groups = header("x-nos-user-groups").unwrap_or_default();
+            (uid, groups.split([' ', '\t', '\n', '\x0B', '\x0C', '\r', ',', '|']).map(str::to_owned).collect())
+        }
+    };
     if !canonical(&uid) {
         return Ok(Err(err(401, &format!("{name} request without a canonical X-Nos-User-Uid"))));
     }
@@ -123,12 +137,65 @@ pub fn auth_scoped(db: &Connection, action: &str, operator_reads: &[&str], bff_a
     if !operator_read && !bff_actions.contains(&action) {
         return Ok(Err(err(403, "the face-bff token does not reach this action")));
     }
-    let groups = header("x-nos-user-groups").unwrap_or_default().to_ascii_lowercase();
-    let operator = groups.split([' ', '\t', '\n', '\x0B', '\x0C', '\r', ',', '|']).any(|g| g == "nos-providers" || g == "nos-admins");
+    let operator = groups.iter().any(|g| g.eq_ignore_ascii_case("nos-providers") || g.eq_ignore_ascii_case("nos-admins"));
     if operator_read && !operator {
         return Ok(Err(err(403, "This estate-wide read is Tier 1 (nos-providers or nos-admins) only")));
     }
     Ok(Ok((!operator).then(|| format!("user:{uid}"))))
+}
+
+/// EndUser::fromToken (files/anatomy/contracts/delegation.yml): (sub, tctx.groups) when the token is EdDSA over its
+/// received bytes with the NOS_DELEGATION_JWKS key its kid names; iss Bone, aud Wing, act.sub this bearer's door, all
+/// under NOS_TRUST_DOMAIN; nos_deleg 1; live now and <= 300 s; sub canonical. None for anything else.
+pub fn delegated(jws: &str, door: &str) -> Option<(String, Vec<String>)> {
+    let td = std::env::var("NOS_TRUST_DOMAIN").ok().filter(|t| !t.is_empty())?;
+    let jwks: Value = serde_json::from_str(&std::env::var("NOS_DELEGATION_JWKS").ok()?).ok()?;
+    let part: Vec<&str> = jws.split('.').collect();
+    let [h, p, s] = part[..] else { return None };
+    let head: Value = serde_json::from_slice(&b64url(h)?).ok()?;
+    let kid = head["kid"].as_str()?;
+    if head["alg"] != "EdDSA" {
+        return None;
+    }
+    let key = jwks["keys"].as_array()?.iter().find(|k| k["kid"] == kid && k["kty"] == "OKP" && k["crv"] == "Ed25519")?;
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, b64url(key["x"].as_str()?)?)
+        .verify(format!("{h}.{p}").as_bytes(), &b64url(s)?)
+        .ok()?;
+    let c: Value = serde_json::from_slice(&b64url(p)?).ok()?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+    let (iat, exp, sub) = (c["iat"].as_i64()?, c["exp"].as_i64()?, c["sub"].as_str()?);
+    let at = |kind: &str, name: &str| format!("spiffe://{td}/{kind}/{name}");
+    let groups: Vec<String> = match &c["tctx"]["groups"] {
+        Value::Null => vec![],
+        g => g.as_array()?.iter().map(|g| g.as_str().map(str::to_owned)).collect::<Option<_>>()?,
+    };
+    let held = c["iss"] == at("organ", "bone") && c["aud"] == at("organ", "wing") && c["act"]["sub"] == at("door", door)
+        && c["nos_deleg"] == 1 && exp > now && iat <= now + 30 && exp - iat <= 300 && canonical(sub);
+    held.then(|| (sub.to_owned(), groups))
+}
+
+/// RFC 7515 base64url without padding, strictly: any other byte, a dangling char or non-zero tail bits is None.
+pub fn b64url(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    (bits < 6 && acc == 0).then_some(out)
 }
 
 /// CanonicalUid::isCanonical: non-empty and already folded (lowercase alnum runs joined by one dash, ≤ 64).
