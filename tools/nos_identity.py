@@ -220,6 +220,74 @@ def invite_label(name: str) -> str:
     return INVITE_PREFIX + re.sub(r"[^a-z0-9]+", "-", name)
 
 
+# ── the actor roster: one principal `<kind>:<name>` per non-human actor ──────
+# One agent was stamped three ways (nos-conductor, conductor, agent:conductor)
+# and nothing checked any of them. Agents derive from agent.yml `name`; the rest
+# are config.d/35-identity.yml nos_actors. Gate: test_one_principal_per_actor.
+AGENTS = REPO / "files" / "anatomy" / "agents"
+KINDS = ("agent", "organ", "door")
+#: Ruling 2026-12-11 #1: the operator is a person, outside the roster (loopauth key `operator`).
+PERSONS = frozenset({"operator"})
+_CHANNEL_PREFIXES = ("agent:", "engine:")  # KEAP ACL / notifications; Bone loop's judge
+
+
+@lru_cache(None)
+def actors() -> dict[str, str]:
+    """name -> principal. Raises on a name declared twice or an unknown kind:
+    two principals for one name is the defect this roster exists to refuse."""
+    out: dict[str, str] = {}
+    declared = [(str((yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("name") or p.parent.name), "agent")
+                for p in sorted(AGENTS.glob("*/agent.yml"))]
+    declared += [(str(n), str(k)) for n, k in (default_config().get("nos_actors") or {}).items()]
+    for name, kind in declared:
+        if kind not in KINDS or name in out:
+            raise ValueError(f"actor {name!r}: kind {kind!r}" + (f", already {out[name]}" if name in out else ""))
+        out[name] = f"{kind}:{name}"
+    return out
+
+
+def canonical_actor(raw) -> str | None:
+    """Any channel's spelling (nos-x, agent:nos-x, engine:x, x, kind:x) -> the
+    principal, or None for an unknown name or a person."""
+    roster, s = actors(), str(raw or "").strip()
+    if s in roster.values():
+        return s
+    s = next((s[len(p):] for p in _CHANNEL_PREFIXES if s.startswith(p)), s)
+    if s not in roster and s.startswith("nos-"):
+        s = s[len("nos-"):]
+    return roster.get(s)
+
+
+def spiffe_id(principal: str, trust_domain: str) -> str:
+    """spiffe://<trust_domain>/<kind>/<name>: a pure function of the principal."""
+    kind, _, name = principal.partition(":")
+    if kind not in KINDS or not name or not trust_domain:
+        raise ValueError(f"not a principal under a trust domain: {principal!r} @ {trust_domain!r}")
+    return f"spiffe://{trust_domain}/{kind}/{name}"
+
+
+def actor_spellings() -> list[tuple[str, str]]:
+    """(channel, spelling) for every literal actor name a channel stamps: Wing
+    token mints (post.yml --name=; a deactivation names a retired row, not an
+    actor), Authentik agent client_ids, Bone loopauth keys, x-keap-agent headers."""
+    import ast
+    out = []
+    for task in yaml.safe_load((REPO / "roles/pazny.wing/tasks/post.yml").read_text(encoding="utf-8")) or []:
+        argv = [str(a) for a in ((task or {}).get("ansible.builtin.command") or {}).get("argv") or []]
+        if "--deactivate" not in argv:
+            out += [("wing-token", a.split("=", 1)[1]) for a in argv if a.startswith("--name=")]
+    out += [("authentik-client", str(c["client_id"])) for c in default_config().get("authentik_agent_clients") or []
+            if isinstance(c, dict) and c.get("client_id")]
+    tree = ast.parse((REPO / "files/anatomy/bone/loopauth.py").read_text(encoding="utf-8"))
+    out += [("bone-loop", k.value) for n in ast.walk(tree) if isinstance(n, ast.AnnAssign)
+            and getattr(n.target, "id", "") == "IDENTITIES" and isinstance(n.value, ast.Dict)
+            for k in n.value.keys if isinstance(k, ast.Constant)]
+    pat = re.compile(r"""["']x-keap-agent["']\s*[,:]\s*["']([^"']+)["']""", re.IGNORECASE)
+    for p in sorted((REPO / "files/anatomy/scripts").glob("*.py")):
+        out += [("keap-header", m) for m in pat.findall(p.read_text(encoding="utf-8"))]
+    return out
+
+
 OWNED_PATHS = REPO / "state" / "genome" / "owned-paths.yml"
 
 

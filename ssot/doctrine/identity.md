@@ -141,7 +141,9 @@ container once, which mints one final agent row that then persists.
   which is random and regenerates on a tenant blank (KEAP identity.ts doctrine;
   the same reason nothing durable here keys on it). `<canonicalUid>` =
   `canonicalUid(username)`, the key KEAP already scopes user rows/captures/fs-cards
-  by; `<name>` = the AgentKit client-id (slug-safe, no `:`). Agent-side identity
+  by; `<name>` = the actor's manifest name (agent.yml `name`, or its
+  `nos_actors` key in config.d/35-identity.yml; slug-safe, no `:`), never the
+  Authentik client_id `nos-<name>`. Agent-side identity
   is COOPERATIVE in phase 1 (the door trusts `x-keap-agent` after bearer
   validation — any RW-token holder can claim any name; enforcement is real
   against humans-without-tier, advisory between token-sharing agents), tightening

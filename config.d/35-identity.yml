@@ -204,6 +204,42 @@ authentik_untiered_apps:
 authentik_oidc_apps: []
 
 # ==============================================================================
+# ACTOR ROSTER — one principal `<kind>:<name>` per non-human actor (A1, ruling
+# 2026-12-11 #1). Kinds: agent | organ | door. Every spelling a channel uses
+# (nos-x, agent:nos-x, bare x) maps to it through tools/nos_identity.py
+# canonical_actor; the URI spiffe://<nos_trust_domain>/<kind>/<name> is derived.
+# Agents are NOT listed: each files/anatomy/agents/*/agent.yml `name` is one.
+# The operator is a person, outside the roster. Gate: test_one_principal_per_actor.
+# ==============================================================================
+
+# Ruling 2026-12-11 #2. identity-status.py reads it UNKNOWN while both inputs are defaults.
+nos_trust_domain: "{{ instance_name }}.{{ tenant_domain }}"
+
+nos_actors:
+  ansible-provisioned: organ    # the converge's own Wing token (Pulse runs, telemetry callback)
+  state-manager: organ
+  wing: organ
+  medulla: organ
+  gitleaks: organ               # nightly scan ingest
+  evaluator: organ              # Bone loop judge (loopauth engine:evaluator)
+  cortex-fs-sync: organ         # Pulse job scripts sending x-keap-agent
+  cortex-corpus-diff: organ
+  keap-features-sync: organ
+  keap-lint: organ
+  keap-embed-sync: organ
+  face-bff: door
+  thalamus: door
+  cortex-executor: door
+  wing-halt: door               # operator break-glass
+  wing-answer: door             # medulla answer relay
+  wing-intents: door            # medulla intent door
+  openclaw: agent
+  devlog: agent
+  cursor: agent                 # reserved external MCP agents (identity.md)
+  codex: agent
+  claude-code: agent
+
+# ==============================================================================
 # AGENT IDENTITY — Authentik OIDC client_credentials (Track B, 2026-04-26)
 #
 # Replaces the old shared BONE_SECRET on operational endpoints. Each

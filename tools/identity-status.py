@@ -49,7 +49,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 SECRETS = Path.home() / ".nos/secrets.yml"
 sys.path.insert(0, str(REPO / "tools"))
-from nos_identity import SYNTHETIC_FLAG, default_config, invite_label, operator_file, synthetic_identities  # noqa: E402
+from nos_identity import (  # noqa: E402
+    PERSONS, SYNTHETIC_FLAG, actor_spellings, actors, canonical_actor, default_config, invite_label,
+    operator_file, resolved, spiffe_id, synthetic_identities)
 
 OK, MISSING, UNDECLARED, UNKNOWN = "ok", "MISSING", "UNDECLARED", "?"
 NO_BINDING, OTHER_TIER = "NO BINDING", "OTHER TIER"
@@ -418,6 +420,26 @@ def wing_tokens() -> tuple[list[dict] | None, str]:
     return [dict(r) for r in rows], ""
 
 
+def trust_domain(paths: list[Path] | None = None) -> tuple[str, bool]:
+    """(nos_trust_domain as resolved, known). Unknown while instance_name and
+    tenant_domain are both still defaults: two such estates share every URI."""
+    names = ("nos_trust_domain", "instance_name", "tenant_domain")
+    got, base = resolved(names, paths), default_config()
+    known = bool(got["nos_trust_domain"]) and any(got[n] != base.get(n) for n in names[1:])
+    return str(got["nos_trust_domain"] or base.get("nos_trust_domain")), known
+
+
+def actor_rows() -> list[dict]:
+    """Each channel's spelling, its principal (None = UNMAPPED) and the URI."""
+    domain, _ = trust_domain()
+    rows = []
+    for channel, spelling in actor_spellings():
+        p = canonical_actor(spelling)
+        rows.append({"channel": channel, "spelling": spelling, "principal": p,
+                     "uri": spiffe_id(p, domain) if p and "{{" not in domain else None})
+    return rows
+
+
 def main() -> int:
     roster, merged = declared_roster()
     secrets = _yaml(SECRETS)
@@ -511,10 +533,9 @@ def main() -> int:
     else:
         live_agents = {p.parent.name for p in
                        (REPO / "files/anatomy/agents").glob("*/agent.yml")}
-        # Names that are not agent profiles at all — a daemon, the playbook's
-        # own token, the cortex door. Their absence from files/anatomy/agents
-        # is correct, not orphanhood.
-        non_agents = {"ansible-provisioned", "cortex-executor", "openclaw"}
+        # Roster actors that are not agent profiles (nos_actors: organs, doors,
+        # openclaw). Their absence from files/anatomy/agents is correct, not orphanhood.
+        non_agents = set(actors()) - live_agents
         print(f"wing api_tokens ({len(tokens)}):")
         for t in tokens:
             flags = []
@@ -545,6 +566,18 @@ def main() -> int:
                       "row exists — the grant is unmintable until provisioned")
         print("  note: deactivating a row is a WRITE and belongs to the "
               "operator — provision-token.php --deactivate is the machinery")
+
+    domain, known = trust_domain()
+    print(f"actors ({len(actors())} in the roster; trust domain "
+          + (domain if known else f"{UNKNOWN} — {domain}: instance_name and tenant_domain are "
+             "still defaults, so two default estates share every URI") + "):")
+    for r in actor_rows():
+        if r["principal"]:
+            print(f"  {r['channel']:<17} {r['spelling']:<24} {r['principal']:<28} {r['uri'] or UNKNOWN}")
+        elif r["spelling"] in PERSONS:
+            print(f"  {r['channel']:<17} {r['spelling']:<24} person — outside the roster")
+        else:
+            print(f"! {r['channel']:<17} {r['spelling']:<24} UNMAPPED — no roster actor (nos_actors)")
 
     # The machine rosters are declared elsewhere on purpose; count them so
     # this report names every identity channel, without re-typing them.
