@@ -14,10 +14,14 @@ consumers:   # aud .../organ/wing; dual-accept until wing_delegation_required; n
     code: [files/anatomy/wing/app/Security/EndUser.php]
   - organ: medulla
     code: [files/anatomy/thalamus/medulla/src/pulse_reads.rs]   # Wing's reads behind the Caddy seam
+  - organ: keap                      # aud .../organ/keap; inert until a door renders KEAP_DELEGATION_JWKS
+    repo: knowledge-explorer-and-preserver
+    code: [server/identity.ts]
 gates:
   producer: tests/anatomy/test_bone_delegation_mint.py
   wing: tests/anatomy/test_wing_delegation_token.py
   medulla: files/anatomy/thalamus/medulla/tests/pulse_reads.rs
+  keap: "knowledge-explorer-and-preserver server/identity-delegation.test.ts"   # chronos-keap.yml's cross-repo form
 
 # ── 1. The token ─────────────────────────────────────────────────────────────
 # Claim names: draft-ietf-oauth-transaction-tokens-11 (txn, sub, scope, tctx, aud, iss,
