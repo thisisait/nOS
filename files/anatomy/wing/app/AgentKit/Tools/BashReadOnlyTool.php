@@ -81,10 +81,17 @@ final class BashReadOnlyTool implements ToolInterface
         'cat-file', 'shortlog', 'describe', 'rev-list', 'merge-base', 'name-rev',
     ];
 
-    /** Under $HOME: what holds the estate's bearers and keys. Resolved, symlinks followed. */
-    private const SECRET_DIRS = ['.nos', '.ssh', '.gnupg'];
+    /**
+     * Under $HOME (or absolute): what holds the estate's bearers and keys. Resolved, symlinks followed.
+     * The launchd plists and systemd env files carry every daemon's secrets (review 2026-12-11).
+     */
+    private const SECRET_DIRS = ['.nos', '.ssh', '.gnupg', 'Library/LaunchAgents', '.config/systemd/user', '/etc/nos'];
     /** Inside a SECRET_DIRS entry and still readable: the estate checkout agents work from. */
     private const SECRET_DIR_EXCEPTIONS = ['.nos/estate'];
+    /** ...except its gitignored secrets at the checkout root, and any *.env in it (global_password_prefix lives there). */
+    private const ESTATE_SECRET_FILES = ['config.yml', 'credentials.yml', '.credentials.yml'];
+    /** What grep/rg skip on every search, so a recursive search never opens the files above. */
+    private const SEARCH_EXCLUDES = ['config.yml', 'credentials.yml', '.credentials.yml', '*.env'];
 
     private const MAX_OUTPUT_BYTES = 8192;
     private const MAX_RUNTIME_SECONDS = 30;
@@ -348,6 +355,12 @@ final class BashReadOnlyTool implements ToolInterface
      */
     private function spawnArgvEnv(string $verb, array $args, array $env): array
     {
+        // Leading, so BSD grep reads them as options; a user --include/--glob naming these is refused in guardArgs().
+        // ponytail: by base name, so a tracked tests/config.yml is skipped too; `git grep` searches it.
+        if ($verb === 'grep' || $verb === 'rg') {
+            $flag = $verb === 'grep' ? '--exclude=' : '--glob=!';
+            return [array_merge([$verb], array_map(static fn (string $x) => $flag . $x, self::SEARCH_EXCLUDES), $args), $env];
+        }
         if ($verb !== 'git') {
             return [array_merge([$verb], $args), $env];
         }
@@ -373,7 +386,8 @@ final class BashReadOnlyTool implements ToolInterface
         }
         $secrets = $allowed = [];
         foreach (self::SECRET_DIRS as $d) {
-            $secrets[] = realpath($home . '/' . $d) ?: $home . '/' . $d;
+            $p = str_starts_with($d, '/') ? $d : $home . '/' . $d;
+            array_push($secrets, $p, realpath($p) ?: $p); // both spellings: /etc is /private/etc on macOS
         }
         foreach (self::SECRET_DIR_EXCEPTIONS as $d) {
             $allowed[] = realpath($home . '/' . $d) ?: $home . '/' . $d;
@@ -396,16 +410,58 @@ final class BashReadOnlyTool implements ToolInterface
             $abs = str_starts_with($a, '/') ? $a : $cwd . '/' . $a;
             $real = realpath($abs);
             if ($real === false) {
+                // Not there (yet): an absolute path is still judged by its spelling, so /etc/nos/x reads
+                // as refused rather than "no such file". Relative args are patterns as often as paths.
+                if (str_starts_with($a, '/')) {
+                    foreach ($secrets as $s) {
+                        if ($inside($abs, $s)) {
+                            return "args[{$i}] reaches {$s}, which holds the estate's secrets; agents do not read it";
+                        }
+                    }
+                }
                 continue;
             }
             foreach ($allowed as $ok) {
                 if ($inside($real, $ok)) {
+                    if (in_array(substr($real, strlen($ok) + 1), self::ESTATE_SECRET_FILES, true) || str_ends_with($real, '.env')) {
+                        return "args[{$i}] is {$real}, the estate's gitignored secrets; agents do not read it";
+                    }
                     continue 2;
                 }
             }
             foreach ($secrets as $s) {
                 if ($inside($real, $s) || ($recursive && str_starts_with($s, rtrim($real, '/') . '/'))) {
                     return "args[{$i}] reaches {$s}, which holds the estate's secrets; agents do not read it";
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A grep --include or rg -g/--glob/--iglob that would select a SEARCH_EXCLUDES file: GNU grep and rg let
+     * the later glob win over the excludes spawnArgvEnv() puts first.
+     *
+     * @param array<int, string> $args
+     */
+    private function reIncludeRefusal(string $verb, array $args): ?string
+    {
+        $opts = ['grep' => ['--include'], 'rg' => ['-g', '--glob', '--iglob']][$verb] ?? [];
+        foreach ($args as $i => $a) {
+            foreach ($opts as $o) {
+                $glob = match (true) {
+                    $a === $o => $args[$i + 1] ?? '',
+                    str_starts_with($a, $o . '=') => substr($a, strlen($o) + 1),
+                    $o === '-g' && str_starts_with($a, '-g') => substr($a, 2),
+                    default => null,
+                };
+                if ($glob === null || str_starts_with($glob, '!')) {
+                    continue;
+                }
+                foreach (['config.yml', 'credentials.yml', '.credentials.yml', 'x.env'] as $name) {
+                    if (fnmatch($glob, $name, FNM_CASEFOLD)) {
+                        return "{$verb}: arg #{$i} selects {$name}, the estate's gitignored secrets; narrow the glob";
+                    }
                 }
             }
         }
@@ -454,6 +510,10 @@ final class BashReadOnlyTool implements ToolInterface
         if ($secretRefusal !== null) {
             return $secretRefusal;
         }
+        $reInclude = $this->reIncludeRefusal($verb, $args);
+        if ($reInclude !== null) {
+            return $reInclude;
+        }
         if ($verb === 'rg') {
             foreach ($args as $i => $a) {
                 foreach (['--pre', '--pre-glob', '-L', '--follow'] as $bad) {
@@ -496,6 +556,11 @@ final class BashReadOnlyTool implements ToolInterface
                     . implode(', ', self::GIT_READ_SUBCOMMANDS);
             }
             foreach ($args as $i => $a) {
+                // --no-index reads any file or tree off the index (`git diff --no-index ~ /dev/null`), and
+                // --no-exclude-standard makes `git grep --untracked` open the gitignored secrets.
+                if ($a === '--no-index' || $a === '--no-exclude-standard') {
+                    return "git: arg #{$i} '{$a}' reads files git does not track; refused";
+                }
                 foreach (['--output', '--ext-diff', '--textconv', '-O', '--open-files-in-pager', '--exec'] as $bad) {
                     if ($a === $bad || str_starts_with($a, $bad . '=') || ($bad === '-O' && str_starts_with($a, '-O'))) {
                         return "git: arg #{$i} '{$bad}' writes a file or runs a program; refused";

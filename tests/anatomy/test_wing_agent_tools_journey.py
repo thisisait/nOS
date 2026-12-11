@@ -240,6 +240,12 @@ def results(tmp_path_factory):
     # A repo-local fsmonitor, as a mounted or cloned repo can carry: git status must not run it.
     git("config", "core.fsmonitor", f"touch {marker}")
     (repo / "secret-link").symlink_to(home / ".nos/secrets.yml")
+    # Review 2026-12-11: the daemons' plists and env files, and the estate's gitignored secrets.
+    for rel in ("Library/LaunchAgents/eu.thisisait.nos.wing.plist", ".config/systemd/user/wing.env",
+                ".nos/estate/config.yml", ".nos/estate/credentials.yml", ".nos/estate/.credentials.yml",
+                ".nos/estate/local.env"):
+        (home / rel).parent.mkdir(parents=True, exist_ok=True)
+        (home / rel).write_text("wing_api_token: not-a-real-token\n")
     cases = {
         "global_config": {"verb": "git", "args": ["config", "--global", "core.fsmonitor", f"touch {marker}"]},
         "status": {"verb": "git", "args": ["status", "--short"]},
@@ -254,6 +260,19 @@ def results(tmp_path_factory):
         "cat_secrets": {"verb": "cat", "args": [str(home / ".nos/secrets.yml")]},
         "cat_secrets_tilde": {"verb": "grep", "args": ["token", "-r", str(home / ".nos")]},
         "cat_link": {"verb": "cat", "args": ["secret-link"]},
+        "cat_launch_agent": {"verb": "cat", "args": [str(home / "Library/LaunchAgents/eu.thisisait.nos.wing.plist")]},
+        "cat_systemd_env": {"verb": "cat", "args": [str(home / ".config/systemd/user/wing.env")]},
+        "cat_etc_nos": {"verb": "cat", "args": ["/etc/nos/wing.env"]},
+        "cat_estate_config": {"verb": "cat", "args": ["config.yml"]},
+        "cat_estate_credentials": {"verb": "head", "args": [str(repo / "credentials.yml")]},
+        "cat_estate_dot_credentials": {"verb": "cat", "args": [".credentials.yml"]},
+        "cat_estate_env": {"verb": "cat", "args": ["local.env"]},
+        "grep_r_estate": {"verb": "grep", "args": ["-r", "token", "."]},
+        "grep_include_yml": {"verb": "grep", "args": ["-r", "--include=*.yml", "token", "."]},
+        "rg_no_ignore": {"verb": "rg", "args": ["--no-ignore", "--hidden", "token", "."]},
+        "rg_glob_yml": {"verb": "rg", "args": ["-g", "*.yml", "--no-ignore", "token", "."]},
+        "git_grep_untracked": {"verb": "git", "args": ["grep", "--untracked", "--no-exclude-standard", "token"]},
+        "git_diff_no_index": {"verb": "git", "args": ["diff", "--no-index", "/dev/null", "config.yml"]},
     }
     (tmp / "cases.json").write_text(json.dumps(cases))
     (tmp / "h.php").write_text(READ_TOOL_HARNESS)
@@ -283,6 +302,16 @@ def test_the_estate_secrets_are_not_readable(results):
     out = results["out"]
     for case in ("cat_secrets", "cat_secrets_tilde", "cat_link", "dash_c_secrets"):
         assert out[case]["error"] and "not-a-real-token" not in out[case]["content"], (case, out[case])
+    # Review 2026-12-11: refused by name, not merely unread (cat of a missing /etc/nos file is an error too).
+    for case in ("cat_launch_agent", "cat_systemd_env", "cat_etc_nos", "cat_estate_config", "cat_estate_credentials",
+                 "cat_estate_dot_credentials", "cat_estate_env", "grep_include_yml", "rg_glob_yml",
+                 "git_grep_untracked", "git_diff_no_index"):
+        said = ("agents do not read it", "narrow the glob", "git does not track")
+        assert out[case]["error"] and any(w in out[case]["content"] for w in said), (case, out[case])
+        assert "not-a-real-token" not in out[case]["content"], (case, out[case])
+    # A recursive search of the checkout skips them: the search runs, the secrets are not in it.
+    for case in ("grep_r_estate", "rg_no_ignore"):
+        assert "not-a-real-token" not in out[case]["content"], (case, out[case])
 
 
 def test_reading_the_repo_still_works(results):
