@@ -149,6 +149,7 @@ final class ClaudeCliAdapter implements LLMClientInterface
             // backend can be a binding instead of a new adapter. The token is
             // function-local here and in run()'s merged env for the child's
             // lifetime; never logged, never in argv (argv is visible to `ps`).
+            // childEnv() does not carry ANTHROPIC_*, so only a binding sets them.
             $envOverride['ANTHROPIC_BASE_URL'] = $this->binding->baseUrl;
             $envOverride['ANTHROPIC_AUTH_TOKEN'] = $this->binding->authToken;
             $envOverride['ANTHROPIC_MODEL'] = $this->binding->modelId;
@@ -275,17 +276,15 @@ final class ClaudeCliAdapter implements LLMClientInterface
      * language with a better answer available.
      *
      * @param list<string>          $argv
-     * @param array<string,string>  $envOverride merged over the inherited env —
-     *        proc_open's env argument REPLACES the environment wholesale, and the
-     *        CLI needs HOME (its config + the operator's session) and PATH, so a
-     *        bare override array would break auth in a way that reads as a model
-     *        error.
+     * @param array<string,string>  $envOverride merged over childEnv(), never
+     *        over getenv(): Wing's env holds the IdP admin token and the event
+     *        HMAC key, and the CLI runs bypassPermissions.
      * @return array{0:int,1:string,2:string}
      */
     private function run(array $argv, array $envOverride = []): array
     {
         $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $env = $envOverride === [] ? null : array_merge(getenv(), $envOverride);
+        $env = array_merge($this->childEnv(), $envOverride);
         $proc = proc_open($argv, $descriptors, $pipes, null, $env);
         if (!is_resource($proc)) {
             throw new LLMTransientError("could not start '{$this->binary}'");
@@ -326,4 +325,37 @@ final class ClaudeCliAdapter implements LLMClientInterface
 
         return [(int) ($status['exitcode'] ?? 0), $stdout, $stderr];
     }
+
+    /**
+     * What the CLI child may see: an allow-list, shaped like
+     * BashReadOnlyTool::minimalEnv. The credentials here are the agent's own
+     * (agents_env_keep's set); WING_API_TOKEN is the agent's row or absent,
+     * never the operator's (claude-as-agent.sh.j2 applies the same rule).
+     * Gate: tests/anatomy/test_wing_claude_child_env.py.
+     *
+     * @return array<string,string>
+     */
+    private function childEnv(): array
+    {
+        $env = [];
+        foreach (self::CHILD_ENV as $name) {
+            $value = getenv($name);
+            if (is_string($value) && $value !== '') {
+                $env[$name] = $value;
+            }
+        }
+        $env['PATH'] ??= '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin';
+        if (isset($env['NOS_AGENT_WING_TOKEN'])) {
+            $env['WING_API_TOKEN'] = $env['NOS_AGENT_WING_TOKEN'];
+        }
+        return $env;
+    }
+
+    /** Process basics, then the agent-scoped names sudo's env_keep carries. */
+    private const CHILD_ENV = [
+        'PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR', 'USER', 'LOGNAME',
+        'WING_API_URL', 'NOS_AGENT_WING_TOKEN', 'NOS_AUTHENTIK_TOKEN', 'NOS_RUN_ID',
+        'NOS_AGENT_NAME', 'KEAP_AGENT_TOKEN_RO', 'BONE_API_URL', 'KEAP_API_URL',
+        'NOS_MIGRATION_SERVICE', 'NOS_MIGRATION_RECIPE_ID', 'NOS_TRIGGERED_BY',
+    ];
 }
