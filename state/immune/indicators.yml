@@ -17,6 +17,18 @@ indicators:
     tolerance: graph daemons, manifest host_programs, rendered compose, config.yml habitat_processes
     verdicts: none
     definition: none
+  signing-keys-status:
+    source: tools/signing-keys-status.py
+    kind: sentinel
+    antigen: a pinned signing key this host cannot reach, or a hardware key in the agent nothing pins
+    receptor: ssh-add -L on the Secretive agent socket or SSH_AUTH_SOCK, and the repo's tracked *.allowed_signers (read-only)
+    effector: report
+    signal: none (read on demand; operator-signed-land and chronos-release-trust-v2 read it)
+    heartbeat: none (read on demand)
+    lifespan: none
+    tolerance: a pin not held on a host that does not sign is reported, not red; a key of unknown origin is said, not judged
+    verdicts: none
+    definition: none
   crypto-status:
     source: tools/crypto-status.py
     kind: sentinel

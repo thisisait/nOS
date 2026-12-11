@@ -4,7 +4,7 @@
   "doctrine": "docs/archive/nos-anatomy-graph.md",
   "layer_basis": "longest path over the service projection of the dependency edges: every service→service data edge, plus the SSO chain service:authentik → authentik:<slug> → service:<x> collapsed onto its endpoints (an authentik:<slug> is an object inside Authentik, not an actor). height = longest path to a leaf; L2 = no dependents, L1 = has dependents and upstreams, L0 = has dependents and no upstreams.",
   "counts": {
-    "nodes": 638,
+    "nodes": 639,
     "edges": 595,
     "nodes_pulse": 56,
     "nodes_judge": 5,
@@ -27,7 +27,7 @@
     "nodes_agent": 17,
     "nodes_tasktype": 9,
     "nodes_skill": 16,
-    "nodes_reader": 77,
+    "nodes_reader": 78,
     "nodes_effector": 135,
     "nodes_article": 28,
     "nodes_organ_system": 13,
@@ -4170,6 +4170,13 @@
       "title": "What nOS offers: every manifest service, its resolved install flag (null when Jinja/undeclared) and hub_card description; Iris's estate_services catalogue. Exit 0; unreadable sources in `unknown`.",
       "anchor": "02.02.04",
       "description": "Reader tools/services-status.py: What nOS offers: every manifest service, its resolved install flag (null when Jinja/undeclared) and hub_card description; Iris's estate_services catalogue. Exit 0; unreadable sources in `unknown`."
+    },
+    "reader:signing-keys-status": {
+      "kind": "reader",
+      "source": "tools/signing-keys-status.py",
+      "title": "Which signing keys this host's agent holds (Secretive's Secure Enclave socket on macOS, else $SSH_AUTH_SOCK, so a forwarded agent on the DGX), where each lives (secure-enclave / fido2 / unknown), and which tracked `*.allowed_signers` line pins it; a pin not held here is said, an unreadable agent is UNKNOWN. Never sees a private key.",
+      "anchor": "02.02.04",
+      "description": "Reader tools/signing-keys-status.py: Which signing keys this host's agent holds (Secretive's Secure Enclave socket on macOS, else $SSH_AUTH_SOCK, so a forwarded agent on the DGX), where each lives (secure-enclave / fido2 / unknown), and which tracked `*.allowed_signers` line pins it; a pin not held here is said, an unreadable agent is UNKNOWN. Never sees a private key."
     },
     "reader:skill-status": {
       "kind": "reader",

@@ -11,7 +11,7 @@
     "organ system": 13,
     "organism": 0,
     "habitat": 9,
-    "sense": 95,
+    "sense": 96,
     "limb": 142,
     "memory": 55,
     "law": 57,
@@ -1750,6 +1750,10 @@
       "kind": "reader"
     },
     "reader:services-status": {
+      "level": "sense",
+      "kind": "reader"
+    },
+    "reader:signing-keys-status": {
       "level": "sense",
       "kind": "reader"
     },

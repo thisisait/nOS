@@ -26,7 +26,7 @@ schema:
     - { key: slug,        label: "Slug",       kind: text,   role: dimension, required: true, concept: identity.slug }
     - { key: occurred_at, label: "Fired on",   kind: date,   role: dimension, required: true, concept: time.occurred_at }
     - { key: cell,        label: "Cell",       kind: select, role: dimension, required: true, concept: prov.source,
-        options: ["undeclared-status", "crypto-status", "workload-digest-status", "santa-status", "session-trace-status",
+        options: ["undeclared-status", "signing-keys-status", "crypto-status", "workload-digest-status", "santa-status", "session-trace-status",
                   "symbiont-status", "advisory-status", "net-raw-status", "host-patch-status", "converge-status", "identity-status",
                   "rbac-status", "septum-status", "openhuman-status", "tailscale-status", "clamav",
                   "advisory-patrol:nightly", "advisory-patrol:image-sbom", "authentik-tofu-drift:tofu-drift-plan",

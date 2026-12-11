@@ -925,6 +925,9 @@ apps_skip: []
 # The headless draft (apps/openhuman.yml.draft) reads it too and is declined while
 # false; promoting the draft must split it off (install_openhuman_core), not share it.
 install_openhuman: false
+# Secretive (macOS): signing keys in the Secure Enclave, Touch ID for every signature; a Linux host such as the
+# DGX signs through the Mac's agent forwarded over ssh -A. Installed once when absent (symbiont). Reader: tools/signing-keys-status.py
+install_secretive: false
 openhuman_provider: ollama        # ollama (local_only) | claude-code (the claude CLI login, privacy standard)
 openhuman_model: ""               # "" = ollama_small_model on ollama, `sonnet` on claude-code
 openhuman_register_mcp: true      # declare the nOS tables MCP server ([[mcp_client.servers]] in config.toml)

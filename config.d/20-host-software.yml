@@ -104,6 +104,8 @@ homebrew_symbiont_packages:
 # or removed by nOS: the vendor's updater owns them. `flag` = the switch that wants it.
 homebrew_symbiont_casks:
   - { name: openhuman, app: /Applications/OpenHuman.app, flag: install_openhuman }
+  # Secure Enclave SSH keys, Touch ID per signature: what signs chronos releases and the operator's land (row secretive-onboarding)
+  - { name: secretive, app: /Applications/Secretive.app, flag: install_secretive }
 
 # habitat (personal) — the machine owner's; installed only with install_personal_packages.
 homebrew_personal_packages:
