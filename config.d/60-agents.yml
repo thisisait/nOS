@@ -146,10 +146,10 @@ keap_port: 8091                                # loopback publish; also the Agen
 keap_roadmap_table_id: "2d498264-bc9a-4324-9935-489e5e4d92f3"
 
 # Seed a few illustrative demo data tables (Reading Log / Field Log / Home
-# Inventory, one per share scope) on a fresh install so the TableStore shows
-# real OLAP-shaped content, not an empty grid. Opt-in + once-only (a marker
-# file); the seed is idempotent. Set false to keep a pristine empty install.
-keap_seed_fixtures: true
+# Inventory, one per share scope) on a fresh install. A demo, never on a
+# lived-in estate: once KEAP accepts the seed through the proxy secret it writes
+# into real data, so it is OFF; set true in config.yml for a demo box. Once-only.
+keap_seed_fixtures: false
 
 # The label-printer BUSINESS fixture (w-fixture, docs/archive/idea/15-business-fixture.md)
 # — nine DataTables (EN 16931 party/tax/address/contact + machines, materials,

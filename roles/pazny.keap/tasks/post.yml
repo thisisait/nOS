@@ -53,7 +53,7 @@
   # "request did not come through the proxy". A broken DEMO must never fail the
   # converge (nor a from-blank) — the fix is KEAP-side (keap-seed-through-proxy).
   failed_when: false
-  when: keap_seed_fixtures | default(true) | bool
+  when: keap_seed_fixtures | default(false) | bool
 
 - name: "[pazny.keap] Warn if the demo seed did not succeed (grid stays empty)"
   ansible.builtin.debug:
@@ -63,7 +63,7 @@
       stay empty; this does NOT block the converge. Likely the proxy-secret gap —
       see dtt keap-seed-through-proxy. Real content (knowledge + fixtures) is unaffected.
   when:
-    - keap_seed_fixtures | default(true) | bool
+    - keap_seed_fixtures | default(false) | bool
     - _keap_seed is not skipped
     - (_keap_seed.rc | default(1)) != 0
 
@@ -77,7 +77,7 @@
     state: touch
     mode: '0644'
   when:
-    - keap_seed_fixtures | default(true) | bool
+    - keap_seed_fixtures | default(false) | bool
     - _keap_seed is not skipped
     - (_keap_seed.rc | default(1)) == 0
 
