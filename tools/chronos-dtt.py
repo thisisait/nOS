@@ -93,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--absorb", action="store_true", help="write and delete in live KEAP (otherwise a dry run)")
     p.add_argument("--self-check", action="store_true")
     p.add_argument("--watch", action="store_true", help="report chronos's lasting problems (exit 1), write nothing")
+    p.add_argument("--force", action="store_true", help="with --absorb: delete even more than a fifth of a table")
     args = p.parse_args(argv)
     if args.watch:
         return watch()
@@ -104,11 +105,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{CONTAINER} is not running — nothing to mirror", file=sys.stderr)
         return 0
     import keap_api  # type: ignore
-    plans = {t: plan(data[k], keap_rows(t)) for t, k in TABLES}
+    have = {t: keap_rows(t) for t, _ in TABLES}
+    plans = {t: plan(data[k], have[t]) for t, k in TABLES}
     for t, (writes, deletes) in plans.items():
         print(f"{t}: {len(writes)} to write, {len(deletes)} to delete{'' if args.absorb else '  (DRY)'}", file=sys.stderr)
     if not args.absorb:
         return 0
+    # An empty or truncated digest (a fresh chronos volume before a restore) would erase the mirror: refuse a run
+    # that deletes more than a fifth of a table unless --force says the operator means it (review 2026-12-11).
+    for t, (_, deletes) in plans.items():
+        held = len(have[t])
+        if deletes and len(deletes) > max(20, held // 5) and not args.force:
+            print(f"{t}: {len(deletes)} of {held} rows would be deleted; refused without --force", file=sys.stderr)
+            return 1
     # one refused row must not keep the rest, above all the deletes (erasures), from KEAP: go on, exit 1 at the end
     failed = 0
     def attempt(what: str, fn) -> None:

@@ -23,12 +23,11 @@ driver: libsql
 visibility: tier-managers
 client_scope: none
 anchors: []
-# Row projection (as party): each row becomes a knowledge object, keap-embed-sync embeds it, so Iris and Cortex
-# can search by meaning, not only by words.
-# The first sync embeds about 9,500 rows (2026-12-10) on the shared GPU; later ones a few dozen an hour.
+# One card, not row projection: KEAP v2.1.0 caps row projection at 500 rows (server/tables.ts ROW_OBJECT_CAP) and
+# 409s a re-sent rows graph above it, which would fail the next converge; this table holds ~9,500 (review 2026-12-11).
+# Search by meaning over stories waits for a KEAP that projects this many (row chronos-mirror-blockers).
 graph:
-  mode: rows
-  node: { idColumn: slug, labelColumn: title, kind: chronos-story }
+  mode: card
 schema:
   columns:
     - { key: slug,        label: "Slug",      kind: text,   role: dimension, required: true, concept: identity.slug }

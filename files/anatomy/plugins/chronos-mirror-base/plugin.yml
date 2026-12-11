@@ -34,6 +34,11 @@ pulse:
       command: "{{ playbook_dir }}/tools/chronos-dtt.py"
       args: ["--absorb"]
       schedule: "50 * * * *"
+      # Paused on first registration (review 2026-12-11): KEAP v2.1.0 keeps a deleted row's history and serves it,
+      # so an erasure in chronos would not reach the Art. 9 text in KEAP. The operator lifts it once KEAP purges
+      # history on delete (row chronos-mirror-blockers).
+      paused: true
+      paused_reason: "KEAP keeps a deleted row's history: erasure would not reach it (row chronos-mirror-blockers)"
       jitter_min: 5
       # the first run writes about 7,400 rows one by one; later ones a few dozen
       max_runtime_s: 1800

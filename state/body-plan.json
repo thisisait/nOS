@@ -18,7 +18,7 @@
     "reflex": 56,
     "heartbeat": 1,
     "internal": 83,
-    "edges": 471
+    "edges": 470
   },
   "nodes": {
     "agent:conductor": {
@@ -4018,11 +4018,6 @@
     {
       "from": "service:pulse",
       "to": "pulse:backup:backup-restore-drill",
-      "kind": "trigger"
-    },
-    {
-      "from": "service:pulse",
-      "to": "pulse:chronos-mirror:mirror",
       "kind": "trigger"
     },
     {

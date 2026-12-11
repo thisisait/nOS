@@ -213,6 +213,12 @@
     - install_keap | default(false) | bool
     - install_n8n | default(false) | bool
 
+# ── chronos mirror DataTables (contract chronos-keap) ─────────────────────────
+- name: "[pazny.keap] Seed the chronos mirror DataTables"
+  ansible.builtin.include_tasks: seed-chronos-tables.yml
+  when:
+    - install_keap | default(false) | bool
+
 # ── Maps & GIS: party-site (projected nightly into PostGIS by geo-base) ──────
 - name: "[pazny.keap] Seed geo DataTables (party-site)"
   ansible.builtin.include_tasks: seed-geo-tables.yml
