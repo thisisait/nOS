@@ -206,13 +206,15 @@ def _human_call(args: dict, base: str | None = None, headers: dict | None = None
         if st != 200:
             return out(st, d)
         rows = (d.get("data") or {}).get("rows") or []
-        cursor = (d.get("data") or {}).get("nextCursor")
-        while cursor:  # /rows caps a page at 500 — walk the cursor (keap_api.paged)
+        cursor, seen = (d.get("data") or {}).get("nextCursor"), set()
+        # keap_api.paged's walk, inline: the stdlib-only gate refuses the import. An empty page
+        # with a cursor is not the end; a failed page is an error, never a short list.
+        while cursor and cursor not in seen:
+            seen.add(cursor)
             st, d = call("GET", f"/api/tables/{t}/rows?limit=500&cursor={urllib.parse.quote(str(cursor))}")
-            page = (d.get("data") or {}).get("rows") or [] if st == 200 else []
-            if not page:
-                break
-            rows += page
+            if st != 200:
+                return out(st, d)
+            rows += (d.get("data") or {}).get("rows") or []
             cursor = (d.get("data") or {}).get("nextCursor")
         if verb == "get-row":
             if not rid:

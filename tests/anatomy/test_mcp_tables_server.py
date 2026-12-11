@@ -94,3 +94,64 @@ def test_a_read_only_caller_cannot_write_through_the_human_door(monkeypatch):
         monkeypatch.setenv("NOS_MCP_READ_ONLY", on)
         text, err = mod._call_keap({"verb": "patch-field", "table": "roadmap", "id": "x", "field": "f", "values": {"a": 1}})
         assert err and "read-only" in text, (on, text)
+
+
+def _mcp(monkeypatch, pages: dict):
+    """The server over a fake human door: pages[cursor or ''] = (status, rows, nextCursor)."""
+    import importlib.util
+    import io
+    import json
+    import urllib.error
+    import urllib.request
+    spec = importlib.util.spec_from_file_location("mcp_tables_server", SERVER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    seen = []
+
+    class _Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        cur = re.search(r"cursor=([^&]+)", req.full_url)
+        seen.append(cur.group(1) if cur else "")
+        assert len(seen) < 20, "the walk does not end"
+        st, rows, nxt = pages[seen[-1]]
+        body = json.dumps({"success": st == 200, "data": {"rows": rows, "nextCursor": nxt}}).encode()
+        if st != 200:
+            raise urllib.error.HTTPError(req.full_url, st, "x", {}, io.BytesIO(body))
+        return _Resp(body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return lambda **a: mod._human_call(a, base="http://keap", headers={}), seen
+
+
+def _row(i):
+    return {"id": f"r{i}", "values": {"slug": f"r{i}", "title": f"row {i}"}}
+
+
+def test_get_row_and_search_walk_every_page(monkeypatch):
+    """NF7: an empty page that still carries a cursor is not the end (keap_api.paged)."""
+    call, seen = _mcp(monkeypatch, {"": (200, [_row(1)], "a"), "a": (200, [], "b"),
+                                    "b": (200, [_row(2)], None)})
+    text, err = call(verb="get-row", table="t", id="r2")
+    assert not err and '"r2"' in text and seen == ["", "a", "b"], text
+    text, err = call(verb="search-rows", table="t", q="row 2")
+    assert not err and '"total": 1' in text, text
+
+
+def test_a_page_that_fails_mid_walk_is_an_error_not_a_miss(monkeypatch):
+    call, _ = _mcp(monkeypatch, {"": (200, [_row(1)], "a"), "a": (503, [], None)})
+    text, err = call(verb="get-row", table="t", id="r2")
+    assert err and text.startswith("HTTP 503"), f"a failed page read as 'no such row': {text}"
+
+
+def test_a_repeating_cursor_ends_the_walk(monkeypatch):
+    call, seen = _mcp(monkeypatch, {"": (200, [_row(1)], "a"), "a": (200, [_row(2)], "a")})
+    text, err = call(verb="get-row", table="t", id="r2")
+    assert not err and seen == ["", "a"], seen
