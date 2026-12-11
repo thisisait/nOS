@@ -56,7 +56,8 @@ sys.path.insert(0, str(REPO / "files" / "anatomy" / "bone"))
 @pytest.fixture(autouse=True)
 def _isolate_env():
     keys = ("WING_DB_PATH", "WING_AUDIT_CHAIN_ENABLED",
-            "WING_EVENTS_HMAC_SECRET", "WING_EVENTS_HMAC_SECRET_RETIRED")
+            "WING_EVENTS_HMAC_SECRET", "WING_EVENTS_HMAC_SECRET_RETIRED",
+            "WING_AUDIT_CHAIN_KEY_FILE")
     saved = {k: os.environ.get(k) for k in keys}
     yield
     for k, v in saved.items():
@@ -108,13 +109,20 @@ def _record_anchor(db: pathlib.Path, head: str) -> None:
         con.close()
 
 
-def _verify(db: pathlib.Path, secret: str, retired: str = "") -> subprocess.CompletedProcess:
+def _verify(db: pathlib.Path, secret: str, retired: str = "",
+            key_file: pathlib.Path | None = None, *args: str) -> subprocess.CompletedProcess:
+    return _wing_bin(VERIFY, [f"--db={db}", *args], secret, key_file, retired)
+
+
+def _wing_bin(script: pathlib.Path, args: list[str], secret: str,
+              key_file: pathlib.Path | None, retired: str = "") -> subprocess.CompletedProcess:
     env = dict(os.environ)
-    env["WING_DB_PATH"] = str(db)
     env["WING_EVENTS_HMAC_SECRET"] = secret
     env["WING_EVENTS_HMAC_SECRET_RETIRED"] = retired
-    return subprocess.run(["php", str(VERIFY), f"--db={db}"],
-                          capture_output=True, text=True, env=env)
+    env.pop("WING_AUDIT_CHAIN_KEY_FILE", None)
+    if key_file is not None:
+        env["WING_AUDIT_CHAIN_KEY_FILE"] = str(key_file)
+    return subprocess.run(["php", str(script), *args], capture_output=True, text=True, env=env)
 
 
 def _rotated_db(tmp_path) -> pathlib.Path:
@@ -217,3 +225,207 @@ def test_the_ring_is_ordered_current_first(tmp_path):
     assert data["ring"][0] == data["one"], "chainKeys() does not lead with the writer's key"
     # duplicates collapse — a retired list that repeats a value must not grow
     assert len(data["ring"]) == 2, f"ring did not dedupe: {len(data['ring'])} entries"
+
+
+# ── the re-key boundary (operator ruling 2026-12-11, A2) ────────────────────
+#
+# WING_AUDIT_CHAIN_KEY_FILE moves the writers to a key the ingest secret cannot
+# compute. The switch is one signed audit.chain_rekey row committing to the old
+# head. After it, legacy keys verify nothing and an anchor must carry a tag only
+# the file key can write. (d)-(f) are the forgeries that closes; on dev each
+# exits 0. The WORM trigger blocks the row_hash UPDATE, so every attack below
+# first drops it, as an offline attacker with plain file access can.
+
+FILE_KEY = hashlib.sha256(b"rotation-file-key").hexdigest()
+PURGE = WING / "bin" / "purge-events.php"
+BACKFILL = WING / "bin" / "backfill-event-chain.php"
+FIELDS = ["ts", "run_id", "type", "playbook", "play", "task", "role", "host",
+          "duration_ms", "changed", "result_json", "migration_id", "upgrade_id",
+          "patch_id", "coexist_svc", "source", "actor_id", "acted_at"]
+
+
+def _legacy_key(secret: str = OLD_SECRET) -> str:
+    return hmac.new(secret.encode(), CHAIN_LABEL, hashlib.sha256).hexdigest()
+
+
+def _key_id(key: str) -> str:
+    return hmac.new(key.encode(), b"nos-audit-chain-key-id-v1", hashlib.sha256).hexdigest()[:16]
+
+
+def _sign(key: str, prev: str, row: dict) -> str:
+    canon = json.dumps({f: row.get(f) for f in FIELDS}, separators=(",", ":"), ensure_ascii=False)
+    return hmac.new(key.encode(), (prev + canon).encode(), hashlib.sha256).hexdigest()
+
+
+def _rekeyed_db(tmp_path) -> tuple[pathlib.Path, pathlib.Path]:
+    """3 legacy rows, then 3 rows written with the key file: on this branch the
+    4th row is the boundary, on dev the env is ignored and all six are legacy."""
+    db = _fresh_db(tmp_path)
+    os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE", None)
+    _write_events(db, OLD_SECRET, 3, "legacy")
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY + "\n")
+    kf.chmod(0o600)
+    os.environ["WING_AUDIT_CHAIN_KEY_FILE"] = str(kf)
+    _write_events(db, OLD_SECRET, 3, "keyed")
+    os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE")
+    return db, kf
+
+
+def _attack(db: pathlib.Path, *statements: tuple) -> None:
+    con = sqlite3.connect(str(db))
+    try:
+        con.execute("DROP TRIGGER events_worm_update")
+        for sql, params in statements:
+            con.execute(sql, params)
+        con.commit()
+    finally:
+        con.close()
+
+
+def _rows(db: pathlib.Path) -> list[dict]:
+    con = sqlite3.connect(str(db))
+    con.row_factory = sqlite3.Row
+    try:
+        return [dict(r) for r in con.execute("SELECT * FROM events ORDER BY id")]
+    finally:
+        con.close()
+
+
+def test_the_worm_trigger_blocks_the_row_hash_update(tmp_path):
+    """Recorded for the commit: the trigger stops the edit, not an attacker who drops it."""
+    db, _kf = _rekeyed_db(tmp_path)
+    con = sqlite3.connect(str(db))
+    try:
+        with pytest.raises(sqlite3.Error):
+            con.execute("UPDATE events SET row_hash = NULL WHERE id = 5")
+    finally:
+        con.close()
+
+
+def test_history_resigned_with_the_legacy_key_breaks_at_the_boundary(tmp_path):
+    """(d) An ingest-secret holder rewrites rows 1-2, re-signs them, nulls the old
+    head and anchors its hash. The boundary row committed to that head."""
+    db, kf = _rekeyed_db(tmp_path)
+    rows, key, prev, edits = _rows(db), _legacy_key(), "nos-audit-chain-genesis-v1", []
+    for r in rows[:2]:
+        r["task"] = "FORGED"
+        h = _sign(key, prev, r)
+        edits.append(("UPDATE events SET task = ?, prev_hash = ?, row_hash = ? WHERE id = ?",
+                      (r["task"], prev, h, r["id"])))
+        prev = h
+    old_head = rows[2]["row_hash"]
+    _attack(db, *edits,
+            ("UPDATE events SET row_hash = NULL WHERE id = 3", ()),
+            ("INSERT INTO audit_chain_meta (k, v) VALUES (?, ?)", (f"chain_segment_anchor_{old_head}", old_head)))
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 2, f"re-signed history verified\n{result.stdout}\n{result.stderr}"
+
+
+def test_a_db_only_anchor_cannot_reopen_a_segment_after_the_boundary(tmp_path):
+    """(e) No key at all: null a post-boundary row, edit it, anchor its old hash."""
+    db, kf = _rekeyed_db(tmp_path)
+    victim = _rows(db)[-2]
+    _attack(db, ("UPDATE events SET row_hash = NULL, task = 'EDITED' WHERE id = ?", (victim["id"],)),
+            ("INSERT INTO audit_chain_meta (k, v) VALUES (?, ?)",
+             (f"chain_segment_anchor_{victim['row_hash']}", victim["row_hash"])))
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 2, f"an unkeyed anchor reopened the chain\n{result.stdout}\n{result.stderr}"
+
+
+@pytest.mark.parametrize("tagged", [False, True], ids=["forged-anchor", "keyed-anchor"])
+def test_a_legacy_signed_row_after_the_boundary_breaks(tmp_path, tagged):
+    """(f) A row signed with the ingest-derived key, behind an anchor at the head.
+    Even an anchor carrying a valid tag does not re-admit the legacy key."""
+    db, kf = _rekeyed_db(tmp_path)
+    head = _head_hash(db)
+    row = {"ts": "2026-12-11T23:00:00Z", "run_id": "forged", "type": "task_ok", "source": "test"}
+    stmts = [("INSERT INTO events (ts, run_id, type, source, prev_hash, row_hash) VALUES (?,?,?,?,?,?)",
+              (row["ts"], row["run_id"], row["type"], row["source"], head, _sign(_legacy_key(), head, row))),
+             ("INSERT INTO audit_chain_meta (k, v) VALUES (?, ?)", (f"chain_segment_anchor_{head}", head))]
+    if tagged:
+        tag = hmac.new(FILE_KEY.encode(), f"nos-audit-anchor-v2:{head}".encode(), hashlib.sha256).hexdigest()
+        stmts.append(("INSERT INTO audit_chain_meta (k, v) VALUES (?, ?)", (f"chain_anchor_tag_{head}", tag)))
+    _attack(db, *stmts)
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 2, f"a legacy-signed row extended a re-keyed chain\n{result.stdout}\n{result.stderr}"
+
+
+def test_an_untouched_rekeyed_chain_verifies_and_names_its_boundary(tmp_path):
+    """(g) The counterweight: the honest chain is green, and says where it re-keyed."""
+    db, kf = _rekeyed_db(tmp_path)
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    out = json.loads(result.stdout)
+    assert out["boundary_id"] == 4 and out["tail_key_id"] == _key_id(FILE_KEY), out
+
+
+def test_a_chain_without_a_boundary_verifies_as_before(tmp_path):
+    """(g) No key file anywhere: the live shape today, unchanged."""
+    db = _fresh_db(tmp_path)
+    _write_events(db, OLD_SECRET, 3, "plain")
+    result = _verify(db, OLD_SECRET, "", None, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    out = json.loads(result.stdout)
+    assert out["boundary_id"] is None and out["tail_key_id"] == _key_id(_legacy_key()), out
+
+
+def test_a_posted_rekey_row_moves_nothing(tmp_path):
+    """audit.chain_rekey is a valid POST type; a row of that type the writer signs
+    for a caller is an ordinary row, before the boundary and after it."""
+    db = _fresh_db(tmp_path)
+    os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE", None)
+    _write_events(db, OLD_SECRET, 2, "legacy")
+    import clients.wing as W
+    fake = {"ts": "2026-12-11T00:00:00Z", "run_id": "x", "type": "audit.chain_rekey",
+            "result": {"to_key_id": _key_id(FILE_KEY), "old_head_id": 1}}
+    W.insert_event(fake)
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY)
+    kf.chmod(0o600)
+    os.environ["WING_AUDIT_CHAIN_KEY_FILE"] = str(kf)
+    _write_events(db, OLD_SECRET, 1, "keyed")
+    W.insert_event(fake)
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    assert json.loads(result.stdout)["boundary_id"] == 4, result.stdout
+
+
+def test_retention_purges_across_the_boundary_and_the_chain_still_verifies(tmp_path):
+    db = _fresh_db(tmp_path)
+    os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE", None)
+    os.environ.update(WING_DB_PATH=str(db), WING_EVENTS_HMAC_SECRET=OLD_SECRET, WING_AUDIT_CHAIN_ENABLED="1")
+    import clients.wing as W
+    for i in range(2):
+        W.insert_event({"ts": "2024-01-01T00:00:00Z", "run_id": "r", "type": "task_ok", "task": f"old{i}"})
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY)
+    kf.chmod(0o600)
+    os.environ["WING_AUDIT_CHAIN_KEY_FILE"] = str(kf)
+    W.insert_event({"ts": "2024-01-02T00:00:00Z", "run_id": "r", "type": "task_ok", "task": "old-keyed"})
+    for i in range(2):
+        W.insert_event({"ts": "2026-12-01T00:00:00Z", "run_id": "r", "type": "task_ok", "task": f"new{i}"})
+
+    blind = _wing_bin(PURGE, [f"--db={db}", "--older-than-days=365"], OLD_SECRET, None)
+    assert blind.returncode == 3, "a purge that cannot tag its anchor must refuse on a re-keyed chain"
+    p = _wing_bin(PURGE, [f"--db={db}", "--older-than-days=365"], OLD_SECRET, kf)
+    assert p.returncode == 0, p.stderr
+    assert [r["task"] for r in _rows(db)] == ["new0", "new1"], "the boundary row was not purged"
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    assert json.loads(result.stdout)["boundary_id"] == 3
+
+
+def test_a_chain_off_window_after_the_boundary_reopens_only_with_a_keyed_anchor(tmp_path):
+    db, kf = _rekeyed_db(tmp_path)
+    os.environ["WING_AUDIT_CHAIN_ENABLED"] = ""
+    import clients.wing as W
+    W.insert_event({"ts": "2026-12-11T01:00:00Z", "run_id": "r", "type": "task_ok", "task": "unsigned"})
+    blind = _wing_bin(BACKFILL, [f"--data-dir={db.parent}"], OLD_SECRET, None)
+    assert blind.returncode == 2, "an untagged anchor after the boundary would break the chain"
+    b = _wing_bin(BACKFILL, [f"--data-dir={db.parent}"], OLD_SECRET, kf)
+    assert b.returncode == 0, b.stderr
+    os.environ["WING_AUDIT_CHAIN_KEY_FILE"] = str(kf)
+    _write_events(db, OLD_SECRET, 1, "reopened")
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"

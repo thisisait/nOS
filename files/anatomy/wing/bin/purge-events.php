@@ -18,6 +18,8 @@ declare(strict_types=1);
  *   0 ok · 1 bad args · 3 DB error.
  */
 
+require __DIR__ . '/../app/Model/AuditChain.php';
+
 $db = null;
 $days = null;
 $dryRun = false;
@@ -122,6 +124,15 @@ if (!$hasMeta || !$hasRowHash || $chainInWindow === 0) {
     exit(0);
 }
 
+// After the re-key boundary (A2) the survivor anchor counts only with a tag,
+// which needs WING_AUDIT_CHAIN_KEY_FILE. Without it, delete nothing.
+$fileKey = \App\Model\AuditChain::fileKey();
+if ($fileKey === null && $sqlite->querySingle("SELECT v FROM audit_chain_meta WHERE k='chain_rekey_boundary_id'")) {
+    fwrite(STDERR, "REFUSED: the chain is re-keyed; the purge anchor needs WING_AUDIT_CHAIN_KEY_FILE to tag it\n");
+    $sqlite->close();
+    exit(3);
+}
+
 // Chain-aware re-anchor path: capture the survivor boundary (newest purged
 // row's hash), unlock the WORM DELETE guard, delete, record last_purged_hash so
 // the verifier accepts the survivor's prev_hash, reset the guard — one txn.
@@ -141,6 +152,10 @@ try {
         $ct = SQLite3::escapeString((string) $cutoff);
         $sqlite->exec("INSERT INTO audit_chain_meta (k,v) VALUES ('last_purged_hash','{$bh}') ON CONFLICT(k) DO UPDATE SET v='{$bh}'");
         $sqlite->exec("INSERT INTO audit_chain_meta (k,v) VALUES ('last_purged_cutoff','{$ct}') ON CONFLICT(k) DO UPDATE SET v='{$ct}'");
+        if ($fileKey !== null) {
+            $tag = \App\Model\AuditChain::anchorTag($fileKey, (string) $boundaryHash);
+            $sqlite->exec("INSERT INTO audit_chain_meta (k,v) VALUES ('last_purged_tag','{$tag}') ON CONFLICT(k) DO UPDATE SET v='{$tag}'");
+        }
     }
     $sqlite->exec("UPDATE audit_chain_meta SET v='0' WHERE k='purge_unlocked'");
     $sqlite->exec('COMMIT');

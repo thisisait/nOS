@@ -45,7 +45,15 @@ if (!is_file($db)) {
 // member must then verify every remaining row of the segment — so a key change
 // is possible only where a new segment is possible, i.e. at a recorded anchor.
 // Without that constraint a leaked retired key could re-sign a suffix.
-$keyRing = \App\Model\AuditChain::chainKeys();
+//
+// KEY APART (A2, 2026-12-11): the file key leads the ring, so the stale-tail
+// check below compares against it. It is NOT electable at a plain anchor: it
+// enters only at a signed audit.chain_rekey row that commits to the old head.
+// After that row the legacy keys verify nothing and only a tagged anchor
+// (AuditChain::anchorTag) may reopen a segment.
+$fileKey = \App\Model\AuditChain::fileKey();
+$legacyRing = \App\Model\AuditChain::chainKeys();
+$keyRing = $fileKey === null ? $legacyRing : array_merge([$fileKey], $legacyRing);
 if ($keyRing === []) {
     fwrite(STDERR, "WING_EVENTS_HMAC_SECRET not set\n");
     exit(3);
@@ -54,6 +62,40 @@ $key = $keyRing[0];
 
 $s = new SQLite3($db, SQLITE3_OPEN_READONLY);
 $s->enableExceptions(true);
+
+$boundaryMeta = $s->querySingle("SELECT v FROM audit_chain_meta WHERE k='chain_rekey_boundary_id'");
+$boundaryMeta = ($boundaryMeta === null || $boundaryMeta === '') ? null : (int) $boundaryMeta;
+if ($boundaryMeta !== null && $fileKey === null) {
+    fwrite(STDERR, "the chain was re-keyed at event {$boundaryMeta} but WING_AUDIT_CHAIN_KEY_FILE "
+        . "is not a usable key file here\n");
+    exit(3);
+}
+// Retention may have purged the boundary row itself; every survivor is then post-boundary.
+$minId = $s->querySingle('SELECT MIN(id) FROM events');
+$crossed = $boundaryMeta !== null && $minId !== null && (int) $minId > $boundaryMeta;
+$boundaryId = $crossed ? $boundaryMeta : null;
+if ($crossed) {
+    $key = $fileKey;
+}
+$keyedAnchors = [];
+if ($fileKey !== null) {
+    $tags = [];
+    $tr = $s->query("SELECT k, v FROM audit_chain_meta WHERE k LIKE 'chain_anchor_tag_%' OR k IN ('last_purged_hash','last_purged_tag')");
+    while ($t = $tr->fetchArray(SQLITE3_ASSOC)) {
+        $tags[(string) $t['k']] = (string) $t['v'];
+    }
+    if (isset($tags['last_purged_hash'], $tags['last_purged_tag'])) {
+        $tags['chain_anchor_tag_' . $tags['last_purged_hash']] = $tags['last_purged_tag'];
+    }
+    foreach ($tags as $k => $tag) {
+        if (str_starts_with($k, 'chain_anchor_tag_')) {
+            $h = substr($k, strlen('chain_anchor_tag_'));
+            if (hash_equals(\App\Model\AuditChain::anchorTag($fileKey, $h), $tag)) {
+                $keyedAnchors[$h] = true;
+            }
+        }
+    }
+}
 
 // Authorized segment-start hashes: GENESIS, every recorded re-enable anchor,
 // and the retention purge survivor boundary.
@@ -92,21 +134,48 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
     // ring was never consulted. Measured: the very first post-rotation row
     // failed as "content tampered". An anchor is the authorization to change
     // keys; whether a row happens to also start a segment is incidental.
-    $atAnchor = isset($anchors[(string) $row['prev_hash']]);
+    $atAnchor = $crossed
+        ? isset($keyedAnchors[(string) $row['prev_hash']])
+        : isset($anchors[(string) $row['prev_hash']]);
     if (!$segmentOpen) {                  // first chained row of a (possibly new) segment
         if (!$atAnchor) {
-            $break = ['id' => $row['id'], 'why' => 'segment start prev_hash neither genesis nor recorded anchor'];
+            $break = ['id' => $row['id'], 'why' => $crossed
+                ? 'segment start after the re-key boundary has no keyed anchor'
+                : 'segment start prev_hash neither genesis nor recorded anchor'];
             break;
         }
         $prev = (string) $row['prev_hash'];
         $segmentOpen = true;
     }
-    if ($atAnchor || $key === null) {
+    // The boundary: a rekey row the FILE key signs. A row of that type any
+    // other key signs (a POSTed one) is an ordinary row and moves nothing.
+    if (!$crossed && $fileKey !== null && $row['type'] === \App\Model\AuditChain::REKEY_TYPE
+        && hash_equals(\App\Model\AuditChain::rowHash((string) $prev, $row, $fileKey), (string) $row['row_hash'])) {
+        $r = json_decode((string) $row['result_json'], true);
+        $oldId = is_array($r) ? ($r['old_head_id'] ?? null) : null;
+        $oldHash = $oldId === null ? \App\Model\AuditChain::GENESIS
+            : $s->querySingle('SELECT row_hash FROM events WHERE id = ' . (int) $oldId);
+        $why = match (true) {
+            !is_array($r) || ($r['to_key_id'] ?? null) !== \App\Model\AuditChain::keyId($fileKey)
+                => 're-key row names another key',
+            ($r['old_head_hash'] ?? null) !== (string) $row['prev_hash'] || $oldHash !== $r['old_head_hash']
+                => 're-key row does not commit to the old head it chains onto',
+            $boundaryMeta !== (int) $row['id'] => 'meta chain_rekey_boundary_id disagrees with the signed re-key row',
+            default => null,
+        };
+        if ($why !== null) {
+            $break = ['id' => $row['id'], 'why' => $why];
+            break;
+        }
+        $crossed = true;
+        $boundaryId = (int) $row['id'];
+        $key = $fileKey;
+    } elseif (!$crossed && ($atAnchor || $key === null)) {
         // Elect the ring member that verifies THIS row. Between anchors the
         // elected key is the only one accepted, so a suffix re-signed with a
         // leaked retired key breaks at the row where the key changes.
         $elected = null;
-        foreach ($keyRing as $candidate) {
+        foreach ($legacyRing as $candidate) {
             $probe = \App\Model\AuditChain::rowHash((string) $prev, $row, $candidate);
             if (hash_equals($probe, (string) $row['row_hash'])) {
                 $elected = $candidate;
@@ -171,14 +240,24 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
         if ($verified) {
             $typeCoerced++;
         } else {
-            $break = ['id' => $row['id'], 'why' => 'row_hash mismatch (content tampered)'];
+            $legacySigned = false;
+            foreach ($crossed ? $legacyRing : [] as $candidate) {
+                $legacySigned = $legacySigned || hash_equals(
+                    \App\Model\AuditChain::rowHash((string) $prev, $row, $candidate), (string) $row['row_hash']);
+            }
+            $break = ['id' => $row['id'], 'why' => $legacySigned
+                ? 'legacy key after re-key boundary' : 'row_hash mismatch (content tampered)'];
             break;
         }
     }
     $prev = (string) $row['row_hash'];
     $checked++;
 }
+if ($break === null && $boundaryMeta !== null && !$crossed) {
+    $break = ['id' => $boundaryMeta, 'why' => 'meta records a re-key boundary no signed re-key row carries'];
+}
 $s->close();
+$tailKeyId = $checked > 0 ? \App\Model\AuditChain::keyId((string) $key) : null;
 
 // --write-verdict: cache the integrity verdict into audit_chain_meta so the
 // Wing header badge reads it cheaply (no per-render chain walk). Opt-in — the
@@ -216,7 +295,8 @@ if ($writeVerdict) {
 
 if ($break !== null) {
     if ($json) {
-        echo json_encode(['ok' => false, 'checked' => $checked, 'unsigned' => $skipped, 'first_break' => $break]) . "\n";
+        echo json_encode(['ok' => false, 'checked' => $checked, 'unsigned' => $skipped, 'first_break' => $break,
+                          'boundary_id' => $boundaryId, 'tail_key_id' => $tailKeyId]) . "\n";
     } else {
         fwrite(STDERR, "CHAIN-BROKEN at id={$break['id']}: {$break['why']}\n");
     }
@@ -266,7 +346,8 @@ if (!$tailIsCurrent) {
 if ($json) {
     echo json_encode(['ok' => true, 'checked' => $checked, 'unsigned' => $skipped,
                       'type_coerced' => $typeCoerced,
-                      'tail_key' => 'current']) . "\n";
+                      'tail_key' => 'current',
+                      'boundary_id' => $boundaryId, 'tail_key_id' => $tailKeyId]) . "\n";
 } else {
     echo "CHAIN-OK: {$checked} chained rows verified, {$skipped} unsigned rows "
         . "skipped"

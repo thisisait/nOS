@@ -40,6 +40,8 @@ declare(strict_types=1);
  * exit 2 — an acknowledgement that did not happen must not read as done.
  */
 
+require __DIR__ . '/../app/Model/AuditChain.php';
+
 const GENESIS = 'nos-audit-chain-genesis-v1';
 
 $dir = null;
@@ -63,6 +65,25 @@ if (!is_file($db)) {
 $s = new SQLite3($db, SQLITE3_OPEN_READWRITE);
 $s->busyTimeout(5000); // WAL is on-file; per-conn timeout prevents 'database is locked' under concurrent writers (scout HIGH 2026-07-15)
 $s->enableExceptions(true);
+
+// After the re-key boundary (A2) an anchor counts only with a tag, which only a
+// holder of WING_AUDIT_CHAIN_KEY_FILE can write. Without it, write nothing.
+$fileKey = \App\Model\AuditChain::fileKey();
+$rekeyed = (bool) $s->querySingle("SELECT v FROM audit_chain_meta WHERE k='chain_rekey_boundary_id'");
+$writeAnchor = function (string $h) use ($s, $fileKey, $rekeyed): void {
+    if ($rekeyed && $fileKey === null) {
+        fwrite(STDERR, "REFUSED: the chain is re-keyed; an anchor needs WING_AUDIT_CHAIN_KEY_FILE to tag it\n");
+        $s->close();
+        exit(2);
+    }
+    $e = SQLite3::escapeString($h);
+    $s->exec("INSERT OR IGNORE INTO audit_chain_meta (k,v) VALUES ('chain_segment_anchor_{$e}','{$e}')");
+    if ($fileKey !== null) {
+        $t = \App\Model\AuditChain::anchorTag($fileKey, $h);
+        $s->exec("INSERT INTO audit_chain_meta (k,v) VALUES ('chain_anchor_tag_{$e}','{$t}') "
+            . "ON CONFLICT(k) DO UPDATE SET v=excluded.v");
+    }
+};
 
 if ($ackBefore !== null) {
     // ── the late-acknowledgement mode (header §--acknowledge-gap-before) ──
@@ -107,8 +128,7 @@ if ($ackBefore !== null) {
                 GROUP_CONCAT(DISTINCT COALESCE(actor_id,'?')) AS actors
            FROM events WHERE id > {$before['id']} AND id < {$ackBefore}"
     )->fetchArray(SQLITE3_ASSOC);
-    $ah = SQLite3::escapeString((string) $before['row_hash']);
-    $s->exec("INSERT OR IGNORE INTO audit_chain_meta (k,v) VALUES ('chain_segment_anchor_{$ah}','{$ah}')");
+    $writeAnchor((string) $before['row_hash']);
     echo "acknowledged chain-off window: {$gap} unsigned row(s), ids "
         . ($before['id'] + 1) . "-" . ($ackBefore - 1)
         . " ({$meta['t0']} .. {$meta['t1']}; source(s) {$meta['sources']}; actor(s) {$meta['actors']})\n";
@@ -158,9 +178,9 @@ if ($have === $anchor) {
     $s->close();
     exit(0);
 }
+$writeAnchor($anchor);
 $ah = SQLite3::escapeString($anchor);
 $s->exec("INSERT INTO audit_chain_meta (k,v) VALUES ('chain_last_anchor','{$ah}') ON CONFLICT(k) DO UPDATE SET v='{$ah}'");
-$s->exec("INSERT OR IGNORE INTO audit_chain_meta (k,v) VALUES ('chain_segment_anchor_{$ah}','{$ah}')");
 echo "recorded chain segment anchor; rows inserted after this point are chained; now holds 0 rows to backfill\n";
 $s->close();
 exit(0);
