@@ -16,6 +16,9 @@
 # read (the RO token reads every table, OpenHuman memory too). A user reaches
 # KEAP AS THEMSELVES: the identity outpost socket (KEAP_IDENTITY_URL, below),
 # or a per-user Authentik token through keap-mcp-door (tools/mcp-tables-http.py).
+# keap-compose.env (every token) is root:root 0600 and KEAP's compose runs under
+# sudo. That only narrows the file: docker-group membership still equals root
+# on this host (any member can `docker inspect` the env or mount /etc).
 # =============================================================================
 set -euo pipefail
 
@@ -191,7 +194,7 @@ EOF
 fi
 # shellcheck disable=SC1091
 . /etc/nos/keap-compose.env
-chown root:nos-maintainers /etc/nos/keap-compose.env; chmod 0640 /etc/nos/keap-compose.env
+chown root:root /etc/nos/keap-compose.env; chmod 0600 /etc/nos/keap-compose.env   # compose runs as root (sudo)
 # Derived, always rewritten from the one source above — so a re-run also strips
 # the RO token and the proxy secret older runs left in keap.env / keap-rw.env.
 install -m 0640 -o root -g nos-users /dev/null /etc/nos/keap.env
@@ -660,14 +663,14 @@ systemctl daemon-reload; systemctl enable -q nos-keap-identity
 if [ "$ID_BOUNCE" = 1 ] || ! systemctl is-active -q nos-keap-identity; then systemctl restart nos-keap-identity; sleep 2; fi
 echo "identity outpost: $(systemctl is-active nos-keap-identity) — $(curl -s -o /dev/null -w '%{http_code}' -m 5 --unix-socket /run/nos-dgx/keap-identity.sock http://keap/api/tables || echo no-answer) on /api/tables as root"
 
-say "phase C — stack up, knowledge ingest, tables (as admin)"
+say "phase C — stack up (root: the env_file is root 0600), knowledge ingest, tables (as admin)"
+(cd / && docker compose -f /srv/nos-dgx/compose.yml up -d)
 # cd /: the operator inherits the caller's cwd, and when another maintainer ran
 # sudo that is a home the operator cannot stat — compose then fails validation.
 sudo -u "$OPERATOR" -H bash -c '
   set -e
   cd /
   . /etc/profile.d/nos.sh
-  docker compose -f /srv/nos-dgx/compose.yml up -d
   s=none
   for i in $(seq 1 60); do
     s=$(docker inspect -f "{{.State.Health.Status}}" iiab-keap-1 2>/dev/null || echo none)

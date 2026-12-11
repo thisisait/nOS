@@ -41,7 +41,7 @@ by hand — the next run overwrites it.
 | `/srv/nos` | runtime checkout of nOS (the `nos` CLI and tools run from here) |
 | `/srv/nos-dgx` | rendered recipe: `compose.yml`, `nginx/`, `www/`, `bin/`, `keap/{src,data}` |
 | `/srv/nos-seed.git` | bare, shared roadmap seed repo |
-| `/etc/nos/` | tokens (`keap.env` addresses for nos-users, `keap-rw.env` RW for maintainers, `keap-compose.env` all), the CA (`mkcert/`), `jupyterhub_config.py` |
+| `/etc/nos/` | tokens (`keap.env` addresses for nos-users, `keap-rw.env` RW for maintainers, `keap-compose.env` all, root 0600), the CA (`mkcert/`), `jupyterhub_config.py` |
 | `/opt/nos-dgx/` | root-owned runtimes: `jupyterhub/{venv,chp}`, `node` |
 | `/var/lib/nos-dgx/jupyterhub` | Hub state (db, cookie secret) |
 | `/usr/share/ollama/.ollama/models` | the models, shared |
@@ -63,7 +63,7 @@ by hand — the next run overwrites it.
 systemctl status nginx ollama jupyterhub
 docker ps                                          # the two stack containers, healthy?
 curl -s http://127.0.0.1:8091/api/health           # KEAP version + OK
-docker compose -f /srv/nos-dgx/compose.yml up -d   # (as a maintainer) re-apply the stack
+sudo docker compose -f /srv/nos-dgx/compose.yml up -d   # re-apply the stack (env_file is root 0600)
 ```
 
 A stack restart keeps all data: KEAP in `/srv/nos-dgx/keap/data`, Chat in the

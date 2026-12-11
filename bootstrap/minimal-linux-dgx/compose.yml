@@ -6,8 +6,8 @@
 # into for a token when the environment carries none. Members of nos-users get
 # the tokens from /etc/nos/*.env instead and never need the docker group.
 #
-# Bring up (as a member of nos-maintainers):
-#   docker compose -f /srv/nos-dgx/compose.yml up -d
+# Bring up (root: the env_file is root:root 0600):
+#   sudo docker compose -f /srv/nos-dgx/compose.yml up -d
 # =============================================================================
 name: iiab
 

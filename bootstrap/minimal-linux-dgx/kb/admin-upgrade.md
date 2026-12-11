@@ -23,8 +23,8 @@ Pinned in `setup-root.sh` (`KEAP_PIN=v1.44.0`, mirroring `keap_version` in nOS's
 ## Open WebUI (Chat)
 
 ```
-docker compose -f /srv/nos-dgx/compose.yml pull open-webui
-docker compose -f /srv/nos-dgx/compose.yml up -d open-webui
+sudo docker compose -f /srv/nos-dgx/compose.yml pull open-webui
+sudo docker compose -f /srv/nos-dgx/compose.yml up -d open-webui
 ```
 
 Accounts and chats live in the `open-webui` volume. Note: Open WebUI persists

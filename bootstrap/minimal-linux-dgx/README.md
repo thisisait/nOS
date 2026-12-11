@@ -117,7 +117,7 @@ formats it (DESTRUCTIVE, explicit opt-in); afterwards the label alone is enough.
 /opt/nos-dgx        jupyterhub/{venv,chp}, node, mcpo, backrest, nemoclaw/{nemoclaw.sh,run,install.log} — root-owned runtime
 /var/lib/nos-dgx    jupyterhub state (root 0700)
 /srv/nos-seed.git   bare, shared seed repo — every user clones it to ~/nos-seed
-/etc/nos/keap-compose.env   all tokens (root:nos-maintainers 0640) — compose env_file
+/etc/nos/keap-compose.env   all tokens (root:root 0600) — compose env_file; compose runs under sudo
 /etc/nos/keap.env           addresses + identity outpost, no token (root:nos-users 0640)
 /etc/nos/keap-rw.env        RW + capture token (root:nos-maintainers 0640)
 /etc/nos/mkcert             the local CA (CAROOT)
@@ -125,7 +125,7 @@ formats it (DESTRUCTIVE, explicit opt-in); afterwards the label alone is enough.
 ```
 
 Groups: `nos-users` (may log in to the web + read tables), `nos-maintainers`
-(RW token, compose, seed pushes). `docker` and `sudo` stay what they are —
+(RW token, seed pushes; KEAP compose is `sudo docker compose`). `docker` and `sudo` stay what they are —
 **`tester` is in neither**, by design.
 
 ## Phases
@@ -137,11 +137,11 @@ this tree staged.
 script's own directory is the source tree; it clones nos-keap at the pin and builds
 the image when missing, so a fresh box needs only Docker + this checkout.
 
-**C** (inside B, run as admin): `docker compose up -d`, knowledge ingest,
+**C** (inside B): `docker compose up -d` as root, then as admin knowledge ingest,
 `seed-tables.py` (roadmap + current-state). Re-run by hand any time:
 ```bash
 . /etc/profile.d/nos.sh
-docker compose -f /srv/nos-dgx/compose.yml up -d
+sudo docker compose -f /srv/nos-dgx/compose.yml up -d   # env_file is root 0600
 docker exec iiab-keap-1 node knowledge/ingest.mjs
 /srv/nos-dgx/bin/seed-tables.py
 ```
