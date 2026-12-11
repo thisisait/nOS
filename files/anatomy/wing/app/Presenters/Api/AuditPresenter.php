@@ -33,9 +33,11 @@ final class AuditPresenter extends BaseApiPresenter
     public function actionVerify(): void
     {
         $this->requireMethod('GET');
-        // Chain off (secret unset) → defined 200, mirrors the verify CLI's
+        // Chain off (no usable key) → defined 200, mirrors the verify CLI's
         // all-unsigned exit-0. Branch FIRST so a non-gov box never errors.
-        if (AuditChain::chainKey() === null) {
+        // A usable key is the chain key file or the ingest-derived one (A2):
+        // once the key lives apart, the ingest secret alone does not decide.
+        if ((AuditChain::fileKey() ?? AuditChain::chainKey()) === null) {
             $this->sendSuccess([
                 'chain' => 'off',
                 'ok' => true,
