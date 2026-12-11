@@ -234,14 +234,14 @@ def paged(fetch, rows_url: str, limit: int = 500, strict: bool = False) -> dict:
     `/rows` caps a page at 500 (limit=1000 is a 400). Readers that asked for one
     page saw a 508-row roadmap as 500 and roadmap-seed would re-insert the rest
     (2026-10-03). Returns the first response with ALL rows in data.rows, one per id.
-    Every page asks for order=stable (KEAP KF4: each row once; an older door
-    ignores it). The walk ends only on a null or absent nextCursor: an empty page
+    strict asks every page for order=stable (KEAP KF4: each row once; an older
+    door ignores it). The walk ends only on a null or absent nextCursor: an empty page
     can still carry one (the human door filters a page by grant after paging).
     strict: raises TruncatedTable on a full page from a door that lacks the
     `nextCursor` key (pre-KF2 KEAP), or on a cursor that repeats or passes the
     caps. Erasure and absorb use it.
     """
-    url = f"{rows_url}?limit={limit}&order=stable"
+    url = f"{rows_url}?limit={limit}" + ("&order=stable" if strict else "")
     first = fetch(url)
     data = first.get("data") or {}
     rows, cursor = list(data.get("rows") or []), data.get("nextCursor")

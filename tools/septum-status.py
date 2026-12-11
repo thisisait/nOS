@@ -123,7 +123,7 @@ def read_live(defs: dict) -> dict:
     from digest_absorb import proxy_header, read_rows, ro_token  # noqa: E402
     need = {"party"} | {n for n, d in defs.items() if walks(d.get("client_scope"))}
     hdr = {"Authorization": f"Bearer {ro_token()}", **proxy_header()}
-    rows = {t: read_rows(t, hdr, missing_ok=True) for t in sorted(need)}  # absent holds no one's rows
+    rows = {t: read_rows(t, hdr) for t in sorted(need)}
     rows["_visibility"] = {n: _live_visibility(n, hdr) for n in sorted(defs)}
     return rows
 
