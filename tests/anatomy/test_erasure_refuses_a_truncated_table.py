@@ -129,3 +129,30 @@ def test_absorb_read_walks_every_page(keap):
     assert len(digest_absorb.read_rows("t-fake")) == 503
     keap["pages"]["t-fake"] = [(499, None)]
     assert len(digest_absorb.read_rows("t-fake")) == 499
+
+
+# KEAP KF2: the door always carries `nextCursor` (null on the last page). strict
+# trusts a null cursor; only a full page from a door without the key is UNKNOWN.
+def _door(pages):
+    def fetch(url):
+        cur = re.search(r"cursor=(\d+)", url)
+        return {"data": pages[int(cur.group(1)) if cur else 0]}
+    return fetch
+
+
+def test_strict_trusts_a_full_last_page_with_a_null_cursor():
+    from keap_api import paged
+    out = paged(_door([{"rows": list(range(500)), "nextCursor": None}]), "/t/rows", strict=True)
+    assert len(out["data"]["rows"]) == 500
+
+
+def test_strict_refuses_a_full_page_from_a_door_without_the_key():
+    from keap_api import TruncatedTable, paged
+    with pytest.raises(TruncatedTable):
+        paged(_door([{"rows": list(range(500))}]), "/t/rows", strict=True)
+
+
+def test_strict_walks_two_pages_joined_by_a_cursor():
+    from keap_api import paged
+    pages = [{"rows": list(range(500)), "nextCursor": "1"}, {"rows": list(range(500, 503)), "nextCursor": None}]
+    assert paged(_door(pages), "/t/rows", strict=True)["data"]["rows"] == list(range(503))
