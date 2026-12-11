@@ -437,6 +437,17 @@ except Exception as _userstate_err:  # noqa: BLE001
     _USERSTATE_IMPORT_ERROR = str(_userstate_err)
 
 
+# ---- Delegation tokens (identity plan B2) — isolated deferred import ---------
+# A door's client_credentials JWT buys a <= 300 s Ed25519 token naming one person, one
+# audience and the door (contracts/delegation.yml); nothing consumes it yet.
+try:  # noqa: SIM105
+    import delegation as _nos_delegation  # type: ignore
+
+    app.include_router(_nos_delegation.router)
+except Exception as _delegation_err:  # noqa: BLE001
+    _DELEGATION_IMPORT_ERROR = str(_delegation_err)
+
+
 # ---- Agentic loop: the weakness reader — isolated deferred import ----------
 # ssot/doctrine/loop-contract.md build step 3. READ-ONLY: it reads
 # sources that already exist (the git working tree, the security remediation

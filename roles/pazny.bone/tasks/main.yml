@@ -181,7 +181,7 @@
   ansible.builtin.template:
     src: bone.plist.j2
     dest: "{{ ansible_facts['env']['HOME'] }}/Library/LaunchAgents/{{ bone_launchd_label }}.plist"
-    # 0600: plist embeds WING_EVENTS_HMAC_SECRET, BONE_VFS_TOKEN and the
+    # 0600: plist embeds WING_EVENTS_HMAC_SECRET, BONE_VFS_TOKEN, BONE_DELEGATION_SEED and the
     # three BONE_LOOP_* tokens (BONE_SECRET itself was dropped by SEC
     # L-BONE2 — see bone.plist.j2). Same threat model as the Wing plist —
     # peer processes / backup agents must not be able to read these.
@@ -357,6 +357,9 @@
           'NOS_MKCERT_ROOT_CA': _bone_mkcert_root_ca | default(''),
           'KEAP_AGENT_TOKEN_RO': keap_agent_token_ro | default(''),
           'CORTEX_AGENT_TOKEN_RO': cortex_ro_token | default(''),
+          'BONE_DELEGATION_SEED': bone_delegation_seed | default(''),
+          'NOS_TRUST_DOMAIN': nos_trust_domain | default(''),
+          'BONE_DELEGATION_GROUPS': authentik_default_groups | default([]) | map(attribute='name') | join(','),
           'INSTANCE_NAME': instance_name | default('nos'),
           'INSTANCE_TLD': tenant_domain | default('dev.local'),
           'PLAYBOOK_DIR': playbook_dir,

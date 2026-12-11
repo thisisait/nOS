@@ -61,6 +61,13 @@
         <key>WING_AUDIT_CHAIN_KEY_FILE</key>
         <string>{{ audit_chain_key_file }}</string>
 {% endif %}
+        <!-- Delegation tokens (B2, contracts/delegation.yml): the signing leaf, the trust domain, the RBAC groups a token may name. -->
+        <key>BONE_DELEGATION_SEED</key>
+        <string>{{ bone_delegation_seed | default('') }}</string>
+        <key>NOS_TRUST_DOMAIN</key>
+        <string>{{ nos_trust_domain | default('') }}</string>
+        <key>BONE_DELEGATION_GROUPS</key>
+        <string>{{ authentik_default_groups | default([]) | map(attribute='name') | join(',') }}</string>
         <key>INSTANCE_NAME</key>
         <string>{{ instance_name | default('nos') }}</string>
         <!-- Track F: Bone reads INSTANCE_TLD; resolved from tenant_domain -->

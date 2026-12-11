@@ -233,6 +233,8 @@ nos_actors:
   wing-halt: door               # operator break-glass
   wing-answer: door             # medulla answer relay
   wing-intents: door            # medulla intent door
+  receptor: door                # delegation door clients (B2, contracts/delegation.yml)
+  mcp-tables: door
   openclaw: agent
   devlog: agent
   cursor: agent                 # reserved external MCP agents (identity.md)
@@ -288,6 +290,13 @@ authentik_agent_scopes:
   - "nos:security:scan"          # trigger ad-hoc scan run (between scheduled batches)
   - "nos:pentest:execute"        # actually run the inspektor's attack probes (high blast radius)
   - "nos:devlog:write"           # publish/update devlog entries (WP REST via tools/devlog-post.py)
+  # B2: a door asks Bone for a delegation token to Wing or KEAP (bone/delegation.py). Bone also
+  # keeps a closed door table, so a client holding the scope is still no door.
+  - "nos:delegate:wing"
+  - "nos:delegate:keap"
+
+# Only the door clients below hold these: an agent never speaks for a person.
+authentik_delegation_scopes: ["nos:delegate:wing", "nos:delegate:keap"]
 
 # Default agents seeded into Authentik. Add custom agents by extending this
 # list in your local config.yml (Ansible vars_files merge appends).
@@ -311,7 +320,7 @@ authentik_agent_clients:
     slug: "nos-openclaw"
     client_id: "nos-openclaw"
     client_secret: "{{ nos_derived_secrets.agent_openclaw }}"
-    capabilities: "{{ authentik_agent_scopes }}"  # full operational
+    capabilities: "{{ authentik_agent_scopes | reject('in', authentik_delegation_scopes) | list }}"  # full operational, no door
 
   # The medulla runs intents Wing files (wing-apply-through-medulla): its own client, so Wing keeps read
   # scopes only. Secret GENERATED into custody (tasks/medulla-custody.yml), never derived, never secrets.yml.
@@ -428,7 +437,7 @@ authentik_agent_clients:
     # it can read findings, trigger scans, and push approvals. Wing bearer
     # token provisioned separately (conductor_wing_api_token) for the
     # pulse-run-agent.sh script that execs claude with this identity.
-    capabilities: "{{ authentik_agent_scopes }}"
+    capabilities: "{{ authentik_agent_scopes | reject('in', authentik_delegation_scopes) | list }}"
 
   - name: "nOS Surveyor"
     slug: "nos-surveyor"
@@ -457,6 +466,33 @@ authentik_agent_clients:
     # lands in wing.db with actor_id=agent:devlog via Bone HMAC events.
     capabilities:
       - "nos:devlog:write"
+
+  # ── Delegation doors (B2, contracts/delegation.yml) ─────────────────────
+  # Each asks Bone for a <= 300 s token naming the person it speaks for; client_id
+  # nos-<door> is the roster door (nos_actors). No caller is switched yet (B2-U4).
+  - name: "nOS Door Face"
+    slug: "nos-face-bff"
+    client_id: "nos-face-bff"
+    client_secret: "{{ nos_derived_secrets.door_face_bff }}"
+    capabilities: ["nos:delegate:wing", "nos:delegate:keap"]
+
+  - name: "nOS Door Thalamus"
+    slug: "nos-thalamus"
+    client_id: "nos-thalamus"
+    client_secret: "{{ nos_derived_secrets.door_thalamus }}"
+    capabilities: ["nos:delegate:wing", "nos:delegate:keap"]
+
+  - name: "nOS Door Receptor"
+    slug: "nos-receptor"
+    client_id: "nos-receptor"
+    client_secret: "{{ nos_derived_secrets.door_receptor }}"
+    capabilities: ["nos:delegate:keap"]
+
+  - name: "nOS Door MCP Tables"
+    slug: "nos-mcp-tables"
+    client_id: "nos-mcp-tables"
+    client_secret: "{{ nos_derived_secrets.door_mcp_tables }}"
+    capabilities: ["nos:delegate:keap"]
 
 # Hardcoded once Track B lands; flip if you want to fall back to BONE_SECRET
 # during the cutover (NOT recommended — both sides should agree on JWT only).

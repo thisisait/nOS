@@ -1,0 +1,52 @@
+{
+  "contract": "files/anatomy/contracts/delegation.yml",
+  "contract_version": 1,
+  "note": "FAKE test material: seed_leaf is a placeholder, never an estate leaf. Samples are RFC 7515 flattened JWS; join protected.payload.signature for the compact form.",
+  "seed_leaf": "FAKE_delegation_signing_leaf_for_tests_only",
+  "trust_domain": "nos.dev.local",
+  "verify_at": 1797000060,
+  "jwks": {
+    "keys": [
+      {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "xY4iO4UG-rkfXp9Mhz3F6sbZ94am2NWzQVw2iIEOIhU",
+        "kid": "0d012d1542e8ff08",
+        "alg": "EdDSA",
+        "use": "sig"
+      }
+    ]
+  },
+  "samples": {
+    "valid": {
+      "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6IjBkMDEyZDE1NDJlOGZmMDgiLCJ0eXAiOiJ0eG50b2tlbitqd3QifQ",
+      "payload": "eyJpc3MiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2JvbmUiLCJhdWQiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2tlYXAiLCJzdWIiOiJha2FkbWluIiwiYWN0Ijp7InN1YiI6InNwaWZmZTovL25vcy5kZXYubG9jYWwvZG9vci9mYWNlLWJmZiJ9LCJ0Y3R4Ijp7Imdyb3VwcyI6WyJub3MtYWRtaW5zIl19LCJzY29wZSI6ImtlYXAucmVhZCIsInR4biI6IkZBS0UtdHhuLTAwMDEiLCJpYXQiOjE3OTcwMDAwMDAsImV4cCI6MTc5NzAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibm9zX2RlbGVnIjoxfQ",
+      "signature": "p8ea3s-93M9qny0Vd5OW_AUAJZeVuzOO5RKWk1wwYRNPVpzXWJYo4-3jeqJgk5Uh20V7Ry-KKLYkEuYUgBhGBg",
+      "expect": "accept"
+    },
+    "wrong_aud": {
+      "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6IjBkMDEyZDE1NDJlOGZmMDgiLCJ0eXAiOiJ0eG50b2tlbitqd3QifQ",
+      "payload": "eyJpc3MiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2JvbmUiLCJhdWQiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL3dpbmciLCJzdWIiOiJha2FkbWluIiwiYWN0Ijp7InN1YiI6InNwaWZmZTovL25vcy5kZXYubG9jYWwvZG9vci9mYWNlLWJmZiJ9LCJ0Y3R4Ijp7Imdyb3VwcyI6WyJub3MtYWRtaW5zIl19LCJzY29wZSI6IndpbmcucmVhZCIsInR4biI6IkZBS0UtdHhuLTAwMDEiLCJpYXQiOjE3OTcwMDAwMDAsImV4cCI6MTc5NzAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibm9zX2RlbGVnIjoxfQ",
+      "signature": "O-Yj-Tl1EGEYquLkV41UHuILwSBjm_fLaAYlEVdruTY1WOwLNmPeCB2a8LBzs8TyODfIkH7E6HMJ1fzt9rU2BA",
+      "expect": "refuse"
+    },
+    "expired": {
+      "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6IjBkMDEyZDE1NDJlOGZmMDgiLCJ0eXAiOiJ0eG50b2tlbitqd3QifQ",
+      "payload": "eyJpc3MiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2JvbmUiLCJhdWQiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2tlYXAiLCJzdWIiOiJha2FkbWluIiwiYWN0Ijp7InN1YiI6InNwaWZmZTovL25vcy5kZXYubG9jYWwvZG9vci9mYWNlLWJmZiJ9LCJ0Y3R4Ijp7Imdyb3VwcyI6WyJub3MtYWRtaW5zIl19LCJzY29wZSI6ImtlYXAucmVhZCIsInR4biI6IkZBS0UtdHhuLTAwMDEiLCJpYXQiOjE3OTY5OTk2NjAsImV4cCI6MTc5Njk5OTk2MCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibm9zX2RlbGVnIjoxfQ",
+      "signature": "Ja9bKe633mTPqHNSVJ6jTYhIwlG4oR90IFgvLKcCUrKnGij6hymn0qlIdomzSiI5FdOx4MCzNAX7PbaESI67Bw",
+      "expect": "refuse"
+    },
+    "bad_sig": {
+      "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6IjBkMDEyZDE1NDJlOGZmMDgiLCJ0eXAiOiJ0eG50b2tlbitqd3QifQ",
+      "payload": "eyJpc3MiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2JvbmUiLCJhdWQiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2tlYXAiLCJzdWIiOiJha2FkbWluIiwiYWN0Ijp7InN1YiI6InNwaWZmZTovL25vcy5kZXYubG9jYWwvZG9vci9mYWNlLWJmZiJ9LCJ0Y3R4Ijp7Imdyb3VwcyI6WyJub3MtYWRtaW5zIl19LCJzY29wZSI6ImtlYXAucmVhZCIsInR4biI6IkZBS0UtdHhuLTAwMDEiLCJpYXQiOjE3OTcwMDAwMDAsImV4cCI6MTc5NzAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibm9zX2RlbGVnIjoxfQ",
+      "signature": "8FBhM3IhnCCauSXsyFzmWIQMpUhOE-oAqOSk733EalmfWlYM7j9SciqXGLpne5BQTA2a6Buyepfo9RYYd2OjAQ",
+      "expect": "refuse"
+    },
+    "unknown_kid": {
+      "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6IjYxZmVjMGUzYWUxYzZmOTUiLCJ0eXAiOiJ0eG50b2tlbitqd3QifQ",
+      "payload": "eyJpc3MiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2JvbmUiLCJhdWQiOiJzcGlmZmU6Ly9ub3MuZGV2LmxvY2FsL29yZ2FuL2tlYXAiLCJzdWIiOiJha2FkbWluIiwiYWN0Ijp7InN1YiI6InNwaWZmZTovL25vcy5kZXYubG9jYWwvZG9vci9mYWNlLWJmZiJ9LCJ0Y3R4Ijp7Imdyb3VwcyI6WyJub3MtYWRtaW5zIl19LCJzY29wZSI6ImtlYXAucmVhZCIsInR4biI6IkZBS0UtdHhuLTAwMDEiLCJpYXQiOjE3OTcwMDAwMDAsImV4cCI6MTc5NzAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibm9zX2RlbGVnIjoxfQ",
+      "signature": "Rb3wv89Haoe0JhYB57jVh-5pVH0g75uajGAVIGnAnqwZdMO_7USuEFW8mQgNc6XJYIHYTSdHawgSAOav_lKADA",
+      "expect": "refuse"
+    }
+  }
+}

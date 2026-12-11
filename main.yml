@@ -1645,6 +1645,23 @@
         _nos_secret_map: "consumed — see nos_derived_secrets/nos_secret_scheme facts"
       tags: ['always']
 
+    # B2 (files/anatomy/contracts/delegation.yml): the public half of Bone's delegation key, for the
+    # verifiers. Bone's own code derives it from the leaf Bone is given; the leaf rides stdin, never argv.
+    - name: "[Secrets] Derive the delegation JWKS (public half only)"
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/files/anatomy/bone/delegation.py"]
+        stdin: "{{ bone_delegation_seed }}"
+      register: _nos_delegation_jwks
+      changed_when: false
+      check_mode: false
+      no_log: true  # carries a secret (test_a_secret_bearing_task_is_no_log)
+      tags: ['always']
+
+    - name: "[Secrets] Expose nos_delegation_jwks"
+      ansible.builtin.set_fact:
+        nos_delegation_jwks: "{{ _nos_delegation_jwks.stdout | from_json }}"
+      tags: ['always']
+
     # ── nos_extra_identities (the profile builder's People step): refused here,
     # loudly, before a blueprint sees them; then one password per person, a
     # user-scope leaf keyed by name (a dynamic name has no registry row).
