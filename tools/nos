@@ -420,7 +420,7 @@ fi
 # writes the file itself, needing neither Wing, Traefik nor a token, then asks
 # Wing over loopback :9000 (wing-halt bearer, ~/.nos/secrets.yml) to RECORD the
 # act; a record that could not be made is said, and the halt stands regardless.
-# No terminal path lifts it (operator ruling 2026-12-11): only nOS.app does.
+# nos has no verb that lifts it (operator ruling 2026-12-11): only nOS.app does.
 if [ "${1:-}" = "resume" ]; then
   echo "nos resume: removed — a halt lifts only from nOS.app (Resume… in its menu); if nOS.app cannot, a converge (nos --tags thalamus,medulla) restores it" >&2
   exit 65

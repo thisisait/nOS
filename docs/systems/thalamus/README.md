@@ -168,8 +168,8 @@ has no record-only mode. A `halt` comes from either list; `lift_halt`, a `settin
 refused with "the decider is not a GUI". Without NOS_DECIDER_GUI_ID the path alone decides and
 serve warns at start. This names the app, not a person at it: same-uid code can sign a copy ad hoc
 under that identifier, so `tools/thalamus-status.py` calls a GUI with no TeamIdentifier an
-"unsigned decider". `nos resume` is removed (operator ruling 2026-12-11): no terminal path lifts a halt; if nOS.app
-cannot, a converge restores it. And `wing_answer_token`/`wing_halt_token` stay in `~/.nos/secrets.yml` until
+"unsigned decider". `nos resume` is removed (operator ruling 2026-12-11): `nos` has no verb that lifts a halt; if
+nOS.app cannot, a converge restores it (a same-uid `rm` or the halt bearer at Wing still can). And `wing_answer_token`/`wing_halt_token` stay in `~/.nos/secrets.yml` until
 secrets-at-rest moves them. The answer is `state` with `act {recorded, why?}`: serve writes the
 file, then sends Wing POST `/api/v1/admin/{halt,resume}` with the `wing-halt` bearer read from
 `~/.nos/secrets.yml`. Gate: `medulla/tests/halt.rs`.

@@ -260,9 +260,11 @@ nos halt               # write ~/.nos/halt, then ask Wing to record the act
 nos halt --status      # is the file there; Wing's GET /api/v1/admin/state if it answers
 ```
 
-**No terminal path lifts it** (operator ruling 2026-12-11, break-glass removed): `nos resume`
-exits 65 and touches nothing. The halt lifts only from nOS.app (Resume… in its menu); if
-nOS.app cannot, a converge (`nos --tags thalamus,medulla`) restores it.
+**`nos` has no verb that lifts it** (operator ruling 2026-12-11, break-glass removed): `nos resume`
+exits 65 and touches nothing, and `medulla resume` from a terminal is refused (not a GUI). The halt
+lifts only from nOS.app (Resume… in its menu); if nOS.app cannot, a converge
+(`nos --tags thalamus,medulla`) restores it. Ceiling: same-uid code can still `rm` the file, or
+POST Wing's `/api/v1/admin/resume` with the `wing_halt_token` from `~/.nos/secrets.yml`.
 
 **The medulla sets it first** (row medulla-settings, increment 2): `nos` runs
 `~/thalamus/bin/medulla halt` (`NOS_MEDULLA`), which asks the thalamus over
