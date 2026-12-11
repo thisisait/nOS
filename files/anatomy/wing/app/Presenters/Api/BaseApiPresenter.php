@@ -100,6 +100,10 @@ abstract class BaseApiPresenter extends Presenter
 		} catch (\DomainException $e) {
 			$this->sendError($e->getMessage(), IResponse::S401_Unauthorized);
 		}
+		// A person spoken for by a Txn-Token writes only when Bone granted wing.write (default scope is wing.read).
+		if ($this->endUser !== null && !$this->endUser->writes && !in_array($this->getMethod(), ['GET', 'HEAD'], true)) {
+			$this->sendError('delegation token lacks wing.write', IResponse::S403_Forbidden);
+		}
 		$thalamus = $this->endUser !== null && ($this->validatedToken['name'] ?? null) === EndUser::THALAMUS;
 		if ($thalamus
 			&& !($this->getMethod() === 'POST' && in_array($this->getAction(), $this->thalamusActions, true))

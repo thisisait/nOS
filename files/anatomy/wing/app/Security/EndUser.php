@@ -25,6 +25,8 @@ final class EndUser
 		public readonly bool $operator,
 		/** The door that spoke (the token's act.sub); null when the person came by X-Nos-User-*. */
 		public readonly ?string $actor = null,
+		/** False when a Txn-Token's scope lacks wing.write: BaseApiPresenter then refuses a write (KEAP's rule). */
+		public readonly bool $writes = true,
 	) {
 	}
 
@@ -93,7 +95,9 @@ final class EndUser
 			|| !is_array($groups) || !array_is_list($groups) || array_filter($groups, 'is_string') !== $groups) {
 			return null;
 		}
-		return new self($c['sub'], (bool) array_intersect(array_map('strtolower', $groups), self::OPERATOR_GROUPS), $c['act']['sub']);
+		$scopes = is_string($c['scope'] ?? null) ? explode(' ', $c['scope']) : [];
+		return new self($c['sub'], (bool) array_intersect(array_map('strtolower', $groups), self::OPERATOR_GROUPS), $c['act']['sub'],
+			in_array('wing.write', $scopes, true));
 	}
 
 	/** RFC 7515 base64url, no padding; null on anything else. */

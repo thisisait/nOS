@@ -98,12 +98,19 @@ def test_a_token_bound_to_its_door_is_the_person(tmp_path):
     """RED on the base: the face-bff bearer with a Txn-Token and no X-Nos-User-* was 401."""
     raw = _KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     assert _b64(raw) == JWK["x"] and hashlib.sha256(raw).hexdigest()[:16] == JWK["kid"], "the harness key is the contract's"
-    listed, started, thal, forged = _run(tmp_path, [
+    listed, started, thal, forged, ro_list, ro_start, ro_thal = _run(tmp_path, [
         _list(txn=txn()),
         _start(txn=txn()),
         _start(token="thal", txn=txn(door="thalamus")),
         _list(txn=txn(), uid="bob", groups="nos-admins"),   # the headers beside a token are not read
+        _list(txn=txn(scope="wing.read")),
+        _start(txn=txn(scope="wing.read")),
+        _start(token="thal", txn=txn(door="thalamus", scope="wing.read wing.writer")),
     ])
+    # Narrowed 2026-12-11 (KEAP's rule): a token without wing.write reads, and writes nothing.
+    assert ro_list["code"] == 200 and _actors(ro_list) == ["user:alice"], ro_list
+    for ro in (ro_start, ro_thal):
+        assert ro["code"] == 403 and ro["body"]["error"] == "delegation token lacks wing.write", ro
     assert listed["code"] == 200 and _actors(listed) == ["user:alice"], listed
     assert started["code"] == 202 and started["body"]["actor_id"] == "user:alice", started
     assert thal["code"] == 202 and thal["body"]["actor_id"] == "user:alice", thal
