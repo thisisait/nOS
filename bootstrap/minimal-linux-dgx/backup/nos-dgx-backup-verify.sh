@@ -57,9 +57,9 @@ rows_backup="$(sqlite3 "$db" "select count(*) from table_rows where table_id='ro
 [ -n "$rows_backup" ] || { emit BROKEN "restored keap.db unreadable or has no table_rows" "$stime" "$sid" "" "" "$size"; exit 0; }
 
 rows_live=""
-if [ -r /etc/nos/keap.env ]; then
+if [ -r /etc/nos/keap-compose.env ]; then   # root-run; the RO token lives only there
   # shellcheck disable=SC1091
-  . /etc/nos/keap.env
+  . /etc/nos/keap-compose.env
   rows_live="$(curl -s -m 10 -H "Authorization: Bearer ${KEAP_AGENT_TOKEN_RO:-}" \
     "${KEAP_API_URL:-http://127.0.0.1:8091}/agent/v1/tables/roadmap/rows" \
     | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d.get("data",d); print(len(d.get("rows",[]) if isinstance(d,dict) else d))' 2>/dev/null || echo "")"

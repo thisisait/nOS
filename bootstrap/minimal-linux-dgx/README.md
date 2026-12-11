@@ -66,7 +66,7 @@ them, and cannot write the estate roadmap — by KEAP's own rules.
 the live roadmap and the model list into an Open WebUI knowledge base
 ("nOS on <host>") and keeps a public model **nOS Assistant** on it; it needs
 an admin API key in `/etc/nos/openwebui.env`. `mcpo-nos-tables.service`
-(user `nos-mcpo`, READ token only) exposes the `nos_tables` MCP server as an
+(user `nos-mcpo`, tier 2 through the identity outpost, no token) exposes the `nos_tables` MCP server as an
 OpenAPI tool server on `172.17.0.1:8500`; register it once in Open WebUI
 (Admin → Settings → Integrations → OpenAPI server
 `http://host.docker.internal:8500`, bearer = `MCPO_API_KEY` from `/etc/nos/mcpo.env`).
@@ -118,8 +118,8 @@ formats it (DESTRUCTIVE, explicit opt-in); afterwards the label alone is enough.
 /var/lib/nos-dgx    jupyterhub state (root 0700)
 /srv/nos-seed.git   bare, shared seed repo — every user clones it to ~/nos-seed
 /etc/nos/keap-compose.env   all tokens (root:nos-maintainers 0640) — compose env_file
-/etc/nos/keap.env           RO token + addresses (root:nos-users 0640)
-/etc/nos/keap-rw.env        RW token + proxy secret (root:nos-maintainers 0640)
+/etc/nos/keap.env           addresses + identity outpost, no token (root:nos-users 0640)
+/etc/nos/keap-rw.env        RW + capture token (root:nos-maintainers 0640)
 /etc/nos/mkcert             the local CA (CAROOT)
 /etc/profile.d/nos.sh       sources whichever of the above you may read
 ```

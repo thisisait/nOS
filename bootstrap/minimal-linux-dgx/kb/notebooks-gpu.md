@@ -16,16 +16,16 @@ carries `torch` built for CUDA 13 on this GPU, plus pandas, matplotlib,
 requests, pyyaml. A first cell worth running:
 
 ```python
-import os, torch, requests
+import json, subprocess, torch
 print(torch.__version__, torch.cuda.get_device_name(0))
 x = torch.randn(4096, 4096, device="cuda"); print(float((x @ x).sum()))
-r = requests.get(f"{os.environ['KEAP_API_URL']}/agent/v1/tables/roadmap/rows",
-                 headers={"Authorization": f"Bearer {os.environ['KEAP_AGENT_TOKEN_RO']}"})
-print(r.status_code, len(r.json()["data"]["rows"]), "roadmap rows")
+out = subprocess.run(["curl", "-s", "--unix-socket", "/run/nos-dgx/keap-identity.sock",
+                      "http://keap/api/tables/roadmap/rows"], capture_output=True, text=True).stdout
+print(len(json.loads(out)["data"]["rows"]), "roadmap rows (read as you)")
 ```
 
-The KEAP token in the environment is the one your group may hold (read-only for
-`nos-users`, read-write for maintainers); `OLLAMA_HOST` points at the local
+KEAP is read as you through the identity outpost; maintainers additionally hold
+the read-write token; `OLLAMA_HOST` points at the local
 model server too.
 
 ## Your own kernel (your packages)

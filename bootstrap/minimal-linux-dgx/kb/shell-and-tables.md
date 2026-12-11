@@ -29,14 +29,15 @@ group may read:
 
 | Group | Variables | Meaning |
 |---|---|---|
-| `nos-users` | `KEAP_API_URL`, `KEAP_AGENT_TOKEN_RO`, `NOS_ROADMAP_TABLE_ID` | read the tables |
-| `nos-maintainers` | + `KEAP_AGENT_TOKEN_RW`, `KEAP_PROXY_SHARED_SECRET` | write, seed, run the stack |
+| `nos-users` | `KEAP_API_URL`, `KEAP_IDENTITY_URL`, `NOS_ROADMAP_TABLE_ID` | read the tables as yourself |
+| `nos-maintainers` | + `KEAP_AGENT_TOKEN_RW` | write, seed, run the stack |
 
-A quick read from any shell:
+No shared read token: you read KEAP as yourself, through the identity outpost
+(your login decides what you see). A quick read from any shell:
 
 ```
-curl -s -H "Authorization: Bearer $KEAP_AGENT_TOKEN_RO" \
-  $KEAP_API_URL/agent/v1/tables/roadmap/rows | python3 -m json.tool | head
+curl -s --unix-socket /run/nos-dgx/keap-identity.sock \
+  http://keap/api/tables/roadmap/rows | python3 -m json.tool | head
 ```
 
 ## Skills on your shelf

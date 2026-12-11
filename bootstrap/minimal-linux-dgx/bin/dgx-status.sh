@@ -91,13 +91,11 @@ if [ -x /usr/local/bin/nemoclaw ]; then
 fi
 idc="$(curl -s -o /dev/null -w '%{http_code}' -m 5 --unix-socket /run/nos-dgx/keap-identity.sock http://keap/api/tables 2>/dev/null || echo 000)"
 case "$idc" in 200) row GREEN "identity outpost" "200 as $(id -un) via /run/nos-dgx/keap-identity.sock";; 403) row RED "identity outpost" "403: $(id -un) is not in nos-users";; 000) row RED "identity outpost" "no answer on /run/nos-dgx/keap-identity.sock";; *) row RED "identity outpost" "$idc";; esac
-# the tables themselves, with whatever token this user holds
-if [ -r /etc/nos/keap.env ]; then
-  # shellcheck disable=SC1091
-  . /etc/nos/keap.env
-  n="$(curl -s -m 5 -H "Authorization: Bearer ${KEAP_AGENT_TOKEN_RO:-}" "${KEAP_API_URL:-http://127.0.0.1:8091}/agent/v1/tables/roadmap/rows" | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d.get("data",d); print(len(d.get("rows",[])))' 2>/dev/null || true)"
-  [ -n "$n" ] && row GREEN "roadmap table" "$n row(s) readable" || row RED "roadmap table" "unreadable with the RO token"
-else row UNKNOWN "roadmap table" "no /etc/nos/keap.env for $(id -un) (not in nos-users)"; fi
+# the tables themselves, as this user through the outpost (no shared token)
+if [ "$idc" = 200 ]; then
+  n="$(curl -s -m 5 --unix-socket /run/nos-dgx/keap-identity.sock http://keap/api/tables/roadmap/rows | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d.get("data",d); print(len(d.get("rows",[])))' 2>/dev/null || true)"
+  [ -n "$n" ] && row GREEN "roadmap table" "$n row(s) readable as $(id -un)" || row RED "roadmap table" "unreadable as $(id -un) through the outpost"
+else row UNKNOWN "roadmap table" "the identity outpost did not answer 200 for $(id -un)"; fi
 
 # ── backup: mounted? verdict? ───────────────────────────────────────────────
 if mountpoint -q /srv/backup; then row GREEN "backup disk" "/srv/backup mounted, $(df -h /srv/backup | awk 'NR==2{print $4}') free"; else row RED "backup disk" "/srv/backup is not a mountpoint"; fi

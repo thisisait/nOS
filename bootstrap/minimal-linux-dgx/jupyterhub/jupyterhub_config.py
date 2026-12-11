@@ -67,7 +67,7 @@ def _tiered_tokens(spawner):
     The Hub runs as root, so it can read /etc/nos/*.env; the spawned server
     runs as the user, who could `source` the same files in a terminal anyway.
     This just mirrors /etc/profile.d/nos.sh, which a spawned process never
-    sources: nos-users get the RO token, nos-maintainers additionally RW.
+    sources: nos-users get the outpost address, nos-maintainers additionally RW.
     """
     user = spawner.user.name
     try:

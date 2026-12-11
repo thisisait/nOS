@@ -41,7 +41,7 @@ by hand — the next run overwrites it.
 | `/srv/nos` | runtime checkout of nOS (the `nos` CLI and tools run from here) |
 | `/srv/nos-dgx` | rendered recipe: `compose.yml`, `nginx/`, `www/`, `bin/`, `keap/{src,data}` |
 | `/srv/nos-seed.git` | bare, shared roadmap seed repo |
-| `/etc/nos/` | tokens (`keap.env` RO for nos-users, `keap-rw.env` for maintainers, `keap-compose.env` all), the CA (`mkcert/`), `jupyterhub_config.py` |
+| `/etc/nos/` | tokens (`keap.env` addresses for nos-users, `keap-rw.env` RW for maintainers, `keap-compose.env` all), the CA (`mkcert/`), `jupyterhub_config.py` |
 | `/opt/nos-dgx/` | root-owned runtimes: `jupyterhub/{venv,chp}`, `node` |
 | `/var/lib/nos-dgx/jupyterhub` | Hub state (db, cookie secret) |
 | `/usr/share/ollama/.ollama/models` | the models, shared |

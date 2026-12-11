@@ -12,6 +12,10 @@
 # NemoClaw (agent sandbox on Ollama) · mcpo + the nOS Assistant knowledge ·
 # compose up + KEAP ingest + tables.
 # Services are RELOADED/RESTARTED only when their unit or config changed.
+# No KEAP RO agent token and no proxy secret land in a file a human group can
+# read (the RO token reads every table, OpenHuman memory too). A user reaches
+# KEAP AS THEMSELVES: the identity outpost socket (KEAP_IDENTITY_URL, below),
+# or a per-user Authentik token through keap-mcp-door (tools/mcp-tables-http.py).
 # =============================================================================
 set -euo pipefail
 
@@ -188,11 +192,11 @@ fi
 # shellcheck disable=SC1091
 . /etc/nos/keap-compose.env
 chown root:nos-maintainers /etc/nos/keap-compose.env; chmod 0640 /etc/nos/keap-compose.env
-# Derived, always rewritten from the one source above.
+# Derived, always rewritten from the one source above — so a re-run also strips
+# the RO token and the proxy secret older runs left in keap.env / keap-rw.env.
 install -m 0640 -o root -g nos-users /dev/null /etc/nos/keap.env
 cat > /etc/nos/keap.env <<EOF
 KEAP_API_URL=http://127.0.0.1:8091
-KEAP_AGENT_TOKEN_RO=$KEAP_AGENT_TOKEN_RO
 NOS_ROADMAP_TABLE_ID=roadmap
 # The identity outpost: human-door calls made AS the caller (uid → login → tier).
 KEAP_IDENTITY_URL=http+unix://%2Frun%2Fnos-dgx%2Fkeap-identity.sock
@@ -205,7 +209,6 @@ install -m 0640 -o root -g nos-maintainers /dev/null /etc/nos/keap-rw.env
 cat > /etc/nos/keap-rw.env <<EOF
 KEAP_AGENT_TOKEN_RW=$KEAP_AGENT_TOKEN_RW
 KEAP_AGENT_TOKEN_CAPTURE=$KEAP_AGENT_TOKEN_CAPTURE
-KEAP_PROXY_SHARED_SECRET=$KEAP_PROXY_SHARED_SECRET
 EOF
 install -m 0640 -o root -g www-data /dev/null /etc/nginx/nos-keap-secret.conf
 # The agent's gateway token include must exist before nginx -t; the NemoClaw

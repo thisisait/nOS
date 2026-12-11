@@ -55,7 +55,7 @@ def load_env(path):
 
 
 load_env(ENV_FILE)
-load_env("/etc/nos/keap.env")
+load_env("/etc/nos/keap-compose.env")   # root-run; the RO token lives only there
 URL = os.environ.get("OPENWEBUI_URL", "http://127.0.0.1:12000").rstrip("/")
 KEY = os.environ.get("OPENWEBUI_API_KEY", "")
 BASE_MODEL = os.environ.get("OPENWEBUI_BASE_MODEL", "")     # empty = pick the first ollama model
