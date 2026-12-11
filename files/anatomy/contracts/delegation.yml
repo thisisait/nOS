@@ -25,7 +25,7 @@ claims:
   aud: "exactly one string: spiffe://<nos_trust_domain>/organ/wing | .../organ/keap"
   sub: "a canonical uid (face-wing.yml §1: a non-empty fixed point of fold)"
   act: {sub: "spiffe://<nos_trust_domain>/door/<face-bff | thalamus | receptor | mcp-tables>"}
-  tctx: {groups: "a subset of authentik_default_groups (config.d/35-identity.yml)"}
+  tctx: {groups: "a subset of authentik_default_groups (the identity layer)"}
   scope: "space-separated <aud>.read | <aud>.write; default <aud>.read"
   txn: "the caller's actor_action_id if given ([A-Za-z0-9._:-]{1,128}), else a uuid4"
   iat: "epoch seconds"
