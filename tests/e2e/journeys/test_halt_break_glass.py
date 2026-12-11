@@ -71,7 +71,7 @@ def test_break_glass_halts_and_the_shell_cannot_resume(journey):
             r = _nos("halt")
             j.mutates("emergency_halt", "pulse_jobs", _undo_halt)
             assert r.returncode == 0, r.stdout + r.stderr
-            assert json.loads(r.stdout.strip().splitlines()[-1]).get("actor_id") == "wing-halt", r.stdout
+            assert json.loads(r.stdout.strip().splitlines()[-1]).get("actor_id") == "door:wing-halt", r.stdout  # records carry kind:name (ruling 2026-12-11)
             s.note = _three_readers_say(True)
 
         with j.step("cli_resume_refused") as s:
