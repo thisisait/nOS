@@ -49,6 +49,11 @@ def _consumers() -> collections.Counter:
         for f in flags:
             if f in text:
                 seen[f] += 1
+    # GATE CHANGE (operator ruling 2026-12-11): a list entry `flag: install_x` in config.d is read by the
+    # role that loops the list (symbiont-casks.yml: lookup('vars', item.flag)); the dir skip hid that use.
+    for p in sorted((REPO / "config.d").glob("*.yml")):
+        for f in re.findall(r"\bflag:\s*((?:install|configure)_[a-z0-9_]+)\b", p.read_text(encoding="utf-8")):
+            seen[f] += 1
     return seen
 
 
