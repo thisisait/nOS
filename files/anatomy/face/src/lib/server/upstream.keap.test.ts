@@ -88,6 +88,20 @@ describe('KEAP tables via the human door', () => {
 		]);
 	});
 
+	it('refuses a table past the page cap instead of returning it partial', async () => {
+		const page = (n: number, next?: string) => ({
+			success: true,
+			data: { rows: [{ id: `r${n}` }], ...(next ? { nextCursor: next } : {}) }
+		});
+		replies = Array.from({ length: 40 }, (_, i) => page(i, String(i + 1)));
+		await expect(keapTableRows('t', ALICE)).rejects.toThrow(/40-page read cap/);
+		expect(calls).toHaveLength(40);
+		calls = [];
+		replies = [...Array.from({ length: 39 }, (_, i) => page(i, String(i + 1))), page(39)];
+		const out = (await keapTableRows('t', ALICE)) as { rows: unknown[] };
+		expect(out.rows).toHaveLength(40);
+	});
+
 	it('writes a row as the person in the human-door body shape', async () => {
 		replies = [{ success: true, data: { id: 'a', values: { slug: 'a', name: 'A' } } }];
 		const out = await keapUpsertRow('face-layouts', { __id: 'a', slug: 'a', name: 'A' }, ALICE);

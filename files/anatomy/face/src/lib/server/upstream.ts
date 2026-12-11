@@ -487,11 +487,13 @@ const flat = (r: KeapRow) => ({
 	...(r.sharing ? { __sharing: r.sharing } : {})
 });
 
-// ponytail: 40 pages x 500 rows cap guards a cursor that never ends.
+/** Every row, or a refusal: past KEAP_MAX_PAGES (x 500 rows) the table is not returned
+ *  partial (thalamus serve.rs rows() refuses at the same cap). */
+const KEAP_MAX_PAGES = 40;
 export async function keapTableRows(slug: string, who: Identity): Promise<unknown> {
 	const rows: Record<string, unknown>[] = [];
 	let cursor: string | undefined;
-	for (let i = 0; i < 40; i++) {
+	for (let i = 0; i < KEAP_MAX_PAGES; i++) {
 		const u = tableUrl(slug, '/rows');
 		u.searchParams.set('limit', '500');
 		if (cursor) u.searchParams.set('cursor', cursor);
@@ -501,9 +503,12 @@ export async function keapTableRows(slug: string, who: Identity): Promise<unknow
 		};
 		rows.push(...(page.rows ?? []).map(flat));
 		cursor = page.nextCursor;
-		if (!cursor) break;
+		if (!cursor) return { rows };
 	}
-	return { rows };
+	throw new UpstreamError(
+		502,
+		`${slug} exceeds the ${KEAP_MAX_PAGES}-page read cap; refusing a partial table`
+	);
 }
 
 export function keapConfigured(): boolean {
