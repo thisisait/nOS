@@ -155,7 +155,7 @@ def _hdr() -> dict:
 
 
 def _row(slug: str) -> dict:
-    for r in digest_absorb.read_rows(TABLE):
+    for r in digest_absorb.read_rows(TABLE, missing_ok=True):
         if r.get("slug") == slug:
             return r
     raise SystemExit(f"no pending-invoice-verify row {slug!r}")

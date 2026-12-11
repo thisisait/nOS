@@ -1,9 +1,10 @@
 """Erasure and absorb refuse a table they could not read to the end.
 
-Agent v1 /rows caps a page at 500 and emits no nextCursor (KEAP server/agent.ts,
-until K5). Teardown saw 500 of N and erased only those; absorb saw 500 of N slugs
-and re-posted the rest over older rows. Both now walk keap_api.paged(strict=True):
-a full page without a cursor is UNKNOWN, never a plan. Offline: a fake urlopen.
+Agent v1 /rows caps a page at 500; before KEAP KF2 it sent no nextCursor. Teardown
+saw 500 of N and erased only those; absorb saw 500 of N slugs and re-posted the
+rest over older rows. Both walk keap_api.paged(strict=True): a full page from a
+door without the nextCursor key, or a table that 404s, is UNKNOWN, never a plan.
+Offline: a fake urlopen.
 """
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ class _Resp(io.BytesIO):
 def keap(monkeypatch):
     """pages[table] = [(n_rows, next_cursor), ...] (unlisted: one full page, no
     cursor); records every write."""
-    state = {"pages": {}, "writes": []}
+    state = {"pages": {}, "writes": [], "missing": set(), "urls": []}
 
     def urlopen(req, timeout=None):
         url, method = req.full_url, req.get_method()
@@ -49,7 +50,10 @@ def keap(monkeypatch):
             state["writes"].append((method, url))
             return _Resp(b"{}")
         m = re.fullmatch(r"http://127\.0\.0\.1:8091/agent/v1/tables/([^/?]+)/rows(\?.*)?", url)
+        if m and m.group(1) in state["missing"]:
+            raise urllib.error.HTTPError(url, 404, "no such table", {}, io.BytesIO(b""))
         if m:
+            state["urls"].append(url)
             cur = re.search(r"cursor=(\d+)", url)
             i = int(cur.group(1)) if cur else 0
             pages = state["pages"].get(m.group(1), [(500, None)])
@@ -156,3 +160,58 @@ def test_strict_walks_two_pages_joined_by_a_cursor():
     from keap_api import paged
     pages = [{"rows": list(range(500)), "nextCursor": "1"}, {"rows": list(range(500, 503)), "nextCursor": None}]
     assert paged(_door(pages), "/t/rows", strict=True)["data"]["rows"] == list(range(503))
+
+
+# NF5 (2026-12-11): KF4 adds order=stable; the default walk is at least once, so
+# a row rewritten mid-walk comes back. One copy per id; an empty page that still
+# carries a cursor is not the end; a 404 table is UNKNOWN, never [].
+def test_walk_asks_for_order_stable_on_every_page(keap):
+    import digest_absorb
+    keap["pages"]["t-fake"] = [(500, 1), (3, None)]
+    digest_absorb.read_rows("t-fake")
+    assert len(keap["urls"]) == 2 and all("order=stable" in u for u in keap["urls"])
+
+
+@pytest.mark.parametrize("key", ["__id", "id"])
+def test_a_row_read_twice_keeps_one_copy(key):
+    from keap_api import paged
+    pages = [{"rows": [{key: "a"}, {key: "b", "v": 1}], "nextCursor": "1"},
+             {"rows": [{key: "b", "v": 2}], "nextCursor": None}]
+    assert paged(_door(pages), "/t/rows", strict=True)["data"]["rows"] == [{key: "a"}, {key: "b", "v": 2}]
+
+
+def test_an_empty_page_with_a_cursor_is_followed():
+    from keap_api import paged
+    pages = [{"rows": list(range(500)), "nextCursor": "1"}, {"rows": [], "nextCursor": "2"},
+             {"rows": [500, 501], "nextCursor": None}]
+    assert paged(_door(pages), "/t/rows", strict=True)["data"]["rows"] == list(range(502))
+
+
+def test_a_cursor_that_repeats_is_refused_in_strict():
+    from keap_api import TruncatedTable, paged
+    pages = [{"rows": list(range(500)), "nextCursor": "1"}, {"rows": [], "nextCursor": "1"}]
+    with pytest.raises(TruncatedTable):
+        paged(_door(pages), "/t/rows", strict=True)
+
+
+def test_teardown_refuses_a_table_that_404s(keap, monkeypatch, capsys):
+    keap["missing"].add("engram")
+    rc = _run_teardown(monkeypatch, "--tables", "engram")
+    assert rc != 0 and "UNKNOWN" in capsys.readouterr().err, "teardown read a 404 table as empty"
+    assert keap["writes"] == []
+
+
+def test_offboard_refuses_a_table_that_404s(keap):
+    keap["missing"].add("invoice")
+    keap["pages"]["invoice"] = [(3, None)]
+    spec = importlib.util.spec_from_file_location("offboard", REPO / "tools" / "offboard-book-owner.py")
+    ob = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ob)
+    with pytest.raises(RuntimeError):
+        ob.load_live_rows({"keap_delete_order": [{"table": "invoice"}]})
+
+
+def test_a_caller_that_tolerates_absence_gets_empty(keap):
+    import digest_absorb
+    keap["missing"].add("party-tax-identity")
+    assert digest_absorb.read_rows("party-tax-identity", missing_ok=True) == []

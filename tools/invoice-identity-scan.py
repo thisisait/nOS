@@ -80,7 +80,7 @@ def main() -> int:
     args = ap.parse_args()
 
     try:
-        rows = read_rows("invoice")
+        rows = read_rows("invoice", missing_ok=True)
     except (urllib.error.URLError, OSError) as exc:
         print(f"UNKNOWN: KEAP unreadable ({exc}) — not reporting green", file=sys.stderr)
         return 2

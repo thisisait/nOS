@@ -220,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
         digest_absorb.ensure_table(TABLE, hdr)
         present_rows = digest_absorb.read_rows(TABLE, hdr)
         present = {r.get("slug") for r in present_rows}
-        parties = {r.get("slug") for r in digest_absorb.read_rows("party", hdr)}
+        parties = {r.get("slug") for r in digest_absorb.read_rows("party", hdr, missing_ok=True)}
     except urllib.error.HTTPError as exc:
         print(f"REFUSING: {TABLE} schema HTTP {exc.code}", file=sys.stderr)
         return 2

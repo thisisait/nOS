@@ -149,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     write = args.write
     parties = [
-        r for r in digest_absorb.read_rows("party")
+        r for r in digest_absorb.read_rows("party", missing_ok=True)
         if r.get("slug") and not skip_espo_party(r)
     ]
     payloads = [account_payload(r) for r in parties]

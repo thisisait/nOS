@@ -136,8 +136,8 @@ def main() -> int:
     args = ap.parse_args()
 
     try:
-        accounts = build_accounts_by_code(read_rows("account"))
-        invoices = read_rows("invoice")
+        accounts = build_accounts_by_code(read_rows("account", missing_ok=True))
+        invoices = read_rows("invoice", missing_ok=True)
     except (urllib.error.URLError, OSError) as exc:
         print(f"REFUSING: KEAP unreadable ({exc})", file=sys.stderr)
         return 2

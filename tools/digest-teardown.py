@@ -90,7 +90,7 @@ def _referrers(table: str, row: str, ro_hdr: dict):
 
 def _table_rows(table: str, ro_hdr: dict) -> list:
     """Every row of a table (for the erasure rowRef-closure walk), cursor-walked.
-    404 = no such table → []; a truncated read raises TruncatedTable."""
+    A 404 or a truncated read raises TruncatedTable: the closure is UNKNOWN."""
     return digest_absorb.read_rows(table, ro_hdr)
 
 

@@ -73,6 +73,10 @@ def ro_token() -> str:
         return ""
 
 
+class MissingTable(TruncatedTable):
+    """A table read that 404'd: an erasure over it would plan from nothing."""
+
+
 def _rows_from_envelope(data: dict) -> list:
     """Rows out of a KEAP list response. They nest under `data` ({success, data:{
     rows:[...]}}); reading top-level `rows` on that shape returns [] and made absorb
@@ -80,9 +84,10 @@ def _rows_from_envelope(data: dict) -> list:
     return (data.get("data") or {}).get("rows") or data.get("rows") or []
 
 
-def read_rows(table: str, hdr: dict | None = None) -> list:
-    """Every row of a table (RO), cursor-walked. 404 → [] (a table this estate lacks
-    is silent); a truncated read raises keap_api.TruncatedTable."""
+def read_rows(table: str, hdr: dict | None = None, missing_ok: bool = False) -> list:
+    """Every row of a table (RO), cursor-walked. A 404 is UNKNOWN (raises
+    MissingTable, a TruncatedTable) unless the caller passes missing_ok=True and
+    reads absence as empty; a truncated read raises keap_api.TruncatedTable."""
     hdr = hdr or {"Authorization": f"Bearer {ro_token()}", **proxy_header()}
 
     def fetch(url: str) -> dict:
@@ -93,9 +98,11 @@ def read_rows(table: str, hdr: dict | None = None) -> list:
         # strict: a full page with no cursor raises TruncatedTable, never 500 of N.
         return paged(fetch, f"{AGENT}/{table}/rows", strict=True)["data"]["rows"]
     except urllib.error.HTTPError as e:
-        if e.code == 404:
+        if e.code != 404:
+            raise
+        if missing_ok:
             return []
-        raise
+        raise MissingTable(f"{table}: no such table (404) — its rows are UNKNOWN") from None
 
 
 def build_party_index() -> dict:
@@ -104,10 +111,10 @@ def build_party_index() -> dict:
     every importer that resolves counterparties (repos, isdoc, …)."""
     hdr = {"Authorization": f"Bearer {ro_token()}", **proxy_header()}
     by_key, by_name = {}, {}
-    for t in read_rows("party-tax-identity", hdr):
+    for t in read_rows("party-tax-identity", hdr, missing_ok=True):
         if t.get("scheme") and t.get("value") and t.get("party"):
             by_key[(t["scheme"], str(t["value"]))] = t["party"]
-    for p in read_rows("party", hdr):
+    for p in read_rows("party", hdr, missing_ok=True):
         nm = nos_digest.normalize_org_name(p.get("legal_name") or "")
         if nm:
             by_name.setdefault(nm, []).append(p["slug"])

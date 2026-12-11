@@ -209,7 +209,23 @@ if __name__ == "__main__":
 
 
 class TruncatedTable(RuntimeError):
-    """A full page from a door without the `nextCursor` key: rows past it are unseen."""
+    """A table read that did not reach the end: rows past it are unseen."""
+
+
+def _one_per_id(rows: list) -> list:
+    """The default walk is at least once (a row rewritten mid-walk comes back):
+    keep one copy per `__id` (agent door) or `id` (human door), the later one."""
+    out, at = [], {}
+    for r in rows:
+        k = (r.get("__id") or r.get("id")) if isinstance(r, dict) else None
+        if k is None:
+            out.append(r)
+        elif k in at:
+            out[at[k]] = r
+        else:
+            at[k] = len(out)
+            out.append(r)
+    return out
 
 
 def paged(fetch, rows_url: str, limit: int = 500, strict: bool = False) -> dict:
@@ -217,27 +233,29 @@ def paged(fetch, rows_url: str, limit: int = 500, strict: bool = False) -> dict:
 
     `/rows` caps a page at 500 (limit=1000 is a 400). Readers that asked for one
     page saw a 508-row roadmap as 500 and roadmap-seed would re-insert the rest
-    (2026-10-03). Returns the first response with ALL rows in data.rows.
+    (2026-10-03). Returns the first response with ALL rows in data.rows, one per id.
+    Every page asks for order=stable (KEAP KF4: each row once; an older door
+    ignores it). The walk ends only on a null or absent nextCursor: an empty page
+    can still carry one (the human door filters a page by grant after paging).
     strict: raises TruncatedTable on a full page from a door that lacks the
-    `nextCursor` key (pre-KF2 KEAP caps at 500, no cursor); a KF2 door always
-    carries the key, null on the last page. Erasure and absorb use it.
+    `nextCursor` key (pre-KF2 KEAP), or on a cursor that repeats or passes the
+    caps. Erasure and absorb use it.
     """
-    first = fetch(f"{rows_url}?limit={limit}")
+    url = f"{rows_url}?limit={limit}&order=stable"
+    first = fetch(url)
     data = first.get("data") or {}
     rows, cursor = list(data.get("rows") or []), data.get("nextCursor")
-    last, keyed = len(rows), "nextCursor" in data
-    while cursor and len(rows) < 100_000:
-        page = (fetch(f"{rows_url}?limit={limit}&cursor={urllib.parse.quote(str(cursor))}")
-                .get("data") or {})
-        if not page.get("rows"):
-            last, cursor = 0, None
-            break
-        rows += page["rows"]
-        last, keyed, cursor = len(page["rows"]), "nextCursor" in page, page.get("nextCursor")
+    last, keyed, seen = len(rows), "nextCursor" in data, set()
+    while cursor and cursor not in seen and len(rows) < 100_000 and len(seen) < 1000:
+        seen.add(cursor)
+        page = (fetch(f"{url}&cursor={urllib.parse.quote(str(cursor))}").get("data") or {})
+        got = page.get("rows") or []
+        rows += got
+        last, keyed, cursor = len(got), "nextCursor" in page, page.get("nextCursor")
     if strict and (cursor or (last >= limit and not keyed)):
         raise TruncatedTable(f"{rows_url}: a page of {last} row(s) and "
-                             f"{'a cursor past the 100k cap' if cursor else 'no nextCursor'}")
-    data["rows"] = rows
+                             f"{'a cursor that repeats or passes the cap' if cursor else 'no nextCursor'}")
+    data["rows"] = _one_per_id(rows)
     data.pop("nextCursor", None)
     return first
 

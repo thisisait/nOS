@@ -215,8 +215,8 @@ def load_live_rows(spec: dict | None = None) -> dict:
     spec = spec or load_map()
     sys.path.insert(0, str(REPO / "tools"))
     from digest_absorb import read_rows  # noqa: E402
-    # Any read failure (truncated, 5xx, timeout) propagates: [] would plan an
-    # erasure over a view missing the firm's rows. read_rows maps 404 to [].
+    # Any read failure (truncated, 404, 5xx, timeout) propagates: [] would plan
+    # an erasure over a view missing the firm's rows.
     return {s["table"]: read_rows(s["table"]) for s in (spec.get("keap_delete_order") or [])}
 
 

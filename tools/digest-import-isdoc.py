@@ -399,7 +399,7 @@ def main() -> int:
         return 1
 
     try:
-        account_rows = read_rows("account")
+        account_rows = read_rows("account", missing_ok=True)
     except (urllib.error.URLError, OSError):
         account_rows = []
     if account_rows:
