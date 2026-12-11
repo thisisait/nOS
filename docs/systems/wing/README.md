@@ -55,7 +55,8 @@ running as the same uid can rewrite `wing.db` and the pin alike (ceiling: `nos-u
 `audit-log-merkle-anchor`). A client cannot send that type; both HMAC doors answer 400.
 
 - **First re-key** (legacy to file key): back up `wing.db` with `-wal`/`-shm`; set `audit_chain_key_apart: true`
-  in `config.yml` and converge `bone,wing,pulse`. The converge writes `~/.nos/audit/chain.key` from the minted
+  in `config.yml` and converge `bone,wing,pulse,thalamus` (thalamus builds the medulla, whose job-env
+  allow-list must pass the path when it fires `audit-chain-verify`). The converge writes `~/.nos/audit/chain.key` from the minted
   `~/.nos/secrets.yml` value (never replacing an existing file) before any role renders its path; a changed
   plist reloads Bone and Wing. A writer that still lacks the path refuses
   (Bone 503, Wing `UnchainedAuditWrite`) until it restarts; a writer started before the file exists refuses
