@@ -1106,7 +1106,10 @@ MEASURED_WORK = {
     # RE-DERIVED 2026-11-23 — fired at 8962 collected vs 8506 (dev had grown past 5% before the session
     # branch). Run on session/2026-11-23 without the Wing vendor, as the judge runs (lane cut applied): 8592 passed + 1 failed (this
     # ratchet) = 8593 executed, 369 skipped, 693 deselected. min_work 8593-120.
-    "pytest-anatomy": 8593,
+    # RE-DERIVED 2026-12-11 (GATE CHANGE, operator ruling 2026-12-11) — fired at 9046 collected vs 8593
+    # (signing-keys indicator, KEAP revision units). Run on feat/secretive-onboarding without the Wing
+    # vendor, lane cut applied: 8662 passed + 1 failed (this ratchet) = 8663, 383 skipped, 702 deselected.
+    "pytest-anatomy": 8663,
     "cortex-corpus-diff": 1,
 }
 
