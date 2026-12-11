@@ -31,6 +31,12 @@ final class TokenRepository
 		if (!$row) {
 			return null;
 		}
+		// Checked here, not in the WHERE: a table without the column (old wing.db, test harnesses) still reads.
+		// An expiry that does not parse is treated as lapsed.
+		$expires = $row->toArray()['expires_at'] ?? null;
+		if ($expires !== null && $expires !== '' && (($at = strtotime((string) $expires)) === false || $at <= time())) {
+			return null;
+		}
 
 		$this->db->table('api_tokens')
 			->where('id', $row['id'])

@@ -166,7 +166,7 @@ CREATE TABLE api_tokens (
 		last_used_at TEXT,
 		active      INTEGER NOT NULL DEFAULT 1,
 		scopes      TEXT
-	, cortex_verbs TEXT, cortex_namespaces TEXT, cortex_tenants TEXT);
+	, cortex_verbs TEXT, cortex_namespaces TEXT, cortex_tenants TEXT, principal TEXT, expires_at TEXT);
 
 CREATE TABLE attack_probes (
 		id          INTEGER PRIMARY KEY AUTOINCREMENT,

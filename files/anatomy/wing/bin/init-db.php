@@ -371,6 +371,12 @@ $addMissingColumns($db, 'api_tokens', [
 	// every token already came through — defaulting them closed would 403
 	// the whole estate on the converge that adds the column.
 	'scopes' => 'TEXT',
+	// api_tokens.principal — the roster principal (agent:conductor) a row's writes record
+	// as actor_id; NULL on rows minted before it, which record their name (2026-12-11, A1).
+	'principal' => 'TEXT',
+	// api_tokens.expires_at — ISO-8601 UTC; NULL = no expiry. Only random mints carry one
+	// (e2e testers); converge-minted rows are derived static values (lease ruling 2026-12-11 #3).
+	'expires_at' => 'TEXT',
 ]);
 
 // notifications.{ntfy,mail}_attempts — delivery retry counters (2026-08-01).

@@ -27,7 +27,7 @@ use Nette\Http\IResponse;
  * BaseApiPresenter inheritance closes that bypass.
  *
  * Operator-trigger contract (A14 follow-up, 2026-05-07):
- *   - actor_id is ALWAYS derived from $this->validatedToken['name'] via
+ *   - actor_id is ALWAYS derived from the validated token row (principal ?? name) via
  *     BaseApiPresenter::getActorId() — or, for the face-bff and thalamus bearers,
  *     'user:<uid>' (files/anatomy/contracts/face-wing.yml). NEVER accept a client-supplied
  *     actor_id in the request body — that is a privilege-escalation
@@ -151,7 +151,7 @@ final class AgentsPresenter extends BaseApiPresenter
 	 *                       estate ceiling; the 202 says limits_applied + clamped
 	 *
 	 * actor_id is NEVER read from the body. It is always
-	 * $this->validatedToken['name'] via getActorId(). Any 'actor_id' key in
+	 * the validated token row via getActorId(). Any 'actor_id' key in
 	 * the body is silently ignored — see class docblock for rationale.
 	 *
 	 * Returns 202 immediately with {session_uuid, status: 'starting'}. The

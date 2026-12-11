@@ -80,6 +80,9 @@ def mint_token(token_name: str, plaintext: str | None = None) -> WingToken:
             f"--db={db_path}",
             f"--token={plaintext}",
             f"--name={token_name}",
+            # Named, not NULL (an unscoped row grants nothing); a tester row lapses on its own.
+            "--scopes=wing.read,wing.write",
+            "--ttl-seconds=7200",
         ],
         cwd=_wing_app_dir(),
         capture_output=True,

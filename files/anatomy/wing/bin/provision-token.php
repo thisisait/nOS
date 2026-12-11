@@ -10,6 +10,7 @@ declare(strict_types=1);
  * to the live DB without leaving stale tokens behind.
  *
  * Usage: php bin/provision-token.php --db=/path/to/wing.db --token=VALUE --name=NAME
+ *        --scopes=LIST --principal=KIND:NAME [--ttl-seconds=N]
  */
 
 $dbPath = null;
@@ -31,13 +32,21 @@ foreach ($argv as $arg) {
 	// null unless every axis is populated, and CortexBindingGate answers 403.
 	// That is deliberate (a token powerful elsewhere is not a way in), and it is
 	// why these are provisioned together or not at all.
-	// Ops-plane route class: comma-separated wing.read / wing.write. Omitted
-	// leaves NULL, which is unrestricted — see init-db.php's column note.
+	// Ops-plane route class: comma-separated wing.read / wing.write. Required:
+	// an unscoped row grants nothing (see init-db.php's column note).
 	if ($arg === '--deactivate') {
 		$deactivate = true;
 	}
 	if (str_starts_with($arg, '--scopes=')) {
 		$scopes = substr($arg, 9);
+	}
+	// The roster principal (tools/nos_identity.actors) the row's writes record.
+	if (str_starts_with($arg, '--principal=')) {
+		$principal = substr($arg, 12);
+	}
+	// Lifetime from now; only random mints take one (lease ruling 2026-12-11 #3).
+	if (str_starts_with($arg, '--ttl-seconds=')) {
+		$ttl = substr($arg, 14);
 	}
 	if (str_starts_with($arg, '--cortex-verbs=')) {
 		$cortexVerbs = substr($arg, 15);
@@ -111,9 +120,25 @@ if ($given > 0 && $given < 3) {
 	exit(1);
 }
 
+// An e2e tester row is a person under test, outside the roster: no principal, and it must lapse.
+$tester = str_starts_with($name, 'tester:e2e:');
+if (!array_filter($requested, 'strlen')) {
+	echo "A mint needs --scopes: an unscoped row grants nothing. Refused for '{$name}'\n";
+	exit(1);
+}
+if (isset($principal) ? !preg_match('/^(agent|organ|door):[A-Za-z0-9._-]+$/', $principal) : !$tester) {
+	echo "A mint needs --principal=agent|organ|door:<name> from the roster. Refused for '{$name}'\n";
+	exit(1);
+}
+if (isset($ttl) ? !preg_match('/^[1-9][0-9]{0,8}$/', $ttl) : $tester) {
+	echo (isset($ttl) ? '--ttl-seconds must be a positive whole number' : "A tester row needs --ttl-seconds, refused for '{$name}'") . "\n";
+	exit(1);
+}
+$expiresAt = isset($ttl) ? gmdate('Y-m-d\TH:i:s\Z', time() + (int) $ttl) : null;
+
 if (!$dbPath || !$token) {
 	echo "Usage: php bin/provision-token.php --db=PATH --token=VALUE [--name=NAME]\n"
-		. "       [--scopes=wing.read,wing.write]\n"
+		. "       --scopes=wing.read,wing.write --principal=agent|organ|door:NAME [--ttl-seconds=N]\n"
 		. "       [--cortex-verbs=a,b --cortex-namespaces=x,y --cortex-tenants=t]\n";
 	exit(1);
 }
@@ -146,7 +171,7 @@ while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
 // stayed as it was and the converge reported changed=false about a change it
 // had refused to make.
 $scopeStmt = $db->prepare(
-	'SELECT scopes, cortex_verbs, cortex_namespaces, cortex_tenants FROM api_tokens WHERE name = :n'
+	'SELECT scopes, cortex_verbs, cortex_namespaces, cortex_tenants, principal, expires_at FROM api_tokens WHERE name = :n'
 );
 $scopeStmt->bindValue(':n', $name);
 $scopeRes = $scopeStmt->execute();
@@ -156,8 +181,11 @@ $wantScopes = [
 	'cortex_verbs' => $cortexVerbs ?? null,
 	'cortex_namespaces' => $cortexNamespaces ?? null,
 	'cortex_tenants' => $cortexTenants ?? null,
+	'principal' => $principal ?? null,
+	'expires_at' => null,
 ];
-$scopesMatch = true;
+// A leased mint always rewrites: its expiry is counted from this run.
+$scopesMatch = $expiresAt === null;
 foreach ($wantScopes as $col => $want) {
 	if (($existingScopes[$col] ?? null) !== ($want === '' ? null : $want)) {
 		$scopesMatch = false;
@@ -179,14 +207,14 @@ $deleteStmt->bindValue(':n', $name);
 $deleteStmt->execute();
 
 $insertStmt = $db->prepare(
-	'INSERT INTO api_tokens (token, name, created_by, scopes, cortex_verbs, cortex_namespaces, cortex_tenants) '
-	. 'VALUES (:t, :n, :c, :s, :cv, :cn, :ct)'
+	'INSERT INTO api_tokens (token, name, created_by, scopes, cortex_verbs, cortex_namespaces, cortex_tenants, '
+	. 'principal, expires_at) VALUES (:t, :n, :c, :s, :cv, :cn, :ct, :p, :e)'
 );
 $insertStmt->bindValue(':t', $hash);
 $insertStmt->bindValue(':n', $name);
 $insertStmt->bindValue(':c', 'ansible');
 foreach ([':s' => $scopes ?? null, ':cv' => $cortexVerbs ?? null, ':cn' => $cortexNamespaces ?? null,
-	':ct' => $cortexTenants ?? null] as $bind => $value) {
+	':ct' => $cortexTenants ?? null, ':p' => $principal ?? null, ':e' => $expiresAt] as $bind => $value) {
 	$insertStmt->bindValue($bind, ($value === null || $value === '') ? null : $value, SQLITE3_TEXT);
 }
 $insertStmt->execute();

@@ -14,13 +14,18 @@ agent.yml), never by renaming a live client_id, token row or header value.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import sys
 
+import jinja2
+import yaml
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 from nos_identity import PERSONS, actor_spellings, actors, canonical_actor, default_config, spiffe_id  # noqa: E402
+from test_face_user_owns_its_sessions import AUTOLOAD, _PRESENTERS, _agents, _php, needs_php, needs_vendor  # noqa: E402
 
 
 def test_every_channel_spelling_resolves_to_one_principal():
@@ -51,3 +56,49 @@ def test_a_name_has_one_kind_and_legacy_spellings_converge():
 def test_the_uri_is_a_pure_function_of_the_principal():
     assert spiffe_id("door:face-bff", "nos.dev.local") == "spiffe://nos.dev.local/door/face-bff"
     assert default_config()["nos_trust_domain"] == "{{ instance_name }}.{{ tenant_domain }}"  # ruling #2
+
+
+def test_each_wing_mint_names_its_roster_principal():
+    """post.yml passes --principal= on every mint, and it is the roster's principal for that --name.
+    Non-agents read their kind from nos_actors (a literal `door:thalamus` reads as a host to the edge probe)."""
+    env = {"nos_actors": default_config()["nos_actors"]}
+    wrong = []
+    for task in yaml.safe_load((REPO / "roles/pazny.wing/tasks/post.yml").read_text(encoding="utf-8")) or []:
+        argv = [str(a) for a in ((task or {}).get("ansible.builtin.command") or {}).get("argv") or []]
+        names = [a.split("=", 1)[1] for a in argv if a.startswith("--name=")]
+        if not names or "--deactivate" in argv:
+            continue
+        given = [jinja2.Template(a.split("=", 1)[1]).render(env) for a in argv if a.startswith("--principal=")]
+        if given != [canonical_actor(names[0])]:
+            wrong.append((names[0], given))
+    assert not wrong, f"mints whose --principal is not the roster's: {wrong}"
+
+
+# A Wing row's principal is what its writes record; a lapsed row is refused at the door (401).
+_ROWS = {
+    "fake-conductor": {"name": "conductor", "principal": "agent:conductor", "scopes": "wing.write"},
+    "fake-legacy": {"name": "librarian", "scopes": "wing.write"},
+    "fake-lapsed": {"name": "tester:e2e:gone", "scopes": "wing.write", "expires_at": "2000-01-01T00:00:00Z"},
+    "fake-leased": {"name": "tester:e2e:live", "scopes": "wing.write", "expires_at": "2999-01-01T00:00:00Z"},
+    "fake-garbled": {"name": "tester:e2e:odd", "scopes": "wing.write", "expires_at": "soon"},
+}
+_TABLE = "scopes TEXT, last_used_at TEXT)"
+_INSERT = ("foreach (['bff-secret' => 'face-bff', 'ops-secret' => 'ansible-provisioned'] as $t => $n) {\n"
+           "  $pdo->query('INSERT INTO api_tokens', ['token' => hash('sha256', $t), 'name' => $n, 'scopes' => 'wing.write']);\n}")
+
+
+@needs_php
+@needs_vendor
+def test_a_row_principal_is_the_recorded_actor_and_a_lapsed_row_is_refused(tmp_path):
+    assert _PRESENTERS.count(_TABLE) == 1 and _PRESENTERS.count(_INSERT) == 1, "the borrowed harness changed shape"
+    harness = _PRESENTERS.replace(_TABLE, "scopes TEXT, last_used_at TEXT, principal TEXT, expires_at TEXT)").replace(
+        _INSERT, "foreach (json_decode('" + json.dumps(_ROWS) + "', true) as $t => $row) {\n"
+        "  $pdo->query('INSERT INTO api_tokens', ['token' => hash('sha256', $t)] + $row);\n}")
+    cases = [{"presenter": "Agents", "method": "POST", "params": {"action": "sessions", "name": "helper"},
+              "body": {"prompt": "hi"}, "token": t} for t in _ROWS]
+    got = {t: (r["code"], (r["body"] or {}).get("actor_id"))
+           for t, r in zip(_ROWS, _php(harness, str(AUTOLOAD), str(_agents(tmp_path)), json.dumps(cases)))}
+    assert got["fake-conductor"] == (202, "agent:conductor"), got
+    assert got["fake-legacy"] == (202, "librarian"), "a row with no principal records its name, as before"
+    assert got["fake-leased"] == (202, "tester:e2e:live"), got
+    assert got["fake-lapsed"][0] == 401 and got["fake-garbled"][0] == 401, f"a lapsed or unreadable expiry: {got}"

@@ -252,6 +252,7 @@
       # declared, not grandfathered. permits() grants reads to writers.
       # pulse.write: the catalog upsert below; no agent row may hold it.
       - --scopes=wing.write,pulse.write
+      - --principal={{ [nos_actors['ansible-provisioned'], 'ansible-provisioned'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_token_result
   changed_when: >
@@ -284,6 +285,7 @@
       # api_tokens row) and the gate compared only the first two.
       # test_the_mint_matches_the_manifest.py now compares all three.
       - --scopes={{ (lookup('file', playbook_dir ~ '/files/anatomy/agents/conductor/agent.yml') | from_yaml).audit.capability_scopes | select('match', '^wing[.]') | sort | join(',') }}
+      - --principal=agent:conductor
     chdir: "{{ wing_app_dir }}"
   register: _wing_conductor_token
   changed_when: >
@@ -316,6 +318,7 @@
       - --cortex-verbs=get,resolve,map,filter,rank,classify
       - --cortex-namespaces=tax,rel
       - --cortex-tenants=default
+      - --principal={{ [nos_actors['cortex-executor'], 'cortex-executor'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_cortex_token
   changed_when: >
@@ -352,6 +355,7 @@
       - --cortex-verbs=get,resolve,map,filter,rank,classify
       - --cortex-namespaces=tax,rel
       - --cortex-tenants=default
+      - --principal=agent:jeff
     chdir: "{{ wing_app_dir }}"
   register: _wing_jeff_token
   changed_when: >
@@ -371,6 +375,7 @@
       - --token={{ librarian_wing_api_token }}
       - --name=librarian
       - --scopes={{ (lookup('file', playbook_dir ~ '/files/anatomy/agents/librarian/agent.yml') | from_yaml).audit.capability_scopes | select('match', '^wing[.]') | sort | join(',') }}
+      - --principal=agent:librarian
     chdir: "{{ wing_app_dir }}"
   register: _wing_librarian_token
   changed_when: >
@@ -391,6 +396,7 @@
       - --token={{ face_bff_wing_api_token }}
       - --name=face-bff
       - --scopes=wing.operator,wing.write
+      - --principal={{ [nos_actors['face-bff'], 'face-bff'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_face_bff_token
   changed_when: >
@@ -411,6 +417,7 @@
       - --token={{ thalamus_wing_api_token }}
       - --name=thalamus
       - --scopes=wing.write
+      - --principal={{ [nos_actors['thalamus'], 'thalamus'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_thalamus_token
   changed_when: >
@@ -430,6 +437,7 @@
       - --token={{ medulla_wing_api_token }}
       - --name=medulla
       - --scopes=wing.write,pulse.run
+      - --principal={{ [nos_actors['medulla'], 'medulla'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_medulla_token
   changed_when: >
@@ -449,6 +457,7 @@
       - --token={{ gitleaks_wing_api_token }}
       - --name=gitleaks
       - --scopes=wing.write
+      - --principal={{ [nos_actors['gitleaks'], 'gitleaks'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_gitleaks_token
   changed_when: >
@@ -468,6 +477,7 @@
       - --token={{ wing_halt_token }}
       - --name=wing-halt
       - --scopes=wing.halt,wing.write
+      - --principal={{ [nos_actors['wing-halt'], 'wing-halt'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_halt_token
   changed_when: >
@@ -486,6 +496,7 @@
       - --token={{ wing_answer_token }}
       - --name=wing-answer
       - --scopes=wing.answer,wing.write
+      - --principal={{ [nos_actors['wing-answer'], 'wing-answer'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_answer_token
   changed_when: >
@@ -505,6 +516,7 @@
       - --token={{ wing_intents_token }}
       - --name=wing-intents
       - --scopes=wing.intents,wing.read,wing.write
+      - --principal={{ [nos_actors['wing-intents'], 'wing-intents'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_intents_token
   changed_when: >
@@ -548,6 +560,7 @@
       # Its report reaches Wing over the HMAC events path, which takes no
       # bearer at all — this refuses every OTHER write it could reach for.
       - --scopes={{ (lookup('file', playbook_dir ~ '/files/anatomy/agents/surveyor/agent.yml') | from_yaml).audit.capability_scopes | select('match', '^wing[.]') | sort | join(',') }}
+      - --principal=agent:surveyor
     chdir: "{{ wing_app_dir }}"
   register: _wing_surveyor_token
   changed_when: >
@@ -571,6 +584,7 @@
       # write half was unspendable. Live row: last_used_at NULL — the token has
       # never once authenticated.
       - --scopes={{ (lookup('file', playbook_dir ~ '/files/anatomy/agents/upgrade-architect/agent.yml') | from_yaml).audit.capability_scopes | select('match', '^wing[.]') | sort | join(',') }}
+      - --principal=agent:upgrade-architect
     chdir: "{{ wing_app_dir }}"
   register: _wing_upgrade_architect_token
   changed_when: >
@@ -593,6 +607,7 @@
       # `wing_api_token`, not this one. If a write does surface it 403s loudly;
       # widen this line back and say what asked.
       - --scopes=wing.read
+      - --principal={{ [nos_actors['openclaw'], 'openclaw'] | join(':') }}
     chdir: "{{ wing_app_dir }}"
   register: _wing_openclaw_token
   changed_when: >

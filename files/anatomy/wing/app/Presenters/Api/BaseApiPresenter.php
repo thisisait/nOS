@@ -23,9 +23,8 @@ abstract class BaseApiPresenter extends Presenter
 	/**
 	 * Validated token row from requireTokenAuth(). NULL if the action
 	 * is in $publicActions (HMAC-only path) or before startup() ran.
-	 * Field of interest: $validatedToken['name'] — the operator/agent
-	 * label (e.g. 'conductor', 'openclaw', 'ansible-provisioned'),
-	 * surfaced as actor_id on writes via getActorId() (X.1.b).
+	 * Fields of interest: 'principal' (agent:conductor), else 'name' on a row
+	 * minted before the column — surfaced as actor_id on writes via getActorId().
 	 *
 	 * @var array<string,mixed>|null
 	 */
@@ -174,8 +173,14 @@ abstract class BaseApiPresenter extends Presenter
 		if ($this->endUser !== null) {
 			return $this->endUser->actorId();
 		}
-		$name = $this->validatedToken['name'] ?? null;
-		return is_string($name) && $name !== '' ? $name : null;
+		// The row's roster principal (agent:conductor); a row minted before the column records its name.
+		foreach (['principal', 'name'] as $col) {
+			$who = $this->validatedToken[$col] ?? null;
+			if (is_string($who) && $who !== '') {
+				return $who;
+			}
+		}
+		return null;
 	}
 
 	/** The actor a record names; refuses rather than write a default name. */
