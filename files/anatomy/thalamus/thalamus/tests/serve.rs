@@ -57,8 +57,8 @@ fn fake(bodies: Vec<String>) -> (String, Seen) {
                 Some(rest) => rest.split_once(' ').unwrap(),
                 None => ("200", out),
             };
-            write!(c, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}", out.len())
-                .unwrap();
+            // A client that left (a cut warm-up, a Stop) gets no answer; the fake serves the next one, as Ollama does.
+            let _ = write!(c, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}", out.len());
         }
     });
     (url, seen)
