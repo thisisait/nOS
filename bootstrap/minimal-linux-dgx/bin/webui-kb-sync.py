@@ -23,6 +23,7 @@ Run as root for the live roadmap: the KEAP RO token lives only in
 /etc/nos/keap-compose.env (root:root 0600, setup-root.sh header). Without it
 (a maintainer without sudo) the rest still syncs; the roadmap is skipped with a
 loud warning and its previous copy stays. Exit non-zero only if nothing can sync.
+The state file (document ids, no secret) is root:nos-maintainers 0660 (setup-root.sh).
 
 The API key is an ADMIN's key, created in Open WebUI: Settings → Account →
 API keys (admin must allow API keys under Admin → Settings). Knowledge and
@@ -211,6 +212,8 @@ def main():
     if me.get("role") != "admin":
         sys.exit("the key must belong to an admin (knowledge + model are created public)")
 
+    if os.geteuid() == 0:   # a root run before setup-root.sh made the dir
+        STATE.parent.mkdir(parents=True, exist_ok=True)
     state = json.loads(STATE.read_text()) if STATE.exists() else {"files": {}}
     # an upload whose file id cannot be remembered is orphaned in the knowledge base
     if not a.dry_run and not os.access(STATE if STATE.exists() else STATE.parent, os.W_OK):

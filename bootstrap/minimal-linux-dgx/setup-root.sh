@@ -648,6 +648,11 @@ if [ ! -f /etc/nos/openwebui.env ]; then
   install -m 0640 -o root -g nos-maintainers /dev/null /etc/nos/openwebui.env
   printf '# Admin API key from Open WebUI (Settings → Account → API keys); then: setup-root.sh or sudo bin/webui-kb-sync.py\nOPENWEBUI_API_KEY=\n# OPENWEBUI_BASE_MODEL=qwen3.5:35b   (default: the first Ollama model Open WebUI lists)\n' > /etc/nos/openwebui.env
 fi
+# The sync's state holds document ids only (no secret): group-writable, so a
+# maintainer runs bin/webui-kb-sync.py without sudo. Seeded, never truncated.
+install -d -m 0755 /var/lib/nos-dgx
+[ -s /var/lib/nos-dgx/webui-kb.json ] || printf '{"files": {}}\n' > /var/lib/nos-dgx/webui-kb.json
+chown root:nos-maintainers /var/lib/nos-dgx/webui-kb.json; chmod 0660 /var/lib/nos-dgx/webui-kb.json
 if grep -qE '^OPENWEBUI_API_KEY=.+' /etc/nos/openwebui.env; then
   NOS_SHORT="$SHORT" NOS_DGX_RT="$RT" NOS_SRC="$SRC" python3 "$RT/bin/webui-kb-sync.py" 2>&1 | tail -n 4 | sed 's/^/  /'
 else
