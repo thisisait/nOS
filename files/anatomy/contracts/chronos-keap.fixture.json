@@ -1,0 +1,92 @@
+{
+  "contract_version": 1,
+  "topics": [
+    "conflict",
+    "politics",
+    "elections",
+    "economy",
+    "crime",
+    "society",
+    "tech",
+    "weather",
+    "disaster",
+    "security",
+    "other"
+  ],
+  "stories": [
+    {
+      "slug": "s-cause",
+      "title": "Mobilizace záloh",
+      "description": "",
+      "date": 1796083200,
+      "topic": "other",
+      "impact": 40,
+      "pivot": "",
+      "verified": "unverified",
+      "sources": [],
+      "causes": []
+    },
+    {
+      "slug": "s-maybe",
+      "title": "Navržená příčina",
+      "description": "",
+      "date": 1796169600,
+      "topic": "politics",
+      "impact": 10,
+      "pivot": "",
+      "verified": "unverified",
+      "sources": [],
+      "causes": []
+    },
+    {
+      "slug": "s-strike",
+      "title": "Rusko zaútočilo na Kyjev",
+      "description": "",
+      "date": 1796709600,
+      "topic": "conflict",
+      "impact": 80,
+      "pivot": "p-invasion",
+      "verified": "confirmed",
+      "sources": [
+        {
+          "name": "ČT24",
+          "url": "https://ct24.ceskatelevize.cz/1"
+        },
+        {
+          "name": "iROZHLAS",
+          "url": "https://www.irozhlas.cz/1"
+        }
+      ],
+      "causes": [
+        {
+          "slug": "s-cause",
+          "title": "Mobilizace záloh",
+          "date": "2026-12-01"
+        }
+      ]
+    }
+  ],
+  "pivots": [
+    {
+      "slug": "p-trikora",
+      "title": "Operace Trikora",
+      "description": "Indonésie zahájila tažení o Západní Novou Guineu.",
+      "date": -253584000,
+      "topic": "conflict"
+    },
+    {
+      "slug": "p-invasion",
+      "title": "Ruská invaze na Ukrajinu",
+      "description": "",
+      "date": 1645660800,
+      "topic": "conflict"
+    },
+    {
+      "slug": "s-promoted",
+      "title": "Povýšený příběh",
+      "description": "",
+      "date": 1793491200,
+      "topic": "politics"
+    }
+  ]
+}

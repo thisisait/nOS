@@ -4,6 +4,7 @@ ruled: null
 row: null
 gates:
   - tests/anatomy/test_cortex_organ_journey.py
+  - tests/anatomy/test_chronos_keap_contract.py
   - tests/anatomy/test_face_wing_contract.py
   - tests/anatomy/test_the_system_table_count_matches_doctrine.py
   - tests/anatomy/test_thalamus_shell_contract.py
@@ -85,6 +86,7 @@ own.
 | nOS self-model → knowledge tree | `nos-keap:docs/specs/nos-selfmodel-keap-contract.md` | nOS (`files/anatomy/scripts/keap_selfmodel_gen.py`) | KEAP (`server/fs-sync.ts`, `knowledge/ingest.mjs`) |
 | face → Wing: the end user (uid, session actor) | `files/anatomy/contracts/face-wing.yml` | face (`src/lib/security/uid.ts`, the BFF) | Wing (`app/Security/CanonicalUid.php`, `EndUser.php`) |
 | thalamus ↔ shell: the socket wire and the component vocabulary | `files/anatomy/contracts/thalamus-shell.yml` | thalamus (`contract/src/wire.rs`, `renderers.rs`) | shell (same crate, `examples/wire_fixture.rs` is the gate's runner) |
+| chronos → KEAP: stories and turning points as DataTables, for Iris | `files/anatomy/contracts/chronos-keap.yml` | chronos-timeline (`server/digest.ts`; gate `server/digest.contract.test.ts`, owns the fixture) | KEAP DataTables via `tools/chronos-dtt.py` (gate `tests/anatomy/test_chronos_keap_contract.py`, the fixture vendored at `apps/chronos.yml`'s version) |
 
 ## 6. Agreed, authoring pending — the DataTable engine (`tables`)
 
@@ -95,9 +97,9 @@ written. Spec + gates author on the operator's go — the store/doors spec
 **after** the `dtt-share-model` zod, so the visibility invariant cites a
 real module, not a promised one.
 
-**The measurement that made this a re-labelling, not a refactor:** 53
+**The measurement that made this a re-labelling, not a refactor:** 55
 DataTable DEFINITIONS live in nOS git (`state/keap-tables/*.table.yml`, gated
-by `test_keap_table_concepts.py`); 37 of them are SYSTEM (estate tables nOS
+by `test_keap_table_concepts.py`); 39 of them are SYSTEM (estate tables nOS
 emits — `cnb-fx` joined 2026-09-21 with the n8n packs, `party-site` 2026-10-03 with geo,
 `engram` 2026-10-10 with the hippocampus, `dock` 2026-11-04 with the face dock,
 `efferent-queue` 2026-11-12 with the operator's command queue,
@@ -122,7 +124,7 @@ McpTablesTool, dtt-capture, apps_runner, face). Producer KEAP.
 **The three clauses (the objections, kept because each names an incident):**
 
 1. **System vs user tables (definitions scope).** The definitions half covers
-   only the code-declared SYSTEM tables (the 37). USER tables are KEAP-born (the
+   only the code-declared SYSTEM tables (the 39). USER tables are KEAP-born (the
    human door mints them, `POST /api/tables`), never in nOS git, governed by the
    doors half + `dtt-share-model` — and EXPLICITLY outside the definitions
    contract, so a definitions-side gate MUST NOT prune a table nOS did not

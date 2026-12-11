@@ -4,14 +4,14 @@
 # public news RSS by local LLM agents (impact scoring, NER, embeddings).
 #
 # One image, built locally from this repo (see deploy/nos/HANDOFF.md):
-#   docker build -t chronos-timeline:0.17.1 .
+#   d=$(mktemp -d) && git archive v0.17.3 | tar -x -C $d && docker build -t chronos-timeline:0.17.3 $d
 # Frontend + API on 8787, libSQL database in the chronos_data volume.
 # LLM: Ollama on the host only; nothing leaves the machine.
 # ============================================================================
 
 meta:
   name: "chronos"
-  version: "0.17.1"
+  version: "0.17.3"
   summary: "Časová osa událostí z českých zpravodajských RSS, analyzovaná lokálními LLM agenty."
   homepage: "https://github.com/PaznerA/chronos-timeline"
   category: "knowledge"
@@ -20,14 +20,14 @@ meta:
   tags: ["self-hosted", "timeline", "news", "llm", "ollama"]
 
 # ── GDPR Article 30 ─────────────────────────────────────────────────────────
-# Operator decisions of 2026-11-17 (deploy/nos/HANDOFF.md, section 2):
+# Operator decisions of 2026-11-17 (chronos-sot:doctrine/osobni-udaje#1):
 #   lawful basis  public_task (Art. 6(1)(e))
 #   scope         all news from the feeds, not only politics
 #   retention     no erasure horizon; erasure on request by an admin
 #   access        tier 3 (nos-users)
-# Still open: reported political positions may be Art. 9 special-category data,
-# and Art. 6(1)(e) alone does not cover those. An Art. 9(2) condition is needed
-# on top, most likely (e) "manifestly made public by the data subject".
+#   Art. 9        political positions as reported: Art. 9(2)(e), made manifestly
+#                 public by the person (operator 2026-12-11)
+#   tombstones    the SHA-256 of an erased source URL or entity name is kept (operator 2026-12-11)
 gdpr:
   purpose: |
     Build a searchable causal timeline of events from general Czech news RSS
@@ -78,9 +78,21 @@ gdpr:
     and leaves a SHA-256 tombstone of the source URL or name so the crawler
     cannot re-add it. Processing stays on this host (local Ollama); apart
     from the Wikidata lookup nothing is shared, no profiling, no automated decisions about the people named.
+    Since 0.17.2 the stories of the last three years and the turning points
+    can be mirrored into KEAP (DataTables chronos-story, chronos-pivot) for
+    Iris and the estate's managers, by the chronos-mirror-base plugin, which
+    keeps its own record (legitimate interests, three years); an erasure here
+    reaches the mirror within the hour.
+    Political positions reported by the press are processed under Art. 9(2)(e), as made
+    manifestly public by the people concerned (operator 2026-12-11). The tombstone of an
+    erased name is kept so that it does not return (operator 2026-12-11).
+    Since 0.17.3 it also stores press releases of ERÚ, the energy regulator; the author's
+    byline (an official's name and e-mail) is dropped before anything is stored. The
+    volume is also in the estate's backups (operator 2026-12-11); an erasure leaves
+    them as they rotate out.
   legal_basis: "public_task"
   data_source: not_from_subject          # Art. 14: collected from news, not from the people named
-  special_categories: ["political_opinions"]   # Art. 9, not checked by the parser (see HANDOFF)
+  special_categories: ["political_opinions"]   # Art. 9(2)(e), not checked by the parser (chronos-sot:doctrine/osobni-udaje#1)
   data_categories:
     - "name"                 # persons named in news articles (public and private)
     - "public_role"          # role in the event (e.g. minister, party chair)
@@ -114,7 +126,7 @@ authentik:
 compose:
   services:
     chronos:
-      image: "chronos-timeline:0.17.1"
+      image: "chronos-timeline:0.17.3"
       container_name: chronos
       restart: unless-stopped
       # Traefik is the only edge; no host port.
@@ -132,6 +144,9 @@ compose:
         - "EMBEDDING_MODEL=bge-m3"
         - "EMBEDDING_DIM=1024"
         - "PIPELINE_INTERVAL_MIN=60"
+        # by day the GPU is Iris's: the scheduler starts the model agents (scores, NER, embeddings, lanes,
+        # causes, turning points) only 22:00-06:59 Prague time; the crawler keeps its hour, a person can run any agent
+        - "PIPELINE_LLM_HOURS=22-7"
         - "CHRONOS_ADMIN_GROUPS=nos-providers,nos-admins"
         - "CHRONOS_EDITOR_GROUPS=nos-managers"
         # Operator decision: a contact (URL or address) the crawler sends in its User-Agent, so a feed

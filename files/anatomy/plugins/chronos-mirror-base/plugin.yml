@@ -1,0 +1,101 @@
+# =============================================================================
+# chronos-mirror-base — the chronos timeline as KEAP DataTables, for Iris.
+#
+# The consumer's half of files/anatomy/contracts/chronos-keap.yml. chronos is a
+# manifest app (apps/chronos.yml) with its own libSQL store; Iris reads only
+# DataTables. Pulse runs tools/chronos-dtt.py --absorb hourly, after chronos's
+# own pipeline (minutes :33 to about :42): the stories of the last three years
+# and every turning point are mirrored into chronos-story / chronos-pivot, rows
+# chronos no longer has are deleted. Idle (exit 0) when chronos is not running.
+# =============================================================================
+
+name: chronos-mirror-base
+version: 0.1.0
+description: |
+  Two Pulse jobs. watch: tools/chronos-dtt.py --watch, chronos's lasting problems
+  into Wing's inbox. mirror: tools/chronos-dtt.py --absorb, chronos stories (last
+  three years) and turning points into the KEAP DataTables chronos-story and
+  chronos-pivot, through the human door as efferent.py writes. A mirror:
+  chronos stays the record; erasures there reach KEAP on the next run.
+license: MIT
+
+type:
+  - scheduled-job
+
+requires:
+  feature_flag: install_keap
+  variables:
+    - playbook_dir
+
+pulse:
+  jobs:
+    - name: mirror
+      runner: subprocess
+      command: "{{ playbook_dir }}/tools/chronos-dtt.py"
+      args: ["--absorb"]
+      schedule: "50 * * * *"
+      jitter_min: 5
+      # the first run writes about 7,400 rows one by one; later ones a few dozen
+      max_runtime_s: 1800
+      max_concurrent: 1
+      category: knowledge
+      # measured 2026-12-06 means: the rows and the plan, from a chronos container on a copy of the live data
+      # (59 + 7,393 to write). The POST into KEAP itself was not run from the chronos repo; restamp after the
+      # first --absorb.
+      writes:
+        - target: "table:chronos-pivot"
+          via: "POST /api/tables/chronos-pivot/rows (human door), DELETE what chronos no longer has"
+          measured: "2026-12-06"
+        - target: "table:chronos-story"
+          via: "POST /api/tables/chronos-story/rows (human door), DELETE what chronos no longer has or is older than three years"
+          measured: "2026-12-06"
+
+    # chronos's own account of lasting problems (server/watch.ts): an agent with no completed run for 3 hours, a source
+    # not read for a day, the emergency stop on, the container stopped. Exit 1 makes Wing's inbox say "job failing" once
+    # and "recovered" when it passes again; the lines are in the run's stdout tail.
+    - name: watch
+      runner: subprocess
+      command: "{{ playbook_dir }}/tools/chronos-dtt.py"
+      args: ["--watch"]
+      schedule: "15 * * * *"
+      max_runtime_s: 120
+      max_concurrent: 1
+      category: platform
+
+notification:
+  on_critical: [wing-inbox, ntfy]
+  on_high:     [wing-inbox]
+  on_medium:   [wing-inbox]
+  on_low:      []
+  on_info:     []
+
+gdpr:
+  purpose: |
+    Make the chronos timeline (news and institutional stories and the turning
+    points people chose) readable to Iris and the estate's managers in KEAP,
+    so a person can ask about it in the shell. A mirror of apps/chronos.yml's
+    store, refreshed hourly; erasures in chronos reach it on the next run.
+    Operator 2026-12-06: summaries included, three years, legitimate interests,
+    tier-managers. Iris's own record names the processor its answers use.
+  legal_basis: legitimate_interests
+  data_source: not_from_subject
+  data_categories:
+    - name                 # persons named in titles and summaries
+    - public_role
+    - political_opinions   # positions as the press reports them
+    - news_content         # titles, summaries, outlet links
+  data_subjects:
+    - public_figures
+    - private_individuals  # general news names them too (crime, accidents)
+  retention_days: 1096     # three years from the story's first version
+  processors: []
+  eu_residency: true
+  transfers_outside_eu: false
+
+e2e:
+  enabled: "{{ (install_wing | default(false)) and (install_keap | default(false)) }}"
+  probes:
+    - name: chronos-mirror-registered-in-wing
+      url: http://127.0.0.1:{{ wing_port }}/api/v1/pulse_jobs
+      auth: {bearer: wing_api_token, headers: {X-Wing-Edge-Token: wing_edge_token}}
+      expect: {json_equals: {"jobs.chronos-mirror:mirror.id": "chronos-mirror:mirror"}}

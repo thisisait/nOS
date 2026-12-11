@@ -12,13 +12,13 @@
     "organism": 0,
     "habitat": 9,
     "sense": 95,
-    "limb": 141,
-    "memory": 53,
+    "limb": 142,
+    "memory": 55,
     "law": 57,
-    "reflex": 54,
+    "reflex": 56,
     "heartbeat": 1,
     "internal": 83,
-    "edges": 464
+    "edges": 471
   },
   "nodes": {
     "agent:conductor": {
@@ -638,6 +638,10 @@
       "kind": "effector"
     },
     "effector:body-plan-gen": {
+      "level": "limb",
+      "kind": "effector"
+    },
+    "effector:chronos-dtt": {
       "level": "limb",
       "kind": "effector"
     },
@@ -1310,6 +1314,14 @@
       "kind": "pulse"
     },
     "pulse:backup:backup-restore-drill": {
+      "level": "reflex",
+      "kind": "pulse"
+    },
+    "pulse:chronos-mirror:mirror": {
+      "level": "reflex",
+      "kind": "pulse"
+    },
+    "pulse:chronos-mirror:watch": {
       "level": "reflex",
       "kind": "pulse"
     },
@@ -2257,6 +2269,14 @@
       "level": "memory",
       "kind": "table"
     },
+    "table:chronos-pivot": {
+      "level": "memory",
+      "kind": "table"
+    },
+    "table:chronos-story": {
+      "level": "memory",
+      "kind": "table"
+    },
     "table:cnb-fx": {
       "level": "memory",
       "kind": "table"
@@ -3069,6 +3089,26 @@
       "from": "judge:pytest-anatomy",
       "to": "doctrine:ssot/doctrine/loop-contract.md#M7",
       "kind": "governed_by"
+    },
+    {
+      "from": "pulse:chronos-mirror:mirror",
+      "to": "effector:chronos-dtt",
+      "kind": "trigger"
+    },
+    {
+      "from": "pulse:chronos-mirror:mirror",
+      "to": "table:chronos-pivot",
+      "kind": "data"
+    },
+    {
+      "from": "pulse:chronos-mirror:mirror",
+      "to": "table:chronos-story",
+      "kind": "data"
+    },
+    {
+      "from": "pulse:chronos-mirror:watch",
+      "to": "effector:chronos-dtt",
+      "kind": "trigger"
     },
     {
       "from": "pulse:ci-circadian:nightly",
@@ -3982,6 +4022,16 @@
     },
     {
       "from": "service:pulse",
+      "to": "pulse:chronos-mirror:mirror",
+      "kind": "trigger"
+    },
+    {
+      "from": "service:pulse",
+      "to": "pulse:chronos-mirror:watch",
+      "kind": "trigger"
+    },
+    {
+      "from": "service:pulse",
       "to": "pulse:ci-circadian:nightly",
       "kind": "trigger"
     },
@@ -4449,6 +4499,11 @@
       "from": "table:book-access",
       "to": "tissue:backoffice",
       "kind": "part_of"
+    },
+    {
+      "from": "table:chronos-pivot",
+      "to": "table:chronos-story",
+      "kind": "references"
     },
     {
       "from": "table:cnb-fx",

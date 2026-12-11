@@ -1,0 +1,51 @@
+# =============================================================================
+# KEAP DataTable definition — "Chronos: příběhy" (stories of the last three years)
+#
+# The consumer's half of the contract files/anatomy/contracts/chronos-keap.yml:
+# chronos's fixture must fit these columns (tests/anatomy/test_chronos_keap_contract.py).
+# Rows come only from
+# tools/chronos-dtt.py, which mirrors chronos hourly: a row edited here is
+# overwritten, one added here deleted, one erased or aged out of chronos deleted.
+#
+# A story is one event reported by one or more outlets; the row carries the
+# version of most impact (as the timeline shows it), every outlet's link, and
+# the causes a person approved. Retention: three years from the story's first
+# version (operator 2026-12-06); older rows leave on the next sync.
+# =============================================================================
+
+title: "Chronos: příběhy"
+description: >-
+  News and institutional stories from the chronos timeline, last three years:
+  title, summary, when it happened, topic, impact 1–100, the turning point it
+  falls under, its outlets and its approved causes. A mirror of chronos,
+  refreshed hourly; change them in chronos, not here.
+driver: libsql
+visibility: tier-managers
+client_scope: none
+anchors: []
+# Row projection (as party): each row becomes a knowledge object, keap-embed-sync embeds it, so Iris and Cortex
+# can search by meaning, not only by words.
+# The first sync embeds about 9,500 rows (2026-12-10) on the shared GPU; later ones a few dozen an hour.
+graph:
+  mode: rows
+  node: { idColumn: slug, labelColumn: title, kind: chronos-story }
+schema:
+  columns:
+    - { key: slug,        label: "Slug",      kind: text,   role: dimension, required: true, concept: identity.slug }
+    - { key: title,       label: "Titulek",   kind: text,   role: dimension, required: true, concept: identity.name }
+    - { key: description, label: "Popis",     kind: text,   role: attribute, concept: identity.description }
+    # when the first version reports it happened, epoch seconds
+    - { key: date,        label: "Datum",     kind: date,   role: dimension, required: true, concept: time.occurred_at }
+    - { key: topic,       label: "Téma",      kind: select, role: dimension, required: true, concept: class.category,
+        options: ["conflict", "politics", "elections", "economy", "crime", "society", "tech", "weather", "disaster", "security", "other"] }
+    - { key: impact,      label: "Dopad",     kind: number, role: measure,   required: true }
+    # "" when it falls under none
+    - { key: pivot,       label: "Zlom",      kind: rowRef, role: dimension,
+        refTable: "chronos-pivot", refDisplay: "title", onDelete: "setNull", concept: graph.parent }
+    # confirmed: an institution's own release reports the same event
+    - { key: verified,    label: "Ověřeno",   kind: select, role: dimension, required: true, concept: evidence.verification,
+        options: ["confirmed", "unverified"] }
+    # [{name, url}], one per outlet's version
+    - { key: sources,     label: "Zdroje",    kind: json,   role: attribute, concept: prov.references }
+    # [{slug, title, date}] approved by a person; a slug is a row here or in chronos-pivot
+    - { key: causes,      label: "Příčiny",   kind: json,   role: attribute }

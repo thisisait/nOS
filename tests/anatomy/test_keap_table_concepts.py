@@ -69,6 +69,8 @@ def _vendored_concept_ids() -> set[str] | None:
 # instruction in test_declared_concepts_exist_in_the_vendored_vocabulary,
 # and the concepts to propose upstream are named per row.
 CONCEPTLESS = {
+    "chronos-story.impact": "chronos's impact score 1-100, a numeric measure — needs measure.score (same family as apiary-reading.weight_kg)",
+    "chronos-story.causes": "the causes a person approved, [{slug, title, date}]; not a dependency (graph.depends_on) nor a citation — needs graph.caused_by",
     "loop-ticks.at": "ISO-8601 UTC text (KEAP has no datetime kind); time.occurred_at binds date and holds the day — needs a datetime kind + concept",
     "loop-ticks.row": "the roadmap row slug the tick worked on, or '-'; not a parent of the tick — needs graph.subject (rowRef across tables)",
     "loop-ticks.ref": "branch@sha7 or '-'; a commit is provenance, not identity.* — needs vcs.commit (same as repo.head_sha)",

@@ -11,7 +11,7 @@
 # sees it — an inline loop in post.yml was invisible to that gate.
 # =============================================================================
 
-- name: "[pazny.keap] Reconcile n8n pack DataTables (cnb-fx, party-registry-status)"
+- name: "[pazny.keap] Reconcile n8n pack DataTables (cnb-fx, party-registry-status, chronos-pivot, chronos-story)"
   ansible.builtin.include_tasks: seed-face-table.yml
   loop:
     - slug: "cnb-fx"
@@ -19,6 +19,13 @@
       rows: []
     - slug: "party-registry-status"
       def: "{{ lookup('file', playbook_dir + '/state/keap-tables/party-registry-status.table.yml') | from_yaml }}"
+      rows: []
+    # chronos-pivot before chronos-story: the story's pivot column refers to it
+    - slug: "chronos-pivot"
+      def: "{{ lookup('file', playbook_dir + '/state/keap-tables/chronos-pivot.table.yml') | from_yaml }}"
+      rows: []
+    - slug: "chronos-story"
+      def: "{{ lookup('file', playbook_dir + '/state/keap-tables/chronos-story.table.yml') | from_yaml }}"
       rows: []
   loop_control:
     loop_var: _face_tbl

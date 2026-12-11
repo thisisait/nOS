@@ -4,9 +4,9 @@
   "doctrine": "docs/archive/nos-anatomy-graph.md",
   "layer_basis": "longest path over the service projection of the dependency edges: every service→service data edge, plus the SSO chain service:authentik → authentik:<slug> → service:<x> collapsed onto its endpoints (an authentik:<slug> is an object inside Authentik, not an actor). height = longest path to a leaf; L2 = no dependents, L1 = has dependents and upstreams, L0 = has dependents and no upstreams.",
   "counts": {
-    "nodes": 633,
-    "edges": 589,
-    "nodes_pulse": 54,
+    "nodes": 638,
+    "edges": 596,
+    "nodes_pulse": 56,
     "nodes_judge": 5,
     "nodes_gateset": 5,
     "nodes_weakness": 7,
@@ -21,25 +21,25 @@
     "nodes_repo": 4,
     "nodes_tofu": 1,
     "nodes_authentik": 65,
-    "nodes_table": 53,
+    "nodes_table": 55,
     "nodes_doctrine": 29,
     "nodes_faceapp": 11,
     "nodes_agent": 17,
     "nodes_tasktype": 9,
     "nodes_skill": 16,
     "nodes_reader": 77,
-    "nodes_effector": 134,
+    "nodes_effector": 135,
     "nodes_article": 28,
     "nodes_organ_system": 13,
     "nodes_tissue": 1,
-    "edges_data": 253,
-    "edges_trigger": 86,
+    "edges_data": 255,
+    "edges_trigger": 90,
     "edges_temporal": 5,
     "edges_mutex": 21,
     "edges_governed_by": 46,
     "edges_may_take": 26,
     "edges_allows": 5,
-    "edges_references": 35,
+    "edges_references": 36,
     "edges_part_of": 112,
     "edges_service_dependency": 50,
     "services_survey_declared": 36,
@@ -1593,6 +1593,13 @@
       "anchor": "02.02.04",
       "description": "Effector tools/body-plan-gen.py: Project the anatomy graph onto biology's levels via the lexicon's graph_kind names (state/genome/lexicon.yml, kind → level) into state/body-plan.json."
     },
+    "effector:chronos-dtt": {
+      "kind": "effector",
+      "source": "tools/chronos-dtt.py",
+      "title": "chronos stories and turning points → the KEAP DataTables chronos-story / chronos-pivot for Iris (contract `files/anatomy/contracts/chronos-keap.yml`); dry run unless --absorb, `--watch` reports chronos's lasting problems (Pulse `chronos-mirror-base`).",
+      "anchor": "02.02.04",
+      "description": "Effector tools/chronos-dtt.py: chronos stories and turning points → the KEAP DataTables chronos-story / chronos-pivot for Iris (contract `files/anatomy/contracts/chronos-keap.yml`); dry run unless --absorb, `--watch` reports chronos's lasting problems (Pulse `chronos-mirror-base`)."
+    },
     "effector:ci-circadian": {
       "kind": "effector",
       "source": "tools/ci-circadian.py",
@@ -2943,6 +2950,36 @@
       "runs_agent": null,
       "anchor": "02.02.06",
       "description": "Pulse scheduled job (platform): runs {{ backup_verify_script_path }} on cron `30 7 * * 0`"
+    },
+    "pulse:chronos-mirror:mirror": {
+      "kind": "pulse",
+      "source": "files/anatomy/plugins/chronos-mirror-base/plugin.yml",
+      "schedule": "50 * * * *",
+      "jitter_min": 5,
+      "max_runtime_s": 1800,
+      "category": "knowledge",
+      "paused": false,
+      "findings_exit_codes": null,
+      "command_name": "chronos-dtt.py",
+      "claims": [],
+      "runs_agent": null,
+      "anchor": "09",
+      "description": "Pulse scheduled job (knowledge): runs chronos-dtt.py on cron `50 * * * *`"
+    },
+    "pulse:chronos-mirror:watch": {
+      "kind": "pulse",
+      "source": "files/anatomy/plugins/chronos-mirror-base/plugin.yml",
+      "schedule": "15 * * * *",
+      "jitter_min": 0,
+      "max_runtime_s": 120,
+      "category": "platform",
+      "paused": false,
+      "findings_exit_codes": null,
+      "command_name": "chronos-dtt.py",
+      "claims": [],
+      "runs_agent": null,
+      "anchor": "02.02.06",
+      "description": "Pulse scheduled job (platform): runs chronos-dtt.py on cron `15 * * * *`"
     },
     "pulse:ci-circadian:nightly": {
       "kind": "pulse",
@@ -5661,6 +5698,20 @@
       "anchor": "02.02.05",
       "description": "KEAP DataTable definition 'Caddy sessions' (state/keap-tables/caddy-sessions.table.yml)"
     },
+    "table:chronos-pivot": {
+      "kind": "table",
+      "source": "state/keap-tables/chronos-pivot.table.yml",
+      "title": "Chronos: zlomové události",
+      "anchor": "02.02.05",
+      "description": "KEAP DataTable definition 'Chronos: zlomové události' (state/keap-tables/chronos-pivot.table.yml)"
+    },
+    "table:chronos-story": {
+      "kind": "table",
+      "source": "state/keap-tables/chronos-story.table.yml",
+      "title": "Chronos: příběhy",
+      "anchor": "02.02.05",
+      "description": "KEAP DataTable definition 'Chronos: příběhy' (state/keap-tables/chronos-story.table.yml)"
+    },
     "table:cnb-fx": {
       "kind": "table",
       "source": "state/keap-tables/cnb-fx.table.yml",
@@ -6826,6 +6877,24 @@
       "via": "`model.backend: ollama` binding, resolved through state/habitat/llm-backends.yml at session open",
       "derived": "agent-backend",
       "evidence": "derived"
+    },
+    {
+      "from": "pulse:chronos-mirror:mirror",
+      "to": "table:chronos-pivot",
+      "kind": "data",
+      "via": "POST /api/tables/chronos-pivot/rows (human door), DELETE what chronos no longer has",
+      "measured": "2026-12-06",
+      "declared": "writes",
+      "evidence": "measured"
+    },
+    {
+      "from": "pulse:chronos-mirror:mirror",
+      "to": "table:chronos-story",
+      "kind": "data",
+      "via": "POST /api/tables/chronos-story/rows (human door), DELETE what chronos no longer has or is older than three years",
+      "measured": "2026-12-06",
+      "declared": "writes",
+      "evidence": "measured"
     },
     {
       "from": "pulse:conductor:scan-state-record",
@@ -10100,6 +10169,14 @@
       "evidence": "derived"
     },
     {
+      "from": "table:chronos-pivot",
+      "to": "table:chronos-story",
+      "kind": "references",
+      "via": "rowRef column(s) pivot in state/keap-tables/chronos-story.table.yml",
+      "derived": "keap-table-rowref",
+      "evidence": "derived"
+    },
+    {
       "from": "table:device",
       "to": "table:device-extraction",
       "kind": "references",
@@ -10423,6 +10500,22 @@
       "evidence": "derived"
     },
     {
+      "from": "pulse:chronos-mirror:mirror",
+      "to": "effector:chronos-dtt",
+      "kind": "trigger",
+      "via": "the job's command is tools/chronos-dtt.py",
+      "derived": "pulse-command",
+      "evidence": "derived"
+    },
+    {
+      "from": "pulse:chronos-mirror:watch",
+      "to": "effector:chronos-dtt",
+      "kind": "trigger",
+      "via": "the job's command is tools/chronos-dtt.py",
+      "derived": "pulse-command",
+      "evidence": "derived"
+    },
+    {
       "from": "pulse:ci-circadian:nightly",
       "to": "effector:ci-circadian",
       "kind": "trigger",
@@ -10713,6 +10806,22 @@
     {
       "from": "service:pulse",
       "to": "pulse:backup:backup-restore-drill",
+      "kind": "trigger",
+      "via": "list_due_jobs dispatch (files/anatomy/pulse/pulse/daemon.py)",
+      "derived": "daemon-dispatch",
+      "evidence": "derived"
+    },
+    {
+      "from": "service:pulse",
+      "to": "pulse:chronos-mirror:mirror",
+      "kind": "trigger",
+      "via": "list_due_jobs dispatch (files/anatomy/pulse/pulse/daemon.py)",
+      "derived": "daemon-dispatch",
+      "evidence": "derived"
+    },
+    {
+      "from": "service:pulse",
+      "to": "pulse:chronos-mirror:watch",
       "kind": "trigger",
       "via": "list_due_jobs dispatch (files/anatomy/pulse/pulse/daemon.py)",
       "derived": "daemon-dispatch",

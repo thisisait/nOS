@@ -20,8 +20,8 @@ _Standalone step: export the three `GDPR_*` env vars and re-run `tools/gdpr-dpa-
 
 ## Summary
 
-- **Processing activities:** 126 (99 core services, 5 manifest apps)
-- **Legal basis (Art. 6(1)):** contract (11), legal_obligation (1), legitimate_interests (113), public_task (1)
+- **Processing activities:** 127 (100 core services, 5 manifest apps)
+- **Legal basis (Art. 6(1)):** contract (11), legal_obligation (1), legitimate_interests (114), public_task (1)
 - **Transfers outside the EU:** 14 activities
 - **Activities engaging a third-party processor:** 19
 
@@ -719,6 +719,18 @@ Events are a historical archive and are kept without an erasure horizon
 and leaves a SHA-256 tombstone of the source URL or name so the crawler
 cannot re-add it. Processing stays on this host (local Ollama); apart
 from the Wikidata lookup nothing is shared, no profiling, no automated decisions about the people named.
+Since 0.17.2 the stories of the last three years and the turning points
+can be mirrored into KEAP (DataTables chronos-story, chronos-pivot) for
+Iris and the estate's managers, by the chronos-mirror-base plugin, which
+keeps its own record (legitimate interests, three years); an erasure here
+reaches the mirror within the hour.
+Political positions reported by the press are processed under Art. 9(2)(e), as made
+manifestly public by the people concerned (operator 2026-12-11). The tombstone of an
+erased name is kept so that it does not return (operator 2026-12-11).
+Since 0.17.3 it also stores press releases of ERÚ, the energy regulator; the author's
+byline (an official's name and e-mail) is dropped before anything is stored. The
+volume is also in the estate's backups (operator 2026-12-11); an erasure leaves
+them as they rotate out.
 - **Legal basis (Art. 6):** `public_task`
 - **Data subjects:** `public_figures`; `private_individuals`; `operators`
 - **Data categories:** `name`; `public_role`; `political_opinions`; `news_content`; `username`
@@ -1465,6 +1477,22 @@ container logs for security monitoring of a public endpoint.
 - **Recipients / processors:** —
 - **Transfers outside EU:** No
 - **Retention:** 365 days (~1y)
+- **Storage:** host service (non-Docker / launchd)
+- **Security measures:** platform baseline (see above)
+
+#### Chronos Mirror — `svc_chronos-mirror`
+- **Purpose:** Make the chronos timeline (news and institutional stories and the turning
+points people chose) readable to Iris and the estate's managers in KEAP,
+so a person can ask about it in the shell. A mirror of apps/chronos.yml's
+store, refreshed hourly; erasures in chronos reach it on the next run.
+Operator 2026-12-06: summaries included, three years, legitimate interests,
+tier-managers. Iris's own record names the processor its answers use.
+- **Legal basis (Art. 6):** `legitimate_interests`
+- **Data subjects:** `public_figures`; `private_individuals`
+- **Data categories:** `name`; `public_role`; `political_opinions`; `news_content`
+- **Recipients / processors:** —
+- **Transfers outside EU:** No
+- **Retention:** 1096 days
 - **Storage:** host service (non-Docker / launchd)
 - **Security measures:** platform baseline (see above)
 

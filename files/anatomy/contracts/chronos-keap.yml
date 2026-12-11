@@ -1,0 +1,59 @@
+# chronos -> KEAP: the stories and turning points of the chronos timeline as two
+# KEAP DataTables, so Iris, which reads nothing but DataTables, can find them.
+# Protocol: ssot/doctrine/cross-repo-contracts.md §1 (spec + fixture + symmetric
+# gates). A contract, not a joint: chronos is a manifest app (apps/chronos.yml),
+# not an organ. One copy only: the chronos-timeline repo cites this path.
+contract_version: 1
+fixture: files/anatomy/contracts/chronos-keap.fixture.json
+# The chronos version whose digest the fixture is. The vendored bytes are
+# chronos-timeline's deploy/nos/contract/chronos-keap.fixture.json; the gate holds
+# this equal to apps/chronos.yml meta.version, so the estate never checks its
+# tables against the output of a chronos it does not run. Re-vendor by copying
+# the file from that tag, never by editing it here.
+fixture_pin: "0.17.3"
+
+producer:
+  repo: chronos-timeline
+  code:
+    - server/digest.ts                # `docker exec chronos node server/digest.ts` -> {stories, pivots}
+  fixture: deploy/nos/contract/chronos-keap.fixture.json
+consumer:
+  organ: keap                         # DataTables, through the human door
+  code:
+    - state/keap-tables/chronos-story.table.yml
+    - state/keap-tables/chronos-pivot.table.yml
+    - tools/chronos-dtt.py            # plan, --absorb, --watch
+    - files/anatomy/plugins/chronos-mirror-base/plugin.yml
+gates:
+  producer: "chronos-timeline server/digest.contract.test.ts"   # digest over a seeded db == the fixture, byte for byte
+  consumer: tests/anatomy/test_chronos_keap_contract.py        # the vendored fixture fits both tables; the sync plans nothing on a second run
+
+# ── The surface ───────────────────────────────────────────────────────────────
+surface:
+  shape: '{"contract_version": N, "topics": [...], "stories": [row], "pivots": [row]}'
+  topics: "chronos's whole topic vocabulary; both tables' topic options are exactly this list"
+  story: "one row per story (one event, one or more outlets), the version of most impact, the last three years"
+  pivot: "every turning point, whatever its age: a story's pivot always resolves"
+  dates: "epoch seconds, an integer; negative before 1970 (Operace Trikora 1961 is -253584000)"
+  pivot_ref: '"" when a story falls under no turning point, else a pivot row''s slug'
+  json: "sources [{name, url}], causes [{slug, title, date YYYY-MM-DD}] (approved by a person; a slug is a story or a pivot)"
+
+# ── Invariants (§4) ──────────────────────────────────────────────────────────
+invariants:
+  identity: >-
+    slug: the story's id in chronos (its first outlet's version) or the turning
+    point's event id. Stable across re-emits; the KEAP row id is the slug.
+  visibility: >-
+    tier-managers on both tables (operator 2026-12-06). A row KEAP refuses is
+    reported and counted; the run still writes the others and deletes what is
+    gone, then exits 1, so Wing says "job failing". Nothing is dropped silently.
+  removal: >-
+    The whole set every run, no cursor. A slug chronos no longer emits (erased,
+    regrouped under another story, older than three years, a demoted turning
+    point) is deleted from KEAP on the next hourly run. Pivots are written
+    before stories and deleted after them.
+
+changing: >-
+  A change of a column, a kind, a topic or the meaning of a field changes the
+  fixture: chronos bumps contract_version and the fixture in its release, nOS
+  re-vendors the fixture, sets fixture_pin and adjusts the tables in one change.
