@@ -351,6 +351,178 @@ def test_the_runner_mints_the_agents_token():
     )
 
 
+# §5, A4 (2026-12-11): no agent presents the operator's token, on any path. Run
+# for real: the tool over a mocked transport, the spawn with a recorder for the
+# runner, the rows through the real init-db.php, provision-token.php, validate().
+
+AUTOLOAD = WING / "vendor/autoload.php"
+needs_vendor = pytest.mark.skipif(not AUTOLOAD.exists(), reason="wing vendor/autoload.php missing")
+# display_errors=stderr: a vendor deprecation must not land in the JSON on stdout.
+PHP = ["php", "-d", "display_errors=stderr"]
+
+WING_TOOL_DRIVER = r"""
+require $argv[1];
+use GuzzleHttp\{Client, HandlerStack, Middleware};
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\Psr7\Response;
+$history = [];
+$stack = HandlerStack::create(new MockHandler([new Response(200, [], '{}'), new Response(200, [], '{}')]));
+$stack->push(Middleware::history($history));
+$ctx = new App\AgentKit\Tools\ToolContext('s-uuid', 't-uuid', 'trace', 'span', 'agent:unit', 'tu-1');
+$wing = (new App\AgentKit\Tools\McpWingReadTool(new Client(['handler' => $stack])))
+    ->execute(['method' => 'GET', 'path' => '/api/v1/state'], $ctx);
+$exec = (new App\AgentKit\Tools\ExecTool(new Client(['handler' => $stack])))->execute(['chain' => 'resolve x'], $ctx);
+echo json_encode(['sent' => array_map(fn($h) => $h['request']->getHeaderLine('Authorization'), $history),
+    'wing' => [$wing->isError, $wing->content], 'exec' => [$exec->isError, $exec->content]]);
+"""
+
+
+@php_only
+@needs_vendor
+def test_without_its_own_token_the_wing_tool_borrows_nothing():
+    """(a) Only the operator's WING_API_TOKEN in the env, the state every UI
+    start and every CLI run was in: nothing goes on the wire, and the refusal
+    names the variable that is missing rather than a 401 from somewhere else."""
+    proc = subprocess.run(
+        [*PHP, "-r", WING_TOOL_DRIVER, str(AUTOLOAD)], capture_output=True, text=True, timeout=60,
+        cwd=str(WING), env={"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+                                 "WING_API_TOKEN": "FAKE-operator-bearer"},
+    )
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["sent"] == [], f"a Wing tool presented a bearer it does not own: {got['sent']}"
+    for tool in ("wing", "exec"):
+        is_error, content = got[tool]
+        assert is_error and "NOS_AGENT_WING_TOKEN" in content, f"{tool}: {content!r}"
+
+
+SPAWN_HARNESS = r"""
+require $argv[1];
+[, , $dbPath, $agentsRoot, $recorder, $dump] = $argv;
+class_exists(App\AgentKit\Agent::class);  // Agent.php also declares ToolSpec
+putenv('WING_PHP_BIN=' . $recorder);
+putenv('NOS_REPO_ROOT=' . dirname($agentsRoot, 3));
+putenv('WING_API_TOKEN=FAKE-operator-bearer');
+putenv('NOS_AGENT_WING_TOKEN=FAKE-inherited');
+$conn = new Nette\Database\Connection('sqlite:' . $dbPath);
+$cache = new Nette\Caching\Storages\DevNullStorage;
+$structure = new Nette\Database\Structure($conn, $cache);
+$db = new Nette\Database\Explorer($conn, $structure, new Nette\Database\Conventions\DiscoveredConventions($structure), $cache);
+$tokens = new App\Model\TokenRepository($db);
+$trigger = new App\AgentKit\OperatorTrigger(new App\AgentKit\AgentLoader($agentsRoot), $tokens);
+$out = [];
+foreach (['conductor' => 600, 'curator' => null, 'inspektor' => null] as $agent => $wall) {
+  @unlink($dump);
+  $res = $trigger->spawn($agent, 'agent:' . $agent, env: ['WING_API_TOKEN' => 'FAKE-passed-in'],
+    limits: $wall === null ? null : ['wall_clock_s' => $wall]);
+  for ($i = 0; $i < 100 && !(is_file($dump) && str_contains((string) file_get_contents($dump), "END\n")); $i++) usleep(50000);
+  $env = [];
+  foreach (explode("\n", (string) file_get_contents($dump)) as $line) {
+    if (str_contains($line, '=')) { [$k, $v] = explode('=', $line, 2); $env[$k] = $v; }
+  }
+  $own = $env['NOS_AGENT_WING_TOKEN'] ?? null;
+  $out[$agent] = ['uuid' => $res['session_uuid'], 'env' => (object) array_intersect_key($env,
+      array_flip(['WING_API_TOKEN', 'NOS_AGENT_WING_TOKEN'])),
+    'row' => $own === null ? null : $tokens->validate($own)];
+}
+echo json_encode($out);
+"""
+
+
+def _wing_db(tmp_path: Path) -> Path:
+    """The real schema (init-db.php), converge rows by the real provision-token.php."""
+    data = tmp_path / "data"
+    data.mkdir()
+    proc = subprocess.run([*PHP, str(INIT_DB), f"--data-dir={data}"],
+                          capture_output=True, text=True, timeout=180, cwd=str(WING))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    db = data / "wing.db"
+    for args in (["--name=conductor", "--scopes=wing.read", "--principal=agent:conductor",
+                  "--cortex-verbs=get", "--cortex-namespaces=tax", "--cortex-tenants=default"],
+                 ["--name=curator", "--scopes=wing.read", "--principal=agent:curator"],
+                 ["--name=curator", "--deactivate"]):
+        name = args[0].split("=", 1)[1]
+        proc = subprocess.run([*PHP, str(WING / "bin/provision-token.php"), f"--db={db}",
+                               f"--token=FAKE-converge-{name}", *args],
+                              capture_output=True, text=True, timeout=60)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+    con = sqlite3.connect(db)
+    # A wide session row for an agent with no converge row: never a source to copy from.
+    con.execute("INSERT INTO api_tokens (token, name, created_by, scopes, active, expires_at) "
+                "VALUES ('planted', 'inspektor', 'session:planted', 'wing.read,wing.write', 1, "
+                "'2999-01-01T00:00:00Z')")
+    con.commit()
+    con.close()
+    return db
+
+
+def _spawn(tmp_path: Path) -> tuple[dict, Path]:
+    db = _wing_db(tmp_path)
+    dump = tmp_path / "child.env"
+    recorder = tmp_path / "php"
+    recorder.write_text(f"#!/bin/sh\n{{ /usr/bin/env; echo END; }} > '{dump}'\n", encoding="utf-8")
+    recorder.chmod(0o755)
+    proc = subprocess.run([*PHP, "-r", SPAWN_HARNESS, str(AUTOLOAD), str(db), str(REPO / "files/anatomy/agents"),
+                           str(recorder), str(dump)],
+                          capture_output=True, text=True, timeout=120, cwd=str(WING))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return json.loads(proc.stdout), db
+
+
+@php_only
+@needs_vendor
+def test_a_ui_started_child_carries_its_own_expiring_token(tmp_path):
+    """(b) OperatorTrigger's child: an agent-scoped, expiring NOS_AGENT_WING_TOKEN
+    and no WING_API_TOKEN, whatever the daemon env or the caller's extras held.
+    No active converge row (curator deactivated, inspektor never minted) = no token."""
+    import calendar
+    import time
+    got, _ = _spawn(tmp_path)
+    for agent, seen in got.items():
+        assert "WING_API_TOKEN" not in seen["env"], f"{agent}: the child inherited the operator's bearer"
+        assert seen["env"].get("NOS_AGENT_WING_TOKEN") != "FAKE-inherited", f"{agent}: an inherited token passed"
+    row = got["conductor"]["row"]
+    assert row is not None, "the conductor child's token does not validate"
+    assert row["principal"] == "agent:conductor" and row["name"] == "conductor"
+    assert row["created_by"] == f"session:{got['conductor']['uuid']}"
+    lapse = row["expires_at"]
+    left = calendar.timegm(time.strptime(lapse, "%Y-%m-%dT%H:%M:%SZ")) - time.time()
+    assert 0 < left <= 600 + 5, f"the session token lapses at {lapse}, not with the 600 s wall clock"
+    assert "NOS_AGENT_WING_TOKEN" not in got["curator"]["env"], "a deactivated agent got a session token"
+    assert "NOS_AGENT_WING_TOKEN" not in got["inspektor"]["env"], "minted without a converge row"
+
+
+@php_only
+@needs_vendor
+def test_a_session_row_is_never_wider_than_its_converge_row(tmp_path):
+    """(c) Every scope and cortex axis is the converge row's, and a re-mint of the
+    converge row (provision-token.php DELETE-by-name) leaves the session row alone."""
+    got, db = _spawn(tmp_path)
+    con = sqlite3.connect(db)
+    cols = "scopes, cortex_verbs, cortex_namespaces, cortex_tenants"
+    try:
+        converge = con.execute(f"SELECT {cols} FROM api_tokens WHERE name='conductor' "
+                               "AND created_by='ansible'").fetchone()
+        session = con.execute(f"SELECT {cols} FROM api_tokens WHERE created_by=?",
+                              (f"session:{got['conductor']['uuid']}",)).fetchone()
+        assert converge == ("wing.read", "get", "tax", "default") and session == converge, (converge, session)
+        assert con.execute("SELECT COUNT(*) FROM api_tokens WHERE created_by LIKE 'session:%' "
+                           "AND name='inspektor'").fetchone()[0] == 1, "a session row was copied"
+    finally:
+        con.close()
+    proc = subprocess.run([*PHP, str(WING / "bin/provision-token.php"), f"--db={db}", "--token=FAKE-rotated",
+                           "--name=conductor", "--scopes=wing.read", "--principal=agent:conductor"],
+                          capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0 and "Updated" in proc.stdout, proc.stdout + proc.stderr
+    con = sqlite3.connect(db)
+    try:
+        left = con.execute("SELECT COUNT(*) FROM api_tokens WHERE created_by=?",
+                           (f"session:{got['conductor']['uuid']}",)).fetchone()[0]
+    finally:
+        con.close()
+    assert left == 1, "a converge re-mint deleted a running agent's session row"
+
+
 # ── 6. the other half: a principal Bone accepts ──────────────────────────────
 
 PULSE_PKG = REPO / "files/anatomy/pulse"

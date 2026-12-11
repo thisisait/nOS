@@ -42,8 +42,12 @@ There is one AgentKit: `files/anatomy/wing/app/AgentKit/`, opened by
 - Two scope vocabularies coexist **by design**: `audit.capability_scopes`
   (AgentKit tool scopes) vs `capabilities` (Authentik `nos:*`)
   (`agent.schema.yaml:256-269,516-519`). Do not unify them by renaming one.
-- Wing principal: `NOS_AGENT_WING_TOKEN` first; `WING_API_TOKEN` fallback
-  **announces itself** (`McpWingTool.php:31-47`).
+- Wing principal: `NOS_AGENT_WING_TOKEN` only; the operator's `WING_API_TOKEN`
+  is never lent (A4, 2026-12-11). A UI/API start gets a per-session row copied
+  from the agent's converge row, expiring with the wall clock
+  (`TokenRepository::mintSession`); `tools/run-agent.sh` presents the converge
+  row and refuses (exit 2) an agent with a Wing tool and none. No row = its
+  Wing tools refuse (`McpWingTool.php`, `ExecTool.php`).
 - `secret_ref` is a pointer, never a value. Resolution is session-open,
   function-local, instance-cached, never disk
   (`CredentialResolver.php:10-46`). Schemes: `env:`, `infisical:`, `nos:`

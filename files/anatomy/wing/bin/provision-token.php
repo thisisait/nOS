@@ -157,7 +157,11 @@ $db->exec('PRAGMA journal_mode = WAL');
 $hash = hash('sha256', $token);
 
 // Check current state: is this hash the only token with this name?
-$checkStmt = $db->prepare('SELECT token FROM api_tokens WHERE name = :n');
+// This name's converge rows. A per-session row (created_by 'session:<uuid>', minted by
+// OperatorTrigger with the agent's name) is a running agent's credential: a re-mint neither
+// compares against it nor deletes it; it lapses on its own expires_at (A4, 2026-12-11).
+$mine = "name = :n AND COALESCE(created_by, '') NOT LIKE 'session:%'";
+$checkStmt = $db->prepare("SELECT token FROM api_tokens WHERE {$mine}");
 $checkStmt->bindValue(':n', $name);
 $result = $checkStmt->execute();
 $existingHashes = [];
@@ -171,7 +175,7 @@ while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
 // stayed as it was and the converge reported changed=false about a change it
 // had refused to make.
 $scopeStmt = $db->prepare(
-	'SELECT scopes, cortex_verbs, cortex_namespaces, cortex_tenants, principal, expires_at FROM api_tokens WHERE name = :n'
+	'SELECT scopes, cortex_verbs, cortex_namespaces, cortex_tenants, principal, expires_at FROM api_tokens WHERE ' . $mine
 );
 $scopeStmt->bindValue(':n', $name);
 $scopeRes = $scopeStmt->execute();
@@ -202,7 +206,7 @@ if (count($existingHashes) === 1 && $existingHashes[0] === $hash && $scopesMatch
 // Reconverge: drop any stale rows for this name, then insert fresh hash.
 $db->exec('BEGIN TRANSACTION');
 
-$deleteStmt = $db->prepare('DELETE FROM api_tokens WHERE name = :n');
+$deleteStmt = $db->prepare("DELETE FROM api_tokens WHERE {$mine}");
 $deleteStmt->bindValue(':n', $name);
 $deleteStmt->execute();
 

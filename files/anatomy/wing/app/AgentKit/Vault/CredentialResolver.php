@@ -23,7 +23,7 @@ use App\Model\AgentVaultRepository;
  *      return resolved value.
  *   2. Else env-var fallback by deterministic name:
  *      'anthropic-api' -> ANTHROPIC_API_KEY
- *      'mcp-wing'      -> WING_API_TOKEN
+ *      'mcp-wing'      -> NOS_AGENT_WING_TOKEN
  *      …
  *   3. Else null. Caller decides whether that's fatal.
  *
@@ -160,7 +160,7 @@ final class CredentialResolver
 		$known = [
 			'anthropic-api' => 'ANTHROPIC_API_KEY',
 			'openclaw-api'  => 'OPENCLAW_API_KEY',
-			'mcp-wing'      => 'WING_API_TOKEN',
+			'mcp-wing'      => 'NOS_AGENT_WING_TOKEN', // the agent's own row, never the operator's (A4)
 			'mcp-bone'      => 'BONE_SECRET',
 			'mcp-keap'      => 'KEAP_AGENT_TOKEN_RO',
 			'mcp-tables'    => 'KEAP_AGENT_TOKEN_RO',

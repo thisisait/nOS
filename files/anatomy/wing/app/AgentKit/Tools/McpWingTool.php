@@ -28,25 +28,19 @@ abstract class McpWingTool implements ToolInterface
 	) {
 		// Resolve at construct time so DI doesn't need a parameter binding.
 		//
-		// NOS_AGENT_WING_TOKEN FIRST — it is the running agent's OWN principal,
-		// so `events.actor_id` names the agent that ran. WING_API_TOKEN is the
-		// operator's admin bearer, and tools/run-agent.sh exports the whole
-		// daemon environment, which means a CLI run silently borrows it and
-		// every event the agent writes is attributed to 'ansible-provisioned'.
-		// The fallback stays so a pre-converge estate keeps working — but it
-		// says so, because a wrong-but-plausible actor is the expensive kind.
-		if ($bearerToken === null) {
-			$bearerToken = getenv('NOS_AGENT_WING_TOKEN') ?: null;
-			if ($bearerToken === null) {
-				$bearerToken = getenv('WING_API_TOKEN') ?: '';
-				error_log(
-					'[mcp-wing] WARN: no NOS_AGENT_WING_TOKEN — falling back to the '
-					. 'operator WING_API_TOKEN. Wing will attribute this run to that '
-					. 'token, not to this agent.'
-				);
-			}
+		// NOS_AGENT_WING_TOKEN ONLY — the running agent's OWN principal, so
+		// `events.actor_id` names the agent that ran. The operator's admin
+		// bearer is never presented (A4, 2026-12-11): borrowing it signed every
+		// agent write 'ansible-provisioned'. Absent = no bearer; execute()
+		// refuses, naming the variable, and this line says so in the log.
+		$bearerToken ??= getenv('NOS_AGENT_WING_TOKEN') ?: '';
+		if ($bearerToken === '') {
+			error_log(
+				'[mcp-wing] WARN: no NOS_AGENT_WING_TOKEN — this agent has no Wing row of its '
+				. 'own, so the tool refuses. The operator WING_API_TOKEN is never presented.'
+			);
 		}
-		$this->bearerToken = (string) $bearerToken;
+		$this->bearerToken = $bearerToken;
 	}
 
 	/** The one HTTP verb this tool's scope names. */
@@ -88,6 +82,13 @@ abstract class McpWingTool implements ToolInterface
 		$path = (string) ($input['path'] ?? '');
 		$body = $input['body'] ?? null;
 
+		if ($this->bearerToken === '') {
+			return ToolResult::error(
+				'no NOS_AGENT_WING_TOKEN: this agent has no Wing token of its own, and the '
+				. "operator's is never borrowed. A Wing row for this agent comes from the converge.",
+				['refused_reason' => 'no_agent_token'],
+			);
+		}
 		if ($method !== $this->verb()) {
 			return ToolResult::error(
 				"{$this->id()} only does {$this->verb()}; got {$method}. Call the tool "

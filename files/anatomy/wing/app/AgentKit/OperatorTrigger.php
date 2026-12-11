@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\AgentKit;
 
+use App\Model\TokenRepository;
+
 /**
  * OperatorTrigger — the single audited entry point that spawns an AgentKit
  * `bin/run-agent.php` runner as a non-blocking child (A3.1, 2026-06-16).
@@ -44,6 +46,7 @@ final class OperatorTrigger
 {
 	public function __construct(
 		private AgentLoader $loader,
+		private ?TokenRepository $tokens = null,
 	) {
 	}
 
@@ -129,15 +132,17 @@ final class OperatorTrigger
 			2 => ['file', '/dev/null', 'w'],
 		];
 
-		// Merge the caller-supplied env onto the inherited parent env so the
-		// child sees both the Wing daemon's bearer/HMAC/NOS_REPO_ROOT AND the
-		// per-run NOS_MIGRATION_* keys. proc_open with a null env inherits the
-		// parent; we pass an explicit merged array only when extras are given.
-		// Env names are charset-validated (no '=' / NUL smuggling) — values
-		// pass through verbatim (no shell, so no metacharacter meaning).
-		$childEnv = null;
-		if ($env !== []) {
-			$childEnv = $this->mergedEnv($env);
+		// The daemon env plus the caller's NOS_MIGRATION_* extras, built EVERY time (A4, 2026-12-11):
+		// a null env would inherit the operator's WING_API_TOKEN. The child gets a session row of its
+		// own agent's instead, copied from the converge row and lapsing with the run's wall clock; no
+		// converge row = no token, and its Wing tools refuse. Extras cannot pass either key in.
+		// Gate: test_the_token_that_called_is_the_agent_that_ran.py §5.
+		$childEnv = $this->mergedEnv($env);
+		unset($childEnv['WING_API_TOKEN'], $childEnv['NOS_AGENT_WING_TOKEN']);
+		$ttl = (int) ($limits['wall_clock_s'] ?? Runner::ceilings()['wall_clock_s']);
+		$own = $this->mintSessionToken($agent, $sessionUuid, $ttl);
+		if ($own !== null) {
+			$childEnv['NOS_AGENT_WING_TOKEN'] = $own;
 		}
 
 		$proc = proc_open($argv, $descriptors, $pipes, $wingRoot, $childEnv);
@@ -151,6 +156,17 @@ final class OperatorTrigger
 		$pid = is_array($status) && isset($status['pid']) ? (int) $status['pid'] : null;
 
 		return ['session_uuid' => $sessionUuid, 'pid' => $pid];
+	}
+
+	/** A DB fault mints nothing and says so; the run goes on without Wing rather than dying. */
+	private function mintSessionToken(string $agent, string $sessionUuid, int $ttlSeconds): ?string
+	{
+		try {
+			return $this->tokens?->mintSession($agent, $sessionUuid, $ttlSeconds);
+		} catch (\Throwable $exc) {
+			error_log("[operator-trigger] no session token for {$agent}: " . $exc->getMessage());
+			return null;
+		}
 	}
 
 	/**

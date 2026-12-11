@@ -45,10 +45,9 @@ final class ExecTool implements ToolInterface
 		private readonly HttpClient $http,
 		?string $bearerToken = null,
 	) {
-		// The agent's OWN principal, same resolution order as McpWingTool: the
-		// executor reads cortex_verbs/namespaces/tenants off the presented
-		// token, so borrowing the operator's bearer would not widen anything —
-		// it carries no cortex axes and is refused at the door.
+		// The agent's OWN principal, as McpWingTool: the executor reads
+		// cortex_verbs/namespaces/tenants off the presented token. Absent =
+		// execute() refuses before the wire (A4, 2026-12-11).
 		$this->bearerToken = (string) ($bearerToken ?? (getenv('NOS_AGENT_WING_TOKEN') ?: ''));
 	}
 
@@ -102,6 +101,10 @@ final class ExecTool implements ToolInterface
 		$chain = trim((string) ($input['chain'] ?? ''));
 		if ($chain === '') {
 			return ToolResult::error('exec needs a `chain` — one cortex-lang sentence.');
+		}
+		if ($this->bearerToken === '') {
+			return ToolResult::error('no NOS_AGENT_WING_TOKEN: this agent has no Wing token of its own.',
+				['refused_reason' => 'no_agent_token']);
 		}
 
 		// CONFIRM NARROWS, IT NEVER WIDENS. A caller asserting `confirm:true`

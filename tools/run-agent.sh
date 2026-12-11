@@ -140,13 +140,14 @@ REPORTED=(NOS_ARMED_BACKENDS NOS_MINIMAX_MODEL WING_API_TOKEN NOS_AGENT_WING_TOK
 # The passthrough above just handed this process the daemon's WING_API_TOKEN —
 # the OPERATOR's admin bearer. An agent presenting it is recorded as the
 # operator: every event it writes carries actor_id 'ansible-provisioned', and
-# "which agent did this" has no answer. Its own api_tokens row already exists
-# (roles/pazny.wing/tasks/post.yml provisions one per agent, named after it);
-# what the CLI path lacked was any way to present it.
+# "which agent did this" has no answer. So it is dropped here, never passed on
+# (A4, 2026-12-11), and the agent presents its own converge row
+# (roles/pazny.wing/tasks/post.yml mints one per agent, named after it).
 #
-# Absence is a WARN and not a refusal: on a pre-converge estate the per-agent
-# secret is not persisted yet, and refusing would break the runner over an
-# attribution defect it is fixing. McpWingTool logs the same fallback.
+# An agent with a Wing tool and no row of its own is REFUSED (exit 2) before it
+# opens a session: its Wing tools would refuse every call anyway. An agent with
+# no Wing tool (ops-*, invoice-*) runs without one. --show-env only reports.
+unset WING_API_TOKEN NOS_AGENT_WING_TOKEN
 SECRETS_FILE="${NOS_SECRETS_FILE:-$HOME/.nos/secrets.yml}"
 if [[ -n "$AGENT_NAME" ]]; then
     secret_key="${AGENT_NAME//-/_}_wing_api_token"
@@ -155,8 +156,21 @@ if [[ -n "$AGENT_NAME" ]]; then
     if [[ -n "$agent_token" ]]; then
         export NOS_AGENT_WING_TOKEN="$agent_token"
     else
-        echo "[run-agent] WARN: no ${secret_key} in ${SECRETS_FILE} — Wing will" >&2
-        echo "[run-agent] attribute this run to the operator token, not to ${AGENT_NAME}." >&2
+        # 0 = the profile names a Wing tool, 3 = it does not; unreadable counts as asking.
+        no_wing_tool=0
+        python3 -c 'import sys,yaml
+t = [x.get("id") if isinstance(x, dict) else x for x in (yaml.safe_load(open(sys.argv[1])).get("tools") or [])]
+sys.exit(0 if any(str(i).startswith("mcp-wing") or i == "exec" for i in t) else 3)' \
+            "${NOS_AGENT_PROFILE:-$REPO_ROOT/files/anatomy/agents/$AGENT_NAME/agent.yml}" 2>/dev/null \
+            || no_wing_tool=$?
+        if [[ "$SHOW_ENV" == "1" || "$no_wing_tool" == "3" ]]; then
+            echo "[run-agent] no ${secret_key} in ${SECRETS_FILE}: ${AGENT_NAME} runs with no Wing token" >&2
+        else
+            echo "[run-agent] REFUSING: ${AGENT_NAME} has a Wing tool and no ${secret_key} in" >&2
+            echo "[run-agent] ${SECRETS_FILE}. The operator's WING_API_TOKEN is never lent to an" >&2
+            echo "[run-agent] agent; its Wing row comes from the converge (roles/pazny.wing)." >&2
+            exit 2
+        fi
     fi
 fi
 

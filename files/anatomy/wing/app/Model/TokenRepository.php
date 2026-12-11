@@ -99,6 +99,38 @@ final class TokenRepository
 
 
 	/**
+	 * A per-session row for one agent run (A4, 2026-12-11): its scopes and cortex axes are COPIED
+	 * from the agent's active converge row (created_by 'ansible'), so a session is never wider. No
+	 * converge row = null: nothing minted, and the run's Wing tools refuse. Lapsed session rows are
+	 * pruned here. Returns the plaintext, which only the spawned child sees.
+	 */
+	public function mintSession(string $agent, string $sessionUuid, int $ttlSeconds): ?string
+	{
+		$this->db->table('api_tokens')->where('created_by LIKE ?', 'session:%')
+			->where('expires_at <= ?', gmdate('Y-m-d\TH:i:s\Z'))->delete();
+		$row = $this->db->table('api_tokens')
+			->where(['name' => $agent, 'active' => 1, 'created_by' => 'ansible'])
+			->fetch();
+		if (!$row) {
+			return null;
+		}
+		$token = bin2hex(random_bytes(32));
+		$this->db->table('api_tokens')->insert([
+			'token' => hash('sha256', $token),
+			'name' => $agent,
+			'principal' => 'agent:' . $agent,
+			'created_by' => 'session:' . $sessionUuid,
+			'scopes' => $row['scopes'],
+			'cortex_verbs' => $row['cortex_verbs'],
+			'cortex_namespaces' => $row['cortex_namespaces'],
+			'cortex_tenants' => $row['cortex_tenants'],
+			'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time() + max(1, $ttlSeconds)),
+		]);
+		return $token;
+	}
+
+
+	/**
 	 * Check if a token (plaintext) already exists in the DB.
 	 */
 	public function exists(string $token): bool
