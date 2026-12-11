@@ -154,3 +154,57 @@ fn a_decider_halts_and_resumes_and_no_one_else_does() {
     assert_eq!(seen.lock().unwrap().last().cloned(), Some(format!("POST /api/v1/admin/resume Bearer {} {{\"by\":\"alice\"}}", "h".repeat(64))));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// Ruling 2026-11-11 (decider-is-a-signature, option a): a CLI decider (the medulla) halts, the safe
+/// direction, but its resume, pause and answer are refused as not a GUI, unseen by Wing. A GUI decider is a
+/// listed exe in an .app bundle whose running process codesign verifies as NOS_DECIDER_GUI_ID: the same
+/// medulla copied into T.app and signed as that id resumes; signed under another id, it is refused.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_cli_halts_but_only_a_listed_decider_resumes_pauses_or_answers() {
+    let home = std::path::PathBuf::from(format!("/tmp/md-cli-halt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join(".nos")).unwrap();
+    map(&home, &["nos-admins"]);
+    std::fs::write(home.join(".nos/secrets.yml"), format!("wing_halt_token: \"{}\"\n", "h".repeat(64))).unwrap();
+    let (code, seen) = (Arc::new(Mutex::new(200)), Arc::new(Mutex::new(Vec::new())));
+    let port = wing(code, seen.clone());
+    let cli = std::fs::canonicalize(env!("CARGO_BIN_EXE_medulla")).unwrap();
+    let app = |at: &str, id: &str| {
+        let exe = home.join(at);
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::copy(&cli, &exe).unwrap();
+        let signed = Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-i", id]).arg(&exe).output().unwrap();
+        assert!(signed.status.success(), "{}", said(&signed));
+        std::fs::canonicalize(exe).unwrap()
+    };
+    let (gui, wrong) = (app("ok/T.app/Contents/MacOS/medulla", "eu.thisisait.nos.app"), app("wrong/T.app/Contents/MacOS/medulla", "eu.thisisait.not.app"));
+    let flat = app("flat/MacOS/medulla", "eu.thisisait.nos.app");
+    let _served = Served(env(&mut Command::new(&cli), &home, port)
+        .args(["thalamus", "serve", "--data-dir"]).arg(home.join("data"))
+        .env("KEAP_PROXY_SHARED_SECRET", "s").env("NOS_TIER1_GROUPS", "nos-admins")
+        .env("NOS_DECIDER_EXES", format!("{}:{}:{}", gui.display(), wrong.display(), flat.display()))
+        .env("NOS_DECIDER_CLI_EXES", &cli).env("NOS_DECIDER_GUI_ID", "eu.thisisait.nos.app")
+        .stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    for _ in 0..200 {
+        if home.join(".nos/thalamus.sock").exists() { break }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let run = |exe: &Path, args: &[&str]| env(&mut Command::new(exe), &home, port).args(args).output().unwrap();
+    let o = run(&cli, &["halt", "--reason", "drill"]);
+    assert!(o.status.success() && home.join("halt").is_file(), "the CLI did not halt: {}", said(&o));
+    let before = std::fs::read(home.join("halt")).unwrap();
+    for args in [&["resume"][..], &["pause", "a:plain"], &["answer", "7f3e2d1c-0b9a-4c8d-9e7f-6a5b4c3d2e1f", "yes"]] {
+        let o = run(&cli, args);
+        assert!(o.status.code() == Some(1) && said(&o).contains("not a GUI"), "{args:?} was not refused: {}", said(&o));
+    }
+    let o = run(&wrong, &["resume"]);
+    assert!(o.status.code() == Some(1) && said(&o).contains("not signed as"), "a wrong identifier resumed: {}", said(&o));
+    let o = run(&flat, &["resume"]);
+    assert!(o.status.code() == Some(1) && said(&o).contains("no .app bundle"), "an exe outside a bundle resumed: {}", said(&o));
+    assert_eq!(std::fs::read(home.join("halt")).unwrap(), before, "a refused resume changed the halt");
+    assert_eq!(seen.lock().unwrap().len(), 1, "only the halt reaches Wing: {:?}", seen.lock().unwrap());
+    let o = run(&gui, &["resume"]);
+    assert!(o.status.success() && !home.join("halt").exists(), "the signed GUI did not resume: {}", said(&o));
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -52,8 +52,14 @@ pub struct Server {
     pub tier1: Vec<String>,
     /// NOS_TIER2_GROUPS, the same list's tier 2 (managers and above): who may ask for an app.
     pub tier2: Vec<String>,
-    /// NOS_DECIDER_EXES: the executables that may decide; empty records the peer only.
+    /// NOS_DECIDER_EXES: the GUI deciders (ruling 2026-11-11): only they lift a halt, set a setting or
+    /// answer; with cli_deciders they halt and decide a card. Both empty records a card's peer only.
     pub deciders: Vec<PathBuf>,
+    /// NOS_DECIDER_CLI_EXES: the terminal shell and the medulla, which halt and decide a card, nothing else.
+    pub cli_deciders: Vec<PathBuf>,
+    /// NOS_DECIDER_GUI_ID: the code-signing identifier a GUI decider's process must carry; None judges
+    /// the path alone (serve warns at start).
+    pub gui_id: Option<String>,
     pub log: Mutex<Box<dyn Write + Send>>,
     /// iris's model.backends_allowed as this host serves them: what a session may pick (W5).
     pub picks: Vec<Pick>,
@@ -158,6 +164,29 @@ pub fn decider_refusal(deciders: &[PathBuf], exe: Option<&str>) -> Option<String
     let Some(exe) = exe else { return Some("the peer's executable cannot be determined, and only a listed decider decides".into()) };
     let listed = deciders.iter().any(|d| d.is_absolute() && std::fs::canonicalize(d).is_ok_and(|c| c.as_os_str() == exe));
     (!listed).then(|| format!("{exe} is not a listed decider (thalamus_decider_exes)"))
+}
+
+/// Why this peer is not a GUI decider (ruling 2026-11-11), or None: a listed exe inside an .app bundle
+/// whose running process `codesign --verify` finds signed as gui_id. Without gui_id the list alone
+/// decides. Same-uid code can sign a copy ad hoc, so this names the app; it proves no presence.
+pub fn gui_refusal(gui: &[PathBuf], gui_id: Option<&str>, peer: &Value) -> Option<String> {
+    let exe = peer["exe"].as_str();
+    if let Some(why) = decider_refusal(gui, exe) {
+        return Some(format!("the decider is not a GUI: {why}"));
+    }
+    let (Some(id), Some(exe)) = (gui_id, exe) else { return None };
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return Some(format!("the decider is not a GUI: NOS_DECIDER_GUI_ID {id:?} is no signing identifier"));
+    }
+    let bundled = Path::new(exe).parent().filter(|m| m.ends_with("Contents/MacOS"))
+        .and_then(|m| m.parent()?.parent()).is_some_and(|a| a.extension().is_some_and(|e| e == "app"));
+    if !bundled {
+        return Some(format!("the decider is not a GUI: {exe} sits in no .app bundle"));
+    }
+    let signed = peer["pid"].as_i64().is_some_and(|pid| std::process::Command::new("/usr/bin/codesign")
+        .arg("--verify").arg(format!("-R=identifier \"{id}\"")).arg(pid.to_string())
+        .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()));
+    (!signed).then(|| format!("the decider is not a GUI: {exe} is not signed as {id}"))
 }
 
 /// NOS_DECIDER_EXES as serve takes it (':'-split, empties dropped) and what is wrong with it, said
@@ -1900,19 +1929,19 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
         if peer["via"] == "face" {
             return true;
         }
-        let Some(why) = decider_refusal(&self.deciders, peer["exe"].as_str()) else { return true };
+        let Some(why) = decider_refusal(&self.any_decider(), peer["exe"].as_str()) else { return true };
         let _ = self.record(o, Kind::ToolResult, Some(tool), json!({"refused": why, "for": about, "peer": peer}));
         self.say(format!("refused a {tool} from {peer}: {why}"));
         send(out, &ToShell::Refused { reason: why, widget: widget.map(str::to_string) });
         false
     }
 
-    /// halt / lift_halt (row medulla-settings): a tier-1 person at a listed decider sets the halt file, then
-    /// Wing is sent the act; the answer is the new state. An empty decider list admits nobody here, unlike
-    /// may_decide: a halt has no record-only mode. Refused leaves the file as it was.
+    /// halt / lift_halt (row medulla-settings): a tier-1 person sets the halt file (halt: at any listed
+    /// decider; lift_halt: at a GUI decider), then Wing is sent the act; the answer is the new state. An
+    /// empty list admits nobody here, unlike may_decide: a halt has no record-only mode. Refused leaves the file.
     fn set_halt(&self, who: &Person, out: &mut dyn Write, peer: &Value, on: bool, reason: Option<&str>) {
         let verb = if on { "halt" } else { "lift_halt" };
-        let set = match self.setter_refusal(who, peer, "the halt") {
+        let set = match self.setter_refusal(who, peer, verb, "the halt") {
             Some(why) => Err(why),
             None => crate::state::set_halt(on, &who.username, reason).map_err(|e| format!("the halt file is not writable: {e}")),
         };
@@ -1925,22 +1954,32 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
         send(out, &ToShell::State(EstateState { act: Some(act), ..crate::state::read() }));
     }
 
-    /// Who sets a set-point over the socket: a tier-1 person at a listed decider. An empty decider list
-    /// admits nobody (no record-only mode), and Linux none (decider_refusal).
-    fn setter_refusal(&self, who: &Person, peer: &Value, what: &str) -> Option<String> {
+    /// Who sets a set-point over the socket (ruling 2026-11-11): a tier-1 person; `halt` at any listed
+    /// decider (CLI or GUI), lift_halt, setting and answer at a GUI decider only. An empty list admits
+    /// nobody (no record-only mode), and Linux none (decider_refusal).
+    fn setter_refusal(&self, who: &Person, peer: &Value, verb: &str, what: &str) -> Option<String> {
+        let any = self.any_decider();
+        let gui = verb != "halt";
         if !self.is_tier1(who) {
             Some(format!("{} is not tier 1, so {what} is not theirs to set", who.username))
-        } else if self.deciders.is_empty() {
+        } else if (if gui { &self.deciders } else { &any }).is_empty() {
             Some(format!("no decider is listed (thalamus_decider_exes), so nobody sets {what} over the socket"))
+        } else if gui {
+            gui_refusal(&self.deciders, self.gui_id.as_deref(), peer)
         } else {
-            decider_refusal(&self.deciders, peer["exe"].as_str())
+            decider_refusal(&any, peer["exe"].as_str())
         }
+    }
+
+    /// The GUI and the CLI deciders: who halts and who decides a card.
+    fn any_decider(&self) -> Vec<PathBuf> {
+        self.deciders.iter().chain(&self.cli_deciders).cloned().collect()
     }
 
     /// setting (row medulla-settings, increment 3): as the halt — the decider check, the store written
     /// (settings.rs, the genome's key only), then Wing sent the change; the answer is the new state.
     fn set_setting(&self, who: &Person, out: &mut dyn Write, peer: &Value, key: &str, change: &Value) {
-        let set = match self.setter_refusal(who, peer, key) {
+        let set = match self.setter_refusal(who, peer, "setting", key) {
             Some(why) => Err(why),
             None => crate::settings::set(&self.repo, key, change, &who.username),
         };
@@ -1968,7 +2007,7 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
         }
     }
 
-    /// answer (v16): the halt's tier-1 decider check, then the answer relayed to Wing, which writes the
+    /// answer (v16): the lift's tier-1 GUI decider check, then the answer relayed to Wing, which writes the
     /// record and resolves it once; the medulla never writes it. A refused peer reaches no Wing.
     /// A face person answers in place (operator 2026-11-08): the relay hello is the proof, as for a
     /// card in may_decide; tier 1 still holds. The halt and settings stay native (setter_refusal).
@@ -1977,7 +2016,7 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
         let refused = if face {
             (!self.is_tier1(who)).then(|| format!("{} is not tier 1, so an answer is not theirs to set", who.username))
         } else {
-            self.setter_refusal(who, peer, "an answer")
+            self.setter_refusal(who, peer, "answer", "an answer")
         };
         if let Some(why) = refused {
             self.say(format!("refused an answer to {uuid} from {} {peer}: {why}", who.username));

@@ -209,6 +209,8 @@ fn rig_deciders(name: &str, map: serde_json::Value, (keap_url, keap): (String, S
         tier1: vec!["nos-admins".into()],
         tier2: vec!["nos-admins".into(), "nos-managers".into()],
         deciders,
+        cli_deciders: vec![],
+        gui_id: None,
         log: Mutex::new(Box::new(log.clone())),
         picks: picks.into_iter().map(|p| thalamus::binding::Pick { bound: p.bound.map(|b| Binding { base_url: model_url.clone(), ..b }), ..p }).collect(),
         floors,

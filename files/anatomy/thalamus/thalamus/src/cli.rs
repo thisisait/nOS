@@ -94,7 +94,12 @@ fn serve_main(args: &[String]) -> Result<(), String> {
         None => {}
     }
     let (deciders, warnings) = serve::deciders(&std::env::var("NOS_DECIDER_EXES").unwrap_or_default());
-    warnings.iter().for_each(|w| eprintln!("thalamus: WARNING {w}"));
+    let (cli_deciders, cli_warnings) = serve::deciders(&std::env::var("NOS_DECIDER_CLI_EXES").unwrap_or_default());
+    let gui_id = std::env::var("NOS_DECIDER_GUI_ID").ok().filter(|v| !v.is_empty());
+    warnings.iter().chain(&cli_warnings).for_each(|w| eprintln!("thalamus: WARNING {w}"));
+    if gui_id.is_none() && !deciders.is_empty() {
+        eprintln!("thalamus: WARNING NOS_DECIDER_GUI_ID is unset: a GUI decider is judged by its path alone, no signature");
+    }
     let srv = Server {
         map: home.join(IDENTITY_MAP),
         keap_url,
@@ -106,8 +111,10 @@ fn serve_main(args: &[String]) -> Result<(), String> {
         // Unset or empty: nobody is tier 1, so the operator views refuse everyone.
         tier1: groups("NOS_TIER1_GROUPS"),
         tier2: groups("NOS_TIER2_GROUPS"),
-        // Off unless the operator sets thalamus_decider_exes: the role renders it ':'-joined.
+        // Off unless the role renders thalamus_decider_exes (GUI) and _cli_exes, each ':'-joined.
         deciders,
+        cli_deciders,
+        gui_id,
         log: Mutex::new(Box::new(std::io::stderr())),
         picks,
         floors,

@@ -33,6 +33,7 @@ import pathlib
 import socket
 import sqlite3
 import stat
+import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -204,25 +205,46 @@ def judge_relay(log: pathlib.Path | str, plist: pathlib.Path | str, lines: list[
     return line("relay", OK, f"{said}, accepting", str(log))
 
 
-def judge_deciders(exes: str | None, relay: bool, linux: bool, source: str) -> dict:
-    """Who may decide here (NOS_DECIDER_EXES, src/serve.rs decider_refusal). Ruled 2026-11-08 (row
-    thalamus-linux-deciders): on Linux only the face relay decides, since SO_PEERCRED names no binary."""
+def signer(exe: str) -> str | None:
+    """The exe's TeamIdentifier as codesign -dv says it; "" when it says none (the locally minted
+    identity and ad-hoc both carry none), None when codesign cannot be asked."""
+    try:
+        out = subprocess.run(["/usr/bin/codesign", "-dv", exe], capture_output=True, text=True, timeout=10).stderr
+    except (OSError, subprocess.SubprocessError):
+        return None
+    team = next((ln.split("=", 1)[1] for ln in out.splitlines() if ln.startswith("TeamIdentifier=")), "")
+    return "" if team == "not set" else team
+
+
+def judge_deciders(exes: str | None, relay: bool, linux: bool, source: str, cli: str = "") -> dict:
+    """Who may decide here (src/serve.rs setter_refusal; ruling 2026-11-11): the GUI deciders
+    (NOS_DECIDER_EXES) lift, set and answer; the CLI ones (NOS_DECIDER_CLI_EXES) only halt and decide a
+    card. Ruled 2026-11-08 (row thalamus-linux-deciders): on Linux only the face relay decides, since
+    SO_PEERCRED names no binary. A GUI with no TeamIdentifier is an 'unsigned decider': same-uid code can
+    sign a copy under its identifier."""
     if exes is None:
         return line("deciders", UNKNOWN, "definition unreadable: who may decide is unknown", source)
     names = [p for p in exes.split(":") if p]
+    clis = [p for p in cli.split(":") if p]
     relay_says = "the face relay decides as the person (tier 1 answers)" if relay else "no face relay on this host"
     if linux:
-        if names:
-            return line("deciders", RED, f"{len(names)} listed, but a set list refuses every decision on Linux "
-                        "(SO_PEERCRED names no binary); leave thalamus_decider_exes empty", source)
+        if names or clis:
+            return line("deciders", RED, f"{len(names) + len(clis)} listed, but a set list refuses every decision on Linux "
+                        "(SO_PEERCRED names no binary); leave thalamus_decider_exes and _cli_exes empty", source)
         return line("deciders", OK, f"{relay_says}; socket peers are recorded only; nobody halts or sets a "
                     "setting over the socket", source)
-    if not names:
+    if not names and not clis:
         return line("deciders", OK, f"list off: decisions record the peer only, nobody halts over the socket; {relay_says}", source)
-    missing = [n for n in names if not pathlib.Path(n).exists()]
+    missing = [n for n in names + clis if not pathlib.Path(n).exists()]
     if missing:
         return line("deciders", RED, f"listed but no file, so they admit nobody: {', '.join(missing)}", source)
-    return line("deciders", OK, f"{', '.join(pathlib.Path(n).name for n in names)}; {relay_says}", source)
+
+    def gui(n: str) -> str:
+        team = signer(n)
+        return pathlib.Path(n).name + (" (signature unknown)" if team is None else "" if team else " (unsigned decider)")
+    said = ", ".join(map(gui, names)) or "none, so nobody lifts, sets or answers"
+    halts = ", ".join(pathlib.Path(n).name for n in clis) or "none"
+    return line("deciders", OK, f"GUI decides: {said}; CLI halts only: {halts}; {relay_says}", source)
 
 
 def collect() -> list[dict]:
@@ -233,7 +255,8 @@ def collect() -> list[dict]:
     head = [judge_socket(sock), judge_service(nos_host.service_state(LABEL)), judge_model(log), judge_relay(log, PLIST)]
     try:
         env = plistlib.loads(PLIST.read_bytes()).get("EnvironmentVariables") or {}
-        head.append(judge_deciders(env.get("NOS_DECIDER_EXES", ""), bool(env.get("THALAMUS_RELAY_SECRET")), False, str(PLIST)))
+        head.append(judge_deciders(env.get("NOS_DECIDER_EXES", ""), bool(env.get("THALAMUS_RELAY_SECRET")), False, str(PLIST),
+                                   cli=env.get("NOS_DECIDER_CLI_EXES", "")))
     except (OSError, plistlib.InvalidFileException, ValueError, AttributeError):
         head.append(judge_deciders(None, False, False, str(PLIST)))
     if os.environ.get("NOS_THALAMUS_LEDGER"):
@@ -267,7 +290,8 @@ def collect_systemd() -> list[dict]:
         else:
             head.append(judge_relay(src, d["path"], lines, want=bool(env.get("THALAMUS_RELAY_SECRET"))))
     head.append(judge_deciders(None if d is None else env.get("NOS_DECIDER_EXES", ""),
-                               bool(env.get("THALAMUS_RELAY_SECRET")), True, d["path"] if d else str(unit)))
+                               bool(env.get("THALAMUS_RELAY_SECRET")), True, d["path"] if d else str(unit),
+                               cli=env.get("NOS_DECIDER_CLI_EXES", "") if d else ""))
     if os.environ.get("NOS_THALAMUS_LEDGER"):
         return head + judge_ledger(pathlib.Path(os.environ["NOS_THALAMUS_LEDGER"]))
     if d is None:

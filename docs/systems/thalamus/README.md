@@ -140,9 +140,11 @@ ledger gets the request (`op: insert`), the decision and the result, each with
 the peer's `{pid, exe}`; `commit()` does the one
 POST, and the shell gets `form_result` and `table_changed`.
 
-Who may decide: `thalamus_decider_exes` (macOS default: the y/n terminal shell, the medulla
-and nOS.app; Linux `[]`, the peer only recorded; the face Iris retired 2026-11-08). The face relay
-decides as the person (its authenticated hello). With the list set, serve
+Who may decide (ruling 2026-11-11, decider-is-a-signature): two lists. `thalamus_decider_exes`
+(NOS_DECIDER_EXES, macOS default nOS.app) are the GUI deciders; `thalamus_decider_cli_exes`
+(NOS_DECIDER_CLI_EXES, the y/n terminal shell and the medulla) only halt and decide a card. Linux:
+both `[]`, the peer only recorded; the face Iris retired 2026-11-08. The face relay
+decides as the person (its authenticated hello). With either list set, serve
 refuses a `form_submit`, `approval_decision` or `choice_reply` sent by any other
 executable, or one it cannot name. The sender is read per line (macOS `LOCAL_PEERPID`,
 the last process to use the socket) and its kernel path is compared to the
@@ -160,7 +162,15 @@ at start (`serve::deciders`).
 
 The emergency halt (`halt`, `lift_halt`, wire v14; `medulla halt|resume`) is stricter: it
 needs a tier-1 person AND a listed decider, and an empty list admits nobody, since a halt
-has no record-only mode. The answer is `state` with `act {recorded, why?}`: serve writes the
+has no record-only mode. A `halt` comes from either list; `lift_halt`, a `setting` and an
+`answer` only from a GUI decider: a listed exe inside an `.app` bundle whose running process
+`codesign --verify -R='identifier "<thalamus_decider_gui_id>"' <pid>` accepts. Anything else is
+refused with "the decider is not a GUI". Without NOS_DECIDER_GUI_ID the path alone decides and
+serve warns at start. This names the app, not a person at it: same-uid code can sign a copy ad hoc
+under that identifier, so `tools/thalamus-status.py` calls a GUI with no TeamIdentifier an
+"unsigned decider". `nos resume` still has its break-glass (it removes the file when the
+medulla refuses), and `wing_answer_token`/`wing_halt_token` stay in `~/.nos/secrets.yml` until
+secrets-at-rest moves them. The answer is `state` with `act {recorded, why?}`: serve writes the
 file, then sends Wing POST `/api/v1/admin/{halt,resume}` with the `wing-halt` bearer read from
 `~/.nos/secrets.yml`. Gate: `medulla/tests/halt.rs`.
 
@@ -173,7 +183,7 @@ POST `/api/v1/admin/setting` (event `admin_setting_set`). Both schedulers hold a
 
 The agents' questions (wire v16; `medulla questions [--agent …]|answer <uuid> <answer>`):
 `questions` is a tier-1 read of wing.db (`NOS_INBOX_DB`, read-only, no bearer). `answer`
-needs the halt's tier-1 decider; serve relays it once, never retried, to POST
+needs the lift's tier-1 GUI decider; serve relays it once, never retried, to POST
 `/api/v1/inbox/questions/<uuid>/answer` with the `wing-answer` bearer (scope `wing.answer`,
 which reaches that action and nothing else) from `~/.nos/secrets.yml`. Wing's conditional
 UPDATE writes the record; serve answers `answer_result` answered, lost (with the answer that

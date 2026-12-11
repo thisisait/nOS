@@ -56,6 +56,18 @@
       - thalamus_decider_exes | select('string') | reject('match', '^/[^:]+$') | list | length == 0
     fail_msg: "thalamus_decider_exes must be a list of absolute paths without ':', e.g. [\"{{ thalamus_bin }}\", \"{{ thalamus_nos_app_exe }}\"]."
 
+# The CLI list is split the same way; the GUI id rides codesign's requirement string, so it is an identifier only.
+- name: "[pazny.thalamus] thalamus_decider_cli_exes is a list of absolute paths, thalamus_decider_gui_id an identifier"
+  ansible.builtin.assert:
+    that:
+      - thalamus_decider_cli_exes is iterable and thalamus_decider_cli_exes is not string and thalamus_decider_cli_exes is not mapping
+      - thalamus_decider_cli_exes | reject('string') | list | length == 0
+      - thalamus_decider_cli_exes | select('string') | reject('match', '^/[^:]+$') | list | length == 0
+      - thalamus_decider_gui_id is string and thalamus_decider_gui_id is match('^[A-Za-z0-9.-]+$')
+    fail_msg: >-
+      thalamus_decider_cli_exes must be a list of absolute paths without ':' and thalamus_decider_gui_id a
+      signing identifier such as eu.thisisait.nos.app (src/serve.rs gui_refusal).
+
 # What each startable agent may do, for start_agent's card (row iris-subagent-limits-card, ruled 1(b)): read
 # from the same agent.yml Wing loads (AgentLoader: outcomes.max_iterations, default 3; tools[].id; model.primary).
 # One `name|iterations|tool,tool|model` per agent, `;`-joined; a profile that will not read is left out, and the
