@@ -253,7 +253,8 @@ nos_actors:
 # not depend on Authentik being up at the time). Everything else moves to
 # JWT.
 #
-# Token lifetime: 12 hours (decision O3, 2026-04-26).
+# Token lifetime: 60 minutes (operator ruling 2026-12-11; was 12 h, decision O3):
+# the longest agent Pulse job (2400 s) plus a margin. No refresh tokens.
 # ==============================================================================
 
 # Capability scopes Bone recognises. Adding a scope here ALSO requires:
@@ -459,7 +460,7 @@ authentik_agent_clients:
 
 # Hardcoded once Track B lands; flip if you want to fall back to BONE_SECRET
 # during the cutover (NOT recommended — both sides should agree on JWT only).
-authentik_agent_token_validity: "hours=12"
+authentik_agent_token_validity: "minutes=60"
 
 # Authentik OIDC discovery URL — derived. Bone reads /.well-known/openid-configuration
 # from this base, then loads JWKS from there. The role ensures Authentik is
