@@ -68,6 +68,10 @@ running as the same uid can rewrite `wing.db` and the pin alike (ceiling: `nos-u
   `promote-migration.php` appends an unsigned row to a chained `wing.db` today, re-keyed or not.
 - **Pin refusal** ("the pin disagrees with wing.db's re-key meta"): either `wing.db` was edited, or a write
   rolled back after pinning. Compare the pin's last line with the `audit.chain_rekey` rows before removing it.
+- **Restore and blank**: `<key file>.pin` and every `<key file>.retired-*` belong to `wing.db`. Back up,
+  restore and wipe them together; a `wing.db` restored from before a crossing beside a newer pin refuses
+  every keyed write and fails verify. A retired key, if leaked, can still drop rows from before its own
+  handover (an honest purge then could have); it cannot reach past it.
 
 ## Dependencies
 
