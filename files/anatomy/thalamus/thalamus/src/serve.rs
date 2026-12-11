@@ -772,6 +772,16 @@ fn shown_values(v: Map<String, Value>) -> Map<String, Value> {
     v.into_iter().filter(|(k, v)| !k.starts_with("__") && !v.is_null()).collect()
 }
 
+/// The first cell a card showed that differs in `now`: an update's old cells, or for a delete the whole
+/// row as shown (a cell gained counts too). None: the row is as the person saw it.
+fn moved(op: RowOp, old: &Map<String, Value>, now: &Map<String, Value>) -> Option<String> {
+    if op == RowOp::Delete {
+        let now = shown_values(now.clone());
+        return now.keys().chain(old.keys()).find(|k| now.get(*k) != old.get(*k)).cloned();
+    }
+    old.iter().find(|(k, v)| now.get(*k).unwrap_or(&Value::Null) != *v).map(|(k, _)| k.clone())
+}
+
 /// A content message that is exactly one call of a declared tool, as MLX models write it (operator 2026-10-18):
 /// bare or in the only fence; {name|tool, arguments|parameters} or {type: function, function: {..}}.
 /// An array, an undeclared name or anything else stays text.
@@ -2421,7 +2431,8 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
         };
         let label = |a: &crate::ledger::Approved| a.row_id.clone().unwrap_or_else(|| format!("the new row of {}", a.table));
         let preflight = all.and_then(|all| {
-            let mut read: HashMap<String, Rows> = HashMap::new();
+            // a table's rows are read once, and only when a write names a row: an insert reads none
+            let mut read: HashMap<String, Option<Rows>> = HashMap::new();
             for a in &all {
                 if a.table == VERDICTS {
                     return Err(format!("{VERDICTS} is written only by the operator's face edit; nothing written"));
@@ -2429,18 +2440,16 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
                 if !read.contains_key(&a.table) {
                     // the septum and KEAP's tier, as the person, now: a table no longer shown is not written
                     self.table_info(who, &a.table).map_err(|e| format!("{e}; nothing written"))?;
-                    read.insert(a.table.clone(), self.rows(who, &a.table)?);
+                    read.insert(a.table.clone(), None);
                 }
                 let Some(id) = &a.row_id else { continue };
-                let now = read[&a.table].iter().find(|(r, _)| r == id).map(|(_, v)| v)
+                let rows = read.get_mut(&a.table).expect("inserted above");
+                if rows.is_none() {
+                    *rows = Some(self.rows(who, &a.table)?);
+                }
+                let now = rows.iter().flatten().find(|(r, _)| r == id).map(|(_, v)| v)
                     .ok_or(format!("row {id} is gone since the card; nothing written"))?;
-                let moved = if a.op == RowOp::Delete {
-                    let now = shown_values(now.clone());
-                    now.keys().chain(a.old.keys()).find(|k| now.get(*k) != a.old.get(*k)).cloned()
-                } else {
-                    a.old.iter().find(|(k, v)| now.get(*k).unwrap_or(&Value::Null) != *v).map(|(k, _)| k.clone())
-                };
-                if let Some(k) = moved {
+                if let Some(k) = moved(a.op, &a.old, now) {
                     return Err(format!("cell {k} of row {id} changed since the card; nothing written"));
                 }
             }
@@ -2452,12 +2461,14 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
         };
         let mut done = vec![];
         let labels: Vec<String> = all.iter().map(label).collect();
+        // ponytail: the preflight's read is the check; a write landing after it, the card's own earlier writes
+        // included, is not seen. Roadmap row keap-conditional-row-update (an if-match on KEAP's side) closes it.
         for (i, a) in all.into_iter().enumerate() {
             let at = labels[i].clone();
             let table = a.table.clone();
             let r = match (a.op, a.row_id) {
-                (RowOp::Update, Some(row)) => self.update(who, &a.table, &row, a.values, a.old),
-                (RowOp::Delete, Some(row)) => self.delete(who, &a.table, &row, a.old),
+                (RowOp::Update, Some(row)) => self.post_update(who, &a.table, &row, a.values),
+                (RowOp::Delete, Some(row)) => self.delete_row(who, &a.table, &row),
                 (RowOp::Insert, None) => self.insert(who, &a.table, a.values),
                 _ => Err("the write is of no program shape".into()),
             };
@@ -2479,28 +2490,37 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
 
     /// One approved update, unless a cell the person saw has moved since.
     fn update(&self, who: &Person, table: &str, row_id: &str, values: Map<String, Value>, old: Map<String, Value>) -> Result<String, String> {
-        let url = format!("{}/api/tables/{}/rows", self.keap_url.trim_end_matches('/'), enc(table));
-        let row_id = row_id.to_string();
         // The person approved old -> new; a row that moved since is not what they saw.
-        let now = self.rows(who, table)?.into_iter().find(|(id, _)| *id == row_id).map(|(_, v)| v)
+        let now = self.rows(who, table)?.into_iter().find(|(id, _)| id == row_id).map(|(_, v)| v)
             .ok_or(format!("row {row_id} is gone since the proposal; nothing written"))?;
-        if let Some((k, _)) = old.iter().find(|(k, v)| now.get(*k).unwrap_or(&Value::Null) != *v) {
+        if let Some(k) = moved(RowOp::Update, &old, &now) {
             return Err(format!("cell {k} of row {row_id} changed since the proposal; nothing written"));
         }
         // ponytail: a write between this re-read and the POST still lands under it; roadmap row
         // keap-conditional-row-update (an if-match on KEAP's side) closes that race.
+        self.post_update(who, table, row_id, values)
+    }
+
+    /// The update's POST alone: the caller has checked the row against the card.
+    fn post_update(&self, who: &Person, table: &str, row_id: &str, values: Map<String, Value>) -> Result<String, String> {
+        let url = format!("{}/api/tables/{}/rows", self.keap_url.trim_end_matches('/'), enc(table));
         self.keap(who, &url, Some(&json!({"id": row_id, "values": values})))?;
-        Ok(row_id)
+        Ok(row_id.to_string())
     }
 
     /// One approved delete, unless the row holds other values than the card showed going.
     fn delete(&self, who: &Person, table: &str, row_id: &str, old: Map<String, Value>) -> Result<String, String> {
-        let now = self.rows(who, table)?.into_iter().find(|(id, _)| id == row_id).map(|(_, v)| shown_values(v))
+        let now = self.rows(who, table)?.into_iter().find(|(id, _)| id == row_id).map(|(_, v)| v)
             .ok_or(format!("row {row_id} is gone since the proposal; nothing deleted"))?;
-        if now != old {
+        if moved(RowOp::Delete, &old, &now).is_some() {
             return Err(format!("row {row_id} changed since the proposal; nothing deleted"));
         }
         // ponytail: the same re-read-then-write race as update(); keap-conditional-row-update closes it.
+        self.delete_row(who, table, row_id)
+    }
+
+    /// The delete alone: the caller has checked the row against the card.
+    fn delete_row(&self, who: &Person, table: &str, row_id: &str) -> Result<String, String> {
         let url = format!("{}/api/tables/{}/rows/{}", self.keap_url.trim_end_matches('/'), enc(table), enc(row_id));
         let (status, v) = self.keap_as(who, "DELETE", &url, None)?;
         if status != 200 {

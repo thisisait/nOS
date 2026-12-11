@@ -1486,3 +1486,21 @@ fn program_a_many_row_write_needs_the_write_rows_intent() {
     assert_eq!((&route["route"], &route["intent"]), (&json!("cortex"), &json!("write-rows")), "{route}");
     assert_eq!(cards(&got).iter().map(|c| &c.1).collect::<Vec<_>>(), vec![&vec!["t1".to_string(), "t3".to_string()]], "{got:?}");
 }
+
+/// The approve reads each table at most once (row thalamus-commit-program-reads): the preflight's read is the
+/// one every write is checked against; an insert names no row, so nothing is read for it.
+#[test]
+fn program_an_approve_reads_each_table_once_and_an_insert_never() {
+    let ins = json!([{"op": "insert", "operand": "db:todos", "params": {"set": "title=Plan;status=open"}}]);
+    for (name, st, want) in [("pw-reads-upd", close_open(), 1), ("pw-reads-ins", ins, 0)] {
+        let (rig, _) = write_rig(name, vec![plan_of(&st), say("defect")], None, todo_tables(), no_hook(), &[&st]);
+        let gets = || rig.keap.lock().unwrap().iter().filter(|(h, _)| h.starts_with("GET /api/tables/todos/rows")).count();
+        let mut c = conn(&rig, None);
+        let card = cards(&say_turn(&mut c, "write the todos"));
+        assert_eq!(card.len(), 1, "{name}");
+        let before = gets();
+        let done = decide(&mut c, &card[0].0, Decision::Approve);
+        assert!(last_text(&done).starts_with("Approved: the program's"), "{name}: {done:?}");
+        assert_eq!(gets() - before, want, "{name}: rows GETs during the approve");
+    }
+}
