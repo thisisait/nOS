@@ -422,7 +422,7 @@ fi
 # act; a record that could not be made is said, and the halt stands regardless.
 # nos has no verb that lifts it (operator ruling 2026-12-11): only nOS.app does.
 if [ "${1:-}" = "resume" ]; then
-  echo "nos resume: removed — a halt lifts only from nOS.app (Resume… in its menu); if nOS.app cannot, a converge (nos --tags thalamus,medulla) restores it" >&2
+  echo "nos resume: removed — a halt lifts only from nOS.app (Resume… in its menu) or Wing's /admin page. A converge (nos --tags thalamus,medulla) rebuilds nOS.app and the thalamus; it does not lift the halt" >&2
   exit 65
 fi
 if [ "${1:-}" = "halt" ]; then
