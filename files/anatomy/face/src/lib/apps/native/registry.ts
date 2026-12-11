@@ -355,10 +355,18 @@ export function registerBuiltinNativeApps(): void {
 				action: 'open_table',
 				params: { slug: { type: 'string', required: true } },
 				writes: false,
-				says: 'Open a DataTable by its slug in Tables',
+				says: 'Open a DataTable in Tables, by its slug or a word of its title',
 				run: async ({ slug }) => {
-					if (!(await listTables()).some((t) => t.slug === slug)) fail(`no table ${slug}`);
-					return show('tables', 'open_table', { slug });
+					// 12-11 journey: the roadmap's slug is a uuid, so the person's word ("roadmap") must find it by title.
+					const all = await listTables();
+					const word = String(slug).toLowerCase();
+					const hits = all.some((t) => t.slug === slug)
+						? all.filter((t) => t.slug === slug)
+						: all.filter((t) => t.title.toLowerCase().includes(word));
+					if (!hits.length) fail(`no table ${slug}`);
+					if (hits.length > 1)
+						fail(`${slug} names ${hits.length} tables: ${hits.map((t) => t.slug).join(', ')}`);
+					return show('tables', 'open_table', { slug: hits[0].slug });
 				}
 			}
 		]

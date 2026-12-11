@@ -9,6 +9,8 @@ import { _resetRegistry, registerBuiltinNativeApps } from '$lib/apps/native/regi
 import NativeHost from '$lib/components/NativeHost.svelte';
 import { dispatch } from './dispatch';
 
+// The live roadmap is keyed by a uuid; the person says "roadmap" (journey 12-11).
+const ROADMAP = '2d498264-bc9a-4324-9935-489e5e4d92f3';
 const table = (slug: string, title: string) => ({
 	slug,
 	title,
@@ -24,11 +26,12 @@ function bff(u: URL): unknown {
 		return {
 			tables: [
 				{ slug: 'notes', title: 'Notes', rowCount: 1 },
-				{ slug: 'roadmap', title: 'Roadmap', rowCount: 1 }
+				{ slug: ROADMAP, title: 'nOS Roadmap', rowCount: 1 },
+				{ slug: 'roadmap-ticks', title: 'Loop ticks', rowCount: 1 }
 			]
 		};
 	if (u.pathname === '/bff/tables')
-		return table(q.slug, q.slug === 'roadmap' ? 'Roadmap' : 'Notes');
+		return table(q.slug, q.slug === ROADMAP ? 'nOS Roadmap' : 'Notes');
 	if (u.pathname === '/bff/vfs' && q.op === 'list')
 		return q.path === 'documents/plans'
 			? {
@@ -105,6 +108,7 @@ describe('limbs · app limbs, Act to what the person sees', () => {
 	it('a table or file that is not there answers ok:false and opens nothing', async () => {
 		for (const r of [
 			await act('tables', 'open_table', { slug: 'nope' }),
+			await act('tables', 'open_table', { slug: 'o' }), // a word in two titles opens neither
 			await act('files', 'reveal', { path: 'documents/plans/missing.md' })
 		])
 			expect(r.ok).toBe(false);
