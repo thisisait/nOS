@@ -549,7 +549,7 @@ function uuidV5(name: string): string {
 
 /** Create a table — POST /api/tables, owned by the person. The id is derived
  *  from uid + typed slug (zod would strip a bare `slug`); a re-submit hits
- *  KEAP's duplicate-id 400, so read that id back and reuse the table. */
+ *  KEAP's duplicate-id 409 (400 before K5), so read that id back and reuse it. */
 export async function keapCreateTable(
 	body: Record<string, unknown>,
 	who: Identity
