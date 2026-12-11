@@ -38,6 +38,7 @@ types:
   - agent_webhook_receipt
   - app.deployed
   - app.removed
+  - audit.chain_rekey
   - coexistence_cancel
   - coexistence_cleanup
   - coexistence_copy_data

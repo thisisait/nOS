@@ -21,6 +21,12 @@ namespace App\Model;
  * detects DB-only tampering (a row edited/deleted/reordered without re-signing
  * the suffix). Off-box key custody + periodic off-host head anchoring would
  * raise the bar — tracked as a follow-up.
+ *
+ * KEY APART (operator ruling 2026-12-11, A2). With WING_AUDIT_CHAIN_KEY_FILE set
+ * the writers sign with a key the ingest secret cannot compute; the switch is one
+ * signed audit.chain_rekey row committing to the old head (appendTail()), and
+ * after it the verifier admits no legacy key and only tagged anchors (anchorTag()).
+ * Every organ still runs as one uid, so this narrows who can forge; it is not a boundary.
  */
 final class AuditChain
 {
@@ -41,6 +47,103 @@ final class AuditChain
         'duration_ms', 'changed', 'result_json', 'migration_id', 'upgrade_id',
         'patch_id', 'coexist_svc', 'source', 'actor_id', 'acted_at',
     ];
+
+    public const KEY_FILE_ENV = 'WING_AUDIT_CHAIN_KEY_FILE';
+    public const REKEY_TYPE = 'audit.chain_rekey';
+
+    /**
+     * The chain key from WING_AUDIT_CHAIN_KEY_FILE: a 0600 regular file (not a
+     * symlink) holding 64 hex characters. Null when unset or unusable. Mirrored
+     * byte-for-byte by _file_key() in bone/clients/wing.py.
+     */
+    public static function fileKey(): ?string
+    {
+        $path = (string) (getenv(self::KEY_FILE_ENV) ?: '');
+        if ($path === '') {
+            return null;
+        }
+        clearstatcache(true, $path);
+        if (is_link($path) || !is_file($path) || (fileperms($path) & 0777) !== 0600) {
+            return null;
+        }
+        $k = strtolower(trim((string) @file_get_contents($path), " \t\n\r\0\x0B"));
+        return preg_match('/^[0-9a-f]{64}$/', $k) === 1 ? $k : null;
+    }
+
+    /** A key's public name: logged and stored in meta instead of the key. */
+    public static function keyId(string $key): string
+    {
+        return substr(hash_hmac('sha256', 'nos-audit-chain-key-id-v1', $key), 0, 16);
+    }
+
+    /** The tag that lets a post-boundary anchor reopen a segment; only a file-key holder can write it. */
+    public static function anchorTag(string $fileKey, string $hash): string
+    {
+        return hash_hmac('sha256', 'nos-audit-anchor-v2:' . $hash, $fileKey);
+    }
+
+    /**
+     * The key THIS process signs with: the file key when the env names one (null
+     * when that file is unusable, never a fallback), otherwise today's derivation.
+     */
+    public static function writerKey(): ?string
+    {
+        return getenv(self::KEY_FILE_ENV) ? self::fileKey() : self::chainKey();
+    }
+
+    /**
+     * Inside the writer's BEGIN IMMEDIATE: refuse a key the chain has moved past,
+     * cross the re-key boundary once, and return the prev_hash the caller chains onto.
+     *
+     * The boundary row is deterministic (ts from the caller, constant run_id/source)
+     * so Bone's mirror writes the same bytes. No existing row is touched.
+     */
+    public static function appendTail(\PDO $pdo, string $key, string $ts): string
+    {
+        $head = $pdo->query('SELECT id, row_hash FROM events WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1')
+            ->fetch(\PDO::FETCH_ASSOC);
+        $prev = $head ? (string) $head['row_hash'] : self::GENESIS;
+        $kid = self::keyId($key);
+        $have = $pdo->query("SELECT v FROM audit_chain_meta WHERE k='chain_key_id'")->fetchColumn();
+        if ($have !== false && $have !== null && $have !== '') {
+            if (!hash_equals((string) $have, $kid)) {
+                throw new UnchainedAuditWrite("refusing to sign: the audit chain was re-keyed to {$have}, "
+                    . "this process holds {$kid}. Restart it so it reads WING_AUDIT_CHAIN_KEY_FILE.");
+            }
+            return $prev;
+        }
+        if (!getenv(self::KEY_FILE_ENV)) {
+            return $prev;                       // legacy writer, no boundary yet: today's bytes
+        }
+        $legacy = self::chainKey();
+        $row = self::rekeyRow($ts, $legacy === null ? null : self::keyId($legacy), $kid,
+            $head ? (int) $head['id'] : null, $prev);
+        $row['prev_hash'] = $prev;
+        $row['row_hash'] = self::rowHash($prev, $row, $key);
+        $cols = array_keys($row);
+        $pdo->prepare('INSERT INTO events (' . implode(',', $cols) . ') VALUES ('
+            . implode(',', array_fill(0, count($cols), '?')) . ')')->execute(array_values($row));
+        $id = (string) $pdo->lastInsertId();
+        $meta = $pdo->prepare('INSERT INTO audit_chain_meta (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
+        $meta->execute(['chain_key_id', $kid]);
+        $meta->execute(['chain_rekey_boundary_id', $id]);
+        error_log("audit-chain: re-key boundary at event {$id}: " . $row['result_json']);
+        return $row['row_hash'];
+    }
+
+    /** @return array<string,mixed> the boundary row's canonical fields */
+    public static function rekeyRow(string $ts, ?string $fromId, string $toId, ?int $oldHeadId, string $oldHeadHash): array
+    {
+        $row = array_fill_keys(self::CANON_FIELDS, null);
+        $row['ts'] = $ts;
+        $row['acted_at'] = $ts;
+        $row['run_id'] = 'audit-chain-rekey';
+        $row['type'] = self::REKEY_TYPE;
+        $row['source'] = 'audit-chain';
+        $row['result_json'] = json_encode(['from_key_id' => $fromId, 'to_key_id' => $toId,
+            'old_head_id' => $oldHeadId, 'old_head_hash' => $oldHeadHash], JSON_UNESCAPED_SLASHES);
+        return $row;
+    }
 
     /**
      * Derive the chain key from WING_EVENTS_HMAC_SECRET. Returns null when the

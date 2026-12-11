@@ -227,6 +227,9 @@ VALID_TYPES = {
     # EventRepository::VALID_TYPES, else the Bone POST 400s and the pause leaves
     # no audit trace.
     "loops_paused", "loops_resumed",
+    # The signed key switch clients/wing.py _append_tail() writes (A2,
+    # 2026-12-11). Mirror rule: also in Wing's EventRepository::VALID_TYPES.
+    "audit.chain_rekey",
 }
 
 

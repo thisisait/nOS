@@ -27,6 +27,7 @@ import logging
 import os
 import re
 import sqlite3
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,76 @@ def _chain_key() -> str | None:
     if not s:
         return None
     return hmac.new(s.encode(), _CHAIN_LABEL, hashlib.sha256).hexdigest()
+
+
+# Key apart (operator ruling 2026-12-11, A2): mirror of AuditChain::fileKey /
+# keyId / writerKey / appendTail. Same bytes, same refusals.
+_KEY_FILE_ENV = "WING_AUDIT_CHAIN_KEY_FILE"
+_REKEY_TYPE = "audit.chain_rekey"
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def _file_key() -> str | None:
+    path = os.getenv(_KEY_FILE_ENV, "")
+    if not path:
+        return None
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o777 != 0o600:
+            return None
+        k = Path(path).read_bytes().decode("latin-1").strip(" \t\n\r\0\x0b").lower()
+    except OSError:
+        return None
+    return k if _HEX64.fullmatch(k) else None
+
+
+def _key_id(key: str) -> str:
+    return hmac.new(key.encode(), b"nos-audit-chain-key-id-v1", hashlib.sha256).hexdigest()[:16]
+
+
+def _writer_key() -> str | None:
+    return _file_key() if os.getenv(_KEY_FILE_ENV) else _chain_key()
+
+
+def _row_hash(key: str, prev: str, values: dict[str, Any]) -> str:
+    return hmac.new(key.encode(), (prev + _canonical(values)).encode(), hashlib.sha256).hexdigest()
+
+
+def _append_tail(conn: sqlite3.Connection, key: str, ts: str) -> str:
+    """Inside BEGIN IMMEDIATE: refuse a stale key, cross the boundary once, return prev."""
+    head = conn.execute(
+        "SELECT id, row_hash FROM events WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    prev = head[1] if head else _GENESIS
+    kid = _key_id(key)
+    have = conn.execute("SELECT v FROM audit_chain_meta WHERE k='chain_key_id'").fetchone()
+    if have and have[0]:
+        if not hmac.compare_digest(have[0], kid):
+            raise WingDBNotReady(
+                f"refusing to sign: the audit chain was re-keyed to {have[0]}, this Bone holds "
+                f"{kid}. Restart Bone so it reads {_KEY_FILE_ENV}.")
+        return prev
+    if not os.getenv(_KEY_FILE_ENV):
+        return prev
+    legacy = _chain_key()
+    values = {f: None for f in _CANON_FIELDS} | {
+        "ts": ts, "acted_at": ts, "run_id": "audit-chain-rekey", "type": _REKEY_TYPE,
+        "source": "audit-chain",
+        "result_json": json.dumps({
+            "from_key_id": _key_id(legacy) if legacy else None, "to_key_id": kid,
+            "old_head_id": head[0] if head else None, "old_head_hash": prev,
+        }, separators=(",", ":")),
+    }
+    row_hash = _row_hash(key, prev, values)
+    cols = list(values) + ["prev_hash", "row_hash"]
+    cur = conn.execute(
+        f"INSERT INTO events ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+        [*values.values(), prev, row_hash])
+    for k, v in (("chain_key_id", kid), ("chain_rekey_boundary_id", str(cur.lastrowid))):
+        conn.execute("INSERT INTO audit_chain_meta (k,v) VALUES (?,?) "
+                     "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+    _log.warning("audit-chain: re-key boundary at event %s: %s", cur.lastrowid, values["result_json"])
+    return row_hash
 
 
 def _canonical(values: dict[str, Any]) -> str:
@@ -195,7 +266,10 @@ def insert_event(payload: dict[str, Any]) -> int:
         if _f not in ("duration_ms", "changed") and _v is not None and not isinstance(_v, str):
             values[_f] = str(_v)
     _require_iso_ts(values["ts"])
-    key = _chain_key()
+    key = _writer_key()
+    if os.getenv("WING_AUDIT_CHAIN_ENABLED") == "1" and os.getenv(_KEY_FILE_ENV) and key is None:
+        raise WingDBNotReady(f"{_KEY_FILE_ENV} is not a 0600 file of 64 hex characters; "
+                             "refusing to write rather than sign with the wrong key")
     chain_on = os.getenv("WING_AUDIT_CHAIN_ENABLED") == "1" and key is not None
 
     with _open() as conn:
@@ -205,13 +279,8 @@ def insert_event(payload: dict[str, Any]) -> int:
             # the write lock before the tail SELECT.
             conn.execute("BEGIN IMMEDIATE")
             try:
-                r = conn.execute(
-                    "SELECT row_hash FROM events WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1"
-                ).fetchone()
-                prev = r[0] if (r and r[0]) else _GENESIS
-                row_hash = hmac.new(
-                    key.encode(), (prev + _canonical(values)).encode(), hashlib.sha256
-                ).hexdigest()
+                prev = _append_tail(conn, key, values["ts"])
+                row_hash = _row_hash(key, prev, values)
                 cur = conn.execute(
                     "INSERT INTO events "
                     "(ts, run_id, type, playbook, play, task, role, host, duration_ms, changed, "

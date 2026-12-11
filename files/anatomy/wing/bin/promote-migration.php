@@ -232,15 +232,13 @@ function emitEvent(PDO $db, array $payload): void
         . 'result_json, migration_id, upgrade_id, patch_id, coexist_svc, source, '
         . 'actor_id, actor_action_id, acted_at';
 
-    $chainKey = AuditChain::chainKey();
-    if (getenv('WING_AUDIT_CHAIN_ENABLED') === '1' && $chainKey !== null) {
+    // Same key, boundary and stale-key refusal as EventRepository (A2, 2026-12-11).
+    if (getenv('WING_AUDIT_CHAIN_ENABLED') === '1' && ($chainKey = AuditChain::writerKey()) !== null) {
         // Serialize tail read + sign + insert in one write txn (BEGIN IMMEDIATE)
         // so prev_hash can't race the PHP/Python writers.
         $db->exec('BEGIN IMMEDIATE');
         try {
-            $prev = $db->query('SELECT row_hash FROM events WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1')
-                ->fetchColumn();
-            $prev = ($prev === false || $prev === null) ? AuditChain::GENESIS : (string) $prev;
+            $prev = AuditChain::appendTail($db, $chainKey, $values['ts']);
             $rowHash = AuditChain::rowHash($prev, $values, $chainKey);
             $stmt = $db->prepare(
                 "INSERT INTO events ({$cols}, prev_hash, row_hash) "
@@ -257,6 +255,10 @@ function emitEvent(PDO $db, array $payload): void
             }
             throw $e;
         }
+    }
+
+    if (getenv('WING_AUDIT_CHAIN_ENABLED') === '1' && getenv(AuditChain::KEY_FILE_ENV)) {
+        throw new \App\Model\UnchainedAuditWrite(AuditChain::KEY_FILE_ENV . ' is unusable; refusing to append.');
     }
 
     // Default chain-off path — prev_hash/row_hash left NULL by column default.

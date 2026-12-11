@@ -214,6 +214,8 @@ final class EventRepository
 		// files/anatomy/contracts/event-types.yml, and both sides now equal it.
 		'remediator_report', 'app.deployed', 'app.removed',
 		'scan.batch_started', 'scan.finding_recorded', 'scan.batch_done', 'security.drift.snapshot',
+		// The signed key switch AuditChain::appendTail() writes (A2, 2026-12-11).
+		'audit.chain_rekey',
 	];
 
 	public function __construct(
@@ -317,17 +319,14 @@ final class EventRepository
 		// serialize the tail read + sign inside one write txn so prev_hash can't
 		// race. Algorithm is shared with bin/verify-audit-chain.php via
 		// AuditChain; the Python writer (Bone) mirrors it in clients/wing.py.
-		if (getenv('WING_AUDIT_CHAIN_ENABLED') === '1' && ($key = AuditChain::chainKey()) !== null) {
+		if (getenv('WING_AUDIT_CHAIN_ENABLED') === '1' && ($key = AuditChain::writerKey()) !== null) {
 			$pdo = $this->db->getConnection()->getPdo();
 			$ownTxn = !$pdo->inTransaction();
 			if ($ownTxn) {
 				$pdo->exec('BEGIN IMMEDIATE');
 			}
 			try {
-				$prev = $this->db->getConnection()
-					->query('SELECT row_hash FROM events WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1')
-					->fetchField();
-				$prev = ($prev === false || $prev === null) ? AuditChain::GENESIS : (string) $prev;
+				$prev = AuditChain::appendTail($pdo, $key, $row['ts']);
 				$row['prev_hash'] = $prev;
 				$row['row_hash'] = AuditChain::rowHash($prev, $row, $key);
 				$this->db->table('events')->insert($row);
@@ -367,6 +366,12 @@ final class EventRepository
 		// estates are untouched — they have no signed row to find.
 		//
 		// Cached per process: one query, not one per event.
+		// The env names a key file this process cannot use: signing with the
+		// ingest key, or not at all, would both be the wrong history (A2).
+		if (getenv('WING_AUDIT_CHAIN_ENABLED') === '1' && getenv(AuditChain::KEY_FILE_ENV)) {
+			throw new UnchainedAuditWrite(AuditChain::KEY_FILE_ENV
+				. ' is not a 0600 file of 64 hex characters; refusing to append.');
+		}
 		if (self::$chainedDb === null) {
 			self::$chainedDb = (bool) $this->db->getConnection()
 				->query('SELECT 1 FROM events WHERE row_hash IS NOT NULL LIMIT 1')
