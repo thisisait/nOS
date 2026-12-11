@@ -3765,16 +3765,21 @@ carry on from their last request.");
         o.calls += 1;
         let v = match face {
             None => post_chat(model, body)?,
-            // ponytail: ureq cannot abort, so the request finishes alone on its thread (its 300 s timeout bounds
-            // it) and Ollama generates to the end; closing the socket would cancel that, if it ever matters.
+            // A local model's request is ours to close: a Stop or a closed page shuts its socket and Ollama
+            // stops generating (12-11: two orphans held the one qwen3.5 slot ~55 s). A cloud row still runs alone.
             Some(f) => {
                 let (tx, rx) = mpsc::channel();
                 let m = model.clone();
-                std::thread::spawn(move || tx.send(post_chat(&m, body)));
+                let line = Line::default();
+                let l = line.clone();
+                std::thread::spawn(move || tx.send(if m.local { post_local(&m, body, &l) } else { post_chat(&m, body) }));
                 loop {
                     match rx.recv_timeout(Duration::from_millis(200)) {
                         Ok(r) => break r?,
-                        Err(mpsc::RecvTimeoutError::Timeout) if f.stopped(&o.session) => return Err(STOPPED.into()),
+                        Err(mpsc::RecvTimeoutError::Timeout) if f.stopped(&o.session) => {
+                            line.cut();
+                            return Err(STOPPED.into());
+                        }
                         Err(mpsc::RecvTimeoutError::Timeout) => {}
                         Err(mpsc::RecvTimeoutError::Disconnected) => return Err("the model request ended without an answer".into()),
                     }
@@ -3803,15 +3808,8 @@ carry on from their last request.");
     }
 }
 
-/// The HTTP of one chat-completions request: its whole 200 answer, or why not.
-fn post_chat(model: &Binding, mut body: Value) -> Result<Value, String> {
-    let url = format!("{}/chat/completions", model.base_url.trim_end_matches('/'));
-    let a = agent(300);
-    let req = || {
-        let rb = a.post(&url);
-        if model.auth_token.is_empty() { rb } else { rb.header("Authorization", &format!("Bearer {}", model.auth_token)) }
-    };
-    // Ollama maps "none" to think:false; a cloud row is left alone, it may refuse an unknown field.
+/// Ollama maps "none" to think:false; a cloud row is left alone, it may refuse an unknown field.
+fn sampled(model: &Binding, mut body: Value) -> Value {
     if model.local {
         body["reasoning_effort"] = json!("none");
         if let Some(t) = model.temperature {
@@ -3821,6 +3819,90 @@ fn post_chat(model: &Binding, mut body: Value) -> Result<Value, String> {
             body["seed"] = json!(seed);
         }
     }
+    body
+}
+
+/// The socket of a local model request, so the turn that sent it can close it (Stop, a closed page).
+#[derive(Clone, Default)]
+struct Line(Arc<Mutex<(bool, Option<std::net::TcpStream>)>>);
+
+impl Line {
+    /// Closes the request, or refuses it before it opens; Ollama ends a request whose client went away.
+    fn cut(&self) {
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        g.0 = true;
+        if let Some(s) = g.1.take() {
+            let _ = s.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+/// One chat-completions request to a local `http://` model over a socket `line` can close. HTTP/1.0, so the
+/// answer is the bytes up to the server's close (no chunking, no keep-alive). Another URL goes through ureq.
+fn post_local(model: &Binding, body: Value, line: &Line) -> Result<Value, String> {
+    let Some(rest) = model.base_url.strip_prefix("http://") else { return post_chat(model, body) };
+    if line.0.lock().unwrap_or_else(|e| e.into_inner()).0 {
+        return Err(STOPPED.into());
+    }
+    let (host, prefix) = rest.split_once('/').unwrap_or((rest, ""));
+    let prefix = prefix.trim_matches('/');
+    let path = if prefix.is_empty() { "/chat/completions".to_string() } else { format!("/{prefix}/chat/completions") };
+    let addr = std::net::ToSocketAddrs::to_socket_addrs(host).ok().and_then(|mut a| a.next())
+        .ok_or_else(|| format!("model unreachable: no address for {host}"))?;
+    let payload = sampled(model, body).to_string();
+    let auth = if model.auth_token.is_empty() { String::new() } else { format!("Authorization: Bearer {}\r\n", model.auth_token) };
+    let request = format!("POST {path} HTTP/1.0\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{auth}\r\n{payload}", payload.len());
+    // A 429 is tried again after its Retry-After (capped) or 1 s, 2 s, as post_chat does; a third is refused.
+    let mut r = local_once(addr, &request, line)?;
+    for wait in [1u64, 2] {
+        if r.0 != 429 {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(r.1.unwrap_or(wait).min(20)));
+        r = local_once(addr, &request, line)?;
+    }
+    let (status, _, body) = r;
+    let v: Value = serde_json::from_slice(&body).map_err(|e| format!("model answered {status} with no JSON: {e}"))?;
+    if status != 200 {
+        return Err(format!("model answered {status}"));
+    }
+    Ok(v)
+}
+
+/// One HTTP/1.0 exchange on a socket `line` can close: (status, Retry-After seconds, body).
+fn local_once(addr: std::net::SocketAddr, request: &str, line: &Line) -> Result<(u16, Option<u64>, Vec<u8>), String> {
+    let mut s = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(10)).map_err(|e| format!("model unreachable: {e}"))?;
+    s.set_read_timeout(Some(Duration::from_secs(300))).map_err(|e| e.to_string())?;
+    {
+        let mut g = line.0.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0 {
+            return Err(STOPPED.into());
+        }
+        g.1 = Some(s.try_clone().map_err(|e| e.to_string())?);
+    }
+    let mut raw = Vec::new();
+    let sent = s.write_all(request.as_bytes()).and_then(|_| s.read_to_end(&mut raw));
+    if line.0.lock().unwrap_or_else(|e| e.into_inner()).0 {
+        return Err(STOPPED.into());
+    }
+    sent.map_err(|e| format!("model unreachable: {e}"))?;
+    let at = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or("model answered without HTTP headers")?;
+    let head = String::from_utf8_lossy(&raw[..at]);
+    let status = head.split_whitespace().nth(1).and_then(|c| c.parse::<u16>().ok()).ok_or("model answered without a status")?;
+    let after = head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case("retry-after"))
+        .and_then(|(_, v)| v.trim().parse::<u64>().ok()));
+    Ok((status, after, raw[at + 4..].to_vec()))
+}
+
+/// The HTTP of one chat-completions request: its whole 200 answer, or why not.
+fn post_chat(model: &Binding, body: Value) -> Result<Value, String> {
+    let url = format!("{}/chat/completions", model.base_url.trim_end_matches('/'));
+    let a = agent(300);
+    let req = || {
+        let rb = a.post(&url);
+        if model.auth_token.is_empty() { rb } else { rb.header("Authorization", &format!("Bearer {}", model.auth_token)) }
+    };
+    let body = sampled(model, body);
     // A 429 is a rate limit, not an answer (local bench, mistral-eu: 13/34 cases): wait its
     // Retry-After (capped) or 1 s, 2 s, then try again; a third 429 is refused as before.
     let mut r = req().send_json(&body).map_err(|e| format!("model unreachable: {e}"))?;
