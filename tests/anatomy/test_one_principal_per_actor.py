@@ -3,7 +3,7 @@
 One agent was stamped three ways (nos-conductor on HMAC events, conductor on
 Wing bearer writes, agent:conductor on AgentKit runs) and nothing checked any
 of them, so an audit row could name an actor the estate does not know. The
-roster (agent.yml names + config.d/35-identity.yml nos_actors) is the one list;
+roster (agent.yml names + the identity layer's nos_actors) is the one list;
 tools/nos_identity.canonical_actor maps each channel's spelling onto it.
 
 Joint gate, class "every new actor" (ruling 2026-12-11 #1): a new Wing token,
