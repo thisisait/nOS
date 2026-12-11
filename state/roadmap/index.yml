@@ -9,9 +9,15 @@
 - slug: accounting-v1-double-entry
   parent: consulting-firm-deployment
   track: cortex
+- slug: acme-renewal-never-reaches-traefik
+  parent: ''
+  track: security
 - slug: actor-attribution
   parent: state-surface
   track: platform
+- slug: advisory-bump-cell
+  parent: advisory-patrol
+  track: security
 - slug: advisory-covers-hosts-and-browsers
   parent: ''
   track: security
@@ -27,6 +33,9 @@
 - slug: advisory-range-parse
   parent: ''
   track: security
+- slug: advisory-tbd-reads-release-notes
+  parent: advisory-patrol
+  track: security
 - slug: agent-action-catalog
   parent: wits-cell-roster
   track: agents
@@ -39,6 +48,9 @@
 - slug: agent-ff-onto-dev-helper
   parent: agent-landing-zero-command-operator
   track: platform
+- slug: agent-identity-wimse
+  parent: ''
+  track: security
 - slug: agent-landing-zero-command-operator
   parent: forge
   track: platform
@@ -93,9 +105,15 @@
 - slug: agents-run-away-from-the-secrets
   parent: security-review-1103
   track: security
+- slug: all-on-install-red
+  parent: ''
+  track: release
 - slug: all-on-linux-nextcloud-config
   parent: ''
   track: release
+- slug: anatomy-body-view
+  parent: face-anatomy
+  track: face
 - slug: anatomy-suite-reaches-live-hub
   parent: forge
   track: platform
@@ -122,6 +140,9 @@
   track: security
 - slug: app-ingest-door
   parent: manifest-app-hosting-gaps
+  track: platform
+- slug: app-manifest-declares-source
+  parent: host-evacuation
   track: platform
 - slug: app-same-origin-tiles
   parent: manifest-app-hosting-gaps
@@ -150,11 +171,41 @@
 - slug: audit-anchor-earned
   parent: ''
   track: security
+- slug: audit-chain-key-apart-from-ingest
+  parent: agent-identity-wimse
+  track: security
+- slug: audit-log-merkle-anchor
+  parent: ''
+  track: security
 - slug: authentik-blueprint-readers
   parent: ''
   track: platform
 - slug: authentik-device-flow
   parent: device-organ
+  track: platform
+- slug: authentik-slow-under-e2e
+  parent: ''
+  track: platform
+- slug: axioms
+  parent: declarative-layer
+  track: platform
+- slug: axioms-cross-repo-contract
+  parent: axioms
+  track: platform
+- slug: axioms-in-keap-explore
+  parent: axioms
+  track: cortex
+- slug: axioms-lean-checker
+  parent: axioms
+  track: cortex
+- slug: axioms-rbac-model
+  parent: axioms
+  track: security
+- slug: axioms-runtime-monitor
+  parent: axioms
+  track: platform
+- slug: axioms-worktree-concurrency
+  parent: axioms
   track: platform
 - slug: backoffice
   parent: ''
@@ -162,6 +213,9 @@
 - slug: backoffice-organ
   parent: backoffice
   track: platform
+- slug: backrest-login-behind-sso
+  parent: ''
+  track: security
 - slug: backup-dna
   parent: keel
   track: platform
@@ -261,8 +315,14 @@
 - slug: body-tissue
   parent: body-plan
   track: platform
+- slug: bonus-data-superset-sso-lands-on-login
+  parent: ''
+  track: platform
 - slug: bonus-lanes-infra-cms-red
   parent: forge
+  track: platform
+- slug: bonus-voip-login-401-flaky
+  parent: ''
   track: platform
 - slug: bootstrap-fresh-linux
   parent: ''
@@ -318,6 +378,18 @@
 - slug: chatdev-symbiont-poc
   parent: iris-agent-dendrogram
   track: agents
+- slug: chronos-mirror-blockers
+  parent: manifest-app-hosting-gaps
+  track: security
+- slug: chronos-release-trust-v2
+  parent: manifest-app-hosting-gaps
+  track: security
+- slug: ci-allon-local-built-apps
+  parent: ''
+  track: release
+- slug: ci-allon-planetiler-refused
+  parent: ''
+  track: release
 - slug: ci-circadian
   parent: ''
   track: platform
@@ -523,7 +595,7 @@
   parent: body-organ
   track: cortex
 - slug: cortex-exec
-  parent: cortex
+  parent: cortex-lang
   track: cortex
 - slug: cortex-graph-borrowings
   parent: archive
@@ -532,7 +604,16 @@
   parent: archive
   track: cortex
 - slug: cortex-lang
-  parent: cortex
+  parent: wits-cortex
+  track: cortex
+- slug: cortex-lang-ast-agreement
+  parent: cortex-lang
+  track: cortex
+- slug: cortex-lang-composition-check
+  parent: cortex-lang
+  track: cortex
+- slug: cortex-lang-drift-tidy
+  parent: cortex-lang
   track: cortex
 - slug: cortex-node-tests-in-ci
   parent: ''
@@ -588,6 +669,9 @@
 - slug: decider-is-a-signature
   parent: security-review-1103
   track: security
+- slug: declarative-layer
+  parent: wits-cortex
+  track: cortex
 - slug: declare-playbook-started-daemons
   parent: workload-allowlist
   track: platform
@@ -612,6 +696,9 @@
 - slug: deployed-ref-ship-rule
   parent: e2e-proves-the-batch
   track: platform
+- slug: derived-secret-leading-dash
+  parent: ''
+  track: security
 - slug: device-channel-http
   parent: device-channels
   track: platform
@@ -672,6 +759,9 @@
 - slug: dgx-iris-on-vllm
   parent: dgx-vllm-poc
   track: agents
+- slug: dgx-keap-token-rotation
+  parent: keap-revision-1211
+  track: security
 - slug: dgx-nos-cutover
   parent: ''
   track: platform
@@ -1182,6 +1272,9 @@
 - slug: fixtures-service-seed-scope
   parent: fixtures
   track: platform
+- slug: forced-provider-pinned-false
+  parent: ''
+  track: platform
 - slug: forge
   parent: ''
   track: body
@@ -1224,6 +1317,24 @@
 - slug: fs-user-home-bridge
   parent: ''
   track: filesystem
+- slug: ganglion
+  parent: forge
+  track: agents
+- slug: ganglion-code-mode-trial
+  parent: ganglion
+  track: agents
+- slug: ganglion-evals
+  parent: ganglion
+  track: agents
+- slug: ganglion-liaison
+  parent: ganglion
+  track: agents
+- slug: ganglion-plexus
+  parent: ganglion
+  track: agents
+- slug: ganglion-runtime
+  parent: ganglion
+  track: agents
 - slug: gate-diet
   parent: forge
   track: platform
@@ -1314,6 +1425,9 @@
 - slug: git-origin-watcher
   parent: loop-definition-model
   track: agents
+- slug: github-tag-ruleset
+  parent: operator-signed-land
+  track: security
 - slug: gitlab-18-11-13-upgrade
   parent: forge
   track: security
@@ -1332,6 +1446,9 @@
 - slug: grafana-registry-from-manifest
   parent: one-service-directory
   track: platform
+- slug: grafana-sqlite-4-1-query-only
+  parent: ''
+  track: security
 - slug: greenfield-first-deploy-lessons
   parent: forge
   track: release
@@ -1368,6 +1485,9 @@
 - slug: host-driver-updates
   parent: spine-converge
   track: platform
+- slug: host-evacuation
+  parent: storage-genome
+  track: platform
 - slug: host-organ-home-removal
   parent: spine-converge
   track: platform
@@ -1386,6 +1506,9 @@
 - slug: identities-from-install
   parent: gatehouse
   track: release
+- slug: identity-invite-in-converge
+  parent: ''
+  track: security
 - slug: identity-reader-knows-nos-pulse
   parent: ''
   track: security
@@ -1479,6 +1602,9 @@
 - slug: iris-app-toolchain
   parent: face-app-builder
   track: face
+- slug: iris-approval-decided-mid-turn
+  parent: iris-subagents-finish
+  track: agents
 - slug: iris-approvals-e2e-plan
   parent: face-the-endpoint
   track: face
@@ -1620,6 +1746,9 @@
 - slug: iris-live-bench
   parent: iris-genui-bench
   track: agents
+- slug: iris-local-model-contention
+  parent: iris-orphaned-turns-hold-the-model
+  track: agents
 - slug: iris-loops
   parent: wits-cell-roster
   track: cortex
@@ -1637,6 +1766,9 @@
   track: agents
 - slug: iris-orchestrator
   parent: wits-thalamus
+  track: agents
+- slug: iris-orphaned-turns-hold-the-model
+  parent: iris-subagents-finish
   track: agents
 - slug: iris-over-mcp-to-hermes-openhuman
   parent: ''
@@ -1737,6 +1869,9 @@
 - slug: journeys-night-reflex
   parent: e2e-proves-the-batch
   track: release
+- slug: keap-aggregate-needs-table-read
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-anchor-merge-never-heals
   parent: ''
   track: cortex
@@ -1746,15 +1881,36 @@
 - slug: keap-converge-stall
   parent: ''
   track: platform
+- slug: keap-corpus-fts-incremental
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-create-table-409-and-slug
   parent: face-create-table-idempotent
   track: platform
 - slug: keap-demo-seed-proxy-auth
   parent: consulting-firm-deployment
   track: cortex
+- slug: keap-door-hardening
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-embed-queue-lost-row
   parent: ''
   track: cortex
+- slug: keap-erase-finalize-per-batch
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-evidence-provenance
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-fs-sync-blocks-the-api
+  parent: ''
+  track: platform
+- slug: keap-hippocampus-engram-index
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-history-cell-erase
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-human-door-row-query
   parent: iris-genui
   track: platform
@@ -1763,6 +1919,9 @@
   track: cortex
 - slug: keap-lint-disabled-refs
   parent: archive
+  track: platform
+- slug: keap-lint-nearpairs-ann
+  parent: keap-revision-1211
   track: platform
 - slug: keap-manager-grants-land
   parent: archive
@@ -1773,15 +1932,42 @@
 - slug: keap-mcp-door-organ
   parent: keap-mcp-door
   track: platform
+- slug: keap-object-id-squat
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-okf-export-title-collision
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-projection-cap-converge-409
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-projection-cap-silent
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-recall
   parent: body-organ
   track: cortex
+- slug: keap-revision-1211
+  parent: dtt
+  track: platform
+- slug: keap-revision-lows
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-row-history-after-delete
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-row-lookup-by-id
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-row-vector-search
   parent: digest
   track: cortex
 - slug: keap-rowref-facet-upstream
   parent: body-organ
   track: cortex
+- slug: keap-rustfs-driver-integrity
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-scoped-graph-walk
   parent: iris-genui-bench
   track: agents
@@ -1791,8 +1977,23 @@
 - slug: keap-slow-under-model-load
   parent: ''
   track: platform
+- slug: keap-spec-stale-citations
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-table-drop-and-ref-integrity
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-table-export-stable-paging
+  parent: keap-revision-1211
+  track: platform
 - slug: keap-tables-after-a-blank
   parent: archive
+  track: platform
+- slug: keap-tables-each-has-a-creator
+  parent: keap-revision-1211
+  track: platform
+- slug: keap-uid-collision-detect
+  parent: keap-revision-1211
   track: platform
 - slug: keel
   parent: ''
@@ -1827,6 +2028,15 @@
 - slug: kpro-table-access
   parent: kpro
   track: cortex
+- slug: kuma-checks-through-authentik
+  parent: ''
+  track: platform
+- slug: kuma-gated-backends-app-proof
+  parent: kuma-checks-through-authentik
+  track: security
+- slug: kuma-sync-prunes-its-orphans
+  parent: ''
+  track: platform
 - slug: lan-access-is-behind-the-edge
   parent: security-review-1103
   track: security
@@ -1891,7 +2101,7 @@
   parent: local-llm
   track: agents
 - slug: local-llm
-  parent: wits-cortex
+  parent: cortex-lang
   track: cortex
 - slug: local-llm-bench
   parent: local-llm
@@ -1912,7 +2122,7 @@
   parent: local-llm-intent
   track: agents
 - slug: local-llm-ladder
-  parent: local-llm-model
+  parent: local-llm
   track: agents
 - slug: local-llm-lfm25
   parent: local-llm-model
@@ -2205,6 +2415,18 @@
 - slug: nos-cc-cells-as-text
   parent: cli-limbs-tidy
   track: platform
+- slug: nos-dream
+  parent: ''
+  track: face
+- slug: nos-dream-afk-recaps
+  parent: nos-dream
+  track: face
+- slug: nos-dream-explainer
+  parent: nos-dream
+  track: face
+- slug: nos-e2e-tester-users-prune
+  parent: keap-revision-1211
+  track: platform
 - slug: nos-forum
   parent: voice
   track: platform
@@ -2385,6 +2607,9 @@
 - slug: operator-session-threat-model
   parent: watch
   track: security
+- slug: operator-signed-land
+  parent: plat-signing
+  track: security
 - slug: operator-task-on-condition
   parent: ''
   track: platform
@@ -2460,6 +2685,9 @@
 - slug: party-review-rung
   parent: digest
   track: digest
+- slug: pds-plc-on-the-runner
+  parent: ''
+  track: platform
 - slug: person-disappears-at-the-api
   parent: wing-organ-without-face
   track: security
@@ -2730,6 +2958,9 @@
 - slug: red-status-red-ids
   parent: loop-ops-digest
   track: platform
+- slug: red-team-mystery-shopper
+  parent: ''
+  track: agents
 - slug: rel-011
   parent: ''
   track: release
@@ -2749,6 +2980,9 @@
   parent: ''
   track: release
 - slug: rel-019
+  parent: ''
+  track: release
+- slug: rel-020
   parent: ''
   track: release
 - slug: release-018-diff-review-lows
@@ -2849,6 +3083,9 @@
   track: platform
 - slug: santa-is-an-organ
   parent: workload-allowlist
+  track: security
+- slug: santa-log-root-only
+  parent: ''
   track: security
 - slug: santa-monitor
   parent: workload-allowlist
@@ -2951,6 +3188,9 @@
   track: release
 - slug: second-memory-declared-not-flipped
   parent: body-habitat
+  track: security
+- slug: secretive-onboarding
+  parent: operator-signed-land
   track: security
 - slug: secrets-at-rest
   parent: vault
@@ -3117,12 +3357,21 @@
 - slug: storage-genome-harness-cleanup
   parent: storage-genome
   track: platform
+- slug: storage-genome-molt
+  parent: storage-genome
+  track: platform
 - slug: storage-genome-probe-timeout-gate
   parent: storage-genome
   track: platform
 - slug: storage-genome-reader
   parent: storage-genome
   track: platform
+- slug: storage-genome-words-and-red
+  parent: storage-genome-molt
+  track: platform
+- slug: storage-leaks-molt-misses
+  parent: storage-genome
+  track: filesystem
 - slug: stores
   parent: ''
   track: body
@@ -3252,6 +3501,9 @@
 - slug: tools-index-by-body-word
   parent: repo-body-plan
   track: platform
+- slug: touch-id-for-sudo
+  parent: secretive-onboarding
+  track: security
 - slug: track-knowledge
   parent: body-plan
   track: platform
@@ -3351,6 +3603,9 @@
 - slug: vault
   parent: ''
   track: body
+- slug: vendor-contracts-zod3-runtime
+  parent: keap-revision-1211
+  track: platform
 - slug: verify-queue-in-dolibarr
   parent: ''
   track: platform
@@ -3385,7 +3640,7 @@
   parent: rel-011
   track: agents
 - slug: w-datalog
-  parent: archive
+  parent: declarative-layer
   track: cortex
 - slug: w-exec-pipe
   parent: rel-011
@@ -3525,6 +3780,9 @@
 - slug: wing-to-medulla-waves
   parent: medulla
   track: platform
+- slug: wing-token-answer-is-not-a-ruling
+  parent: ganglion-liaison
+  track: security
 - slug: wits
   parent: ''
   track: body
