@@ -22,10 +22,9 @@ namespace App\Model;
  * the suffix). Off-box key custody + periodic off-host head anchoring would
  * raise the bar — tracked as a follow-up.
  *
- * KEY APART (ruling 2026-12-11, A2): WING_AUDIT_CHAIN_KEY_FILE signs instead; the
- * switch is one signed audit.chain_rekey row (appendTail), after which the verifier
- * admits no legacy key and only tagged anchors. Every organ is still one uid, so this
- * narrows who can forge; it is not a boundary.
+ * KEY APART (ruling 2026-12-11, A2): WING_AUDIT_CHAIN_KEY_FILE signs instead; each
+ * key switch is one signed audit.chain_rekey row (appendTail), pinned beside the key
+ * file. Every organ is still one uid, so this narrows who can forge; not a boundary.
  */
 final class AuditChain
 {
@@ -49,6 +48,9 @@ final class AuditChain
 
     public const KEY_FILE_ENV = 'WING_AUDIT_CHAIN_KEY_FILE';
     public const REKEY_TYPE = 'audit.chain_rekey';
+    /** Said in every boundary row: the pin is evidence against DB-only edits, not a boundary. */
+    public const PIN_CEILING = 'pinned beside the key file; a same-uid attacker can rewrite wing.db and the pin '
+        . 'alike (ceiling: nos-user-macos, audit-log-merkle-anchor)';
 
     /**
      * The chain key from WING_AUDIT_CHAIN_KEY_FILE: a 0600 regular file (not a
@@ -58,15 +60,77 @@ final class AuditChain
     public static function fileKey(): ?string
     {
         $path = (string) (getenv(self::KEY_FILE_ENV) ?: '');
-        if ($path === '') {
-            return null;
-        }
+        return $path === '' ? null : self::readKey($path);
+    }
+
+    private static function readKey(string $path): ?string
+    {
         clearstatcache(true, $path);
         if (is_link($path) || !is_file($path) || (fileperms($path) & 0777) !== 0600) {
             return null;
         }
         $k = strtolower(trim((string) @file_get_contents($path), " \t\n\r\0\x0B"));
         return preg_match('/^[0-9a-f]{64}$/', $k) === 1 ? $k : null;
+    }
+
+    /**
+     * Every usable file key by id: the current file first, then its `<file>.retired-*`
+     * siblings. A writer needs the retired key the chain is on to hand it over; the
+     * verifier needs each one to read its own segment.
+     *
+     * @return array<string,string>
+     */
+    public static function fileRing(): array
+    {
+        $path = (string) (getenv(self::KEY_FILE_ENV) ?: '');
+        if ($path === '') {
+            return [];
+        }
+        $ring = [];
+        foreach (array_merge([$path], glob($path . '.retired-*') ?: []) as $p) {
+            $k = self::readKey($p);
+            if ($k !== null) {
+                $ring[self::keyId($k)] ??= $k;
+            }
+        }
+        return $ring;
+    }
+
+    /**
+     * The re-key pin: one JSON line per boundary, written beside the key file when a
+     * writer crosses, so a DB-only edit cannot move a boundary unseen. It is NOT a
+     * boundary against a same-uid attacker, who can rewrite wing.db and this file
+     * alike (ceiling: nos-user-macos, external anchor row audit-log-merkle-anchor).
+     */
+    public static function pinPath(): ?string
+    {
+        $path = (string) (getenv(self::KEY_FILE_ENV) ?: '');
+        return $path === '' ? null : $path . '.pin';
+    }
+
+    /** @return list<string>|null the pin's lines; [] when absent, null when unusable */
+    public static function readPin(string $path): ?array
+    {
+        clearstatcache(true, $path);
+        if (!is_link($path) && !file_exists($path)) {
+            return [];
+        }
+        if (is_link($path) || !is_file($path) || (fileperms($path) & 0777) !== 0600) {
+            return null;
+        }
+        $lines = array_values(array_filter(explode("\n", (string) file_get_contents($path)), 'strlen'));
+        foreach ($lines as $l) {
+            if (!is_array(json_decode($l, true))) {
+                return null;
+            }
+        }
+        return $lines;
+    }
+
+    public static function pinLine(int $boundaryId, string $rowHash, ?string $from, ?string $to): string
+    {
+        return json_encode(['boundary_id' => $boundaryId, 'row_hash' => $rowHash,
+            'from_key_id' => $from, 'to_key_id' => $to], JSON_UNESCAPED_SLASHES);
     }
 
     /** A key's public name: logged and stored in meta instead of the key. */
@@ -91,11 +155,10 @@ final class AuditChain
     }
 
     /**
-     * Inside the writer's BEGIN IMMEDIATE: refuse a key the chain has moved past,
-     * cross the re-key boundary once, and return the prev_hash the caller chains onto.
-     *
-     * The boundary row is deterministic (ts from the caller, constant run_id/source)
-     * so Bone's mirror writes the same bytes. No existing row is touched.
+     * Inside the writer's BEGIN IMMEDIATE: refuse a stale key, cross a re-key boundary
+     * once, return the prev_hash to chain onto. legacy -> file key is signed by the new
+     * key; file key -> next by the OLD one (a `.retired-*` sibling): only its holder hands
+     * over. Deterministic, so Bone's mirror writes the same bytes; no row is touched.
      */
     public static function appendTail(\PDO $pdo, string $key, string $ts): string
     {
@@ -103,31 +166,75 @@ final class AuditChain
             ->fetch(\PDO::FETCH_ASSOC);
         $prev = $head ? (string) $head['row_hash'] : self::GENESIS;
         $kid = self::keyId($key);
-        $have = $pdo->query("SELECT v FROM audit_chain_meta WHERE k='chain_key_id'")->fetchColumn();
-        if ($have !== false && $have !== null && $have !== '') {
-            if (!hash_equals((string) $have, $kid)) {
-                throw new UnchainedAuditWrite("refusing to sign: the audit chain was re-keyed to {$have}, "
-                    . "this process holds {$kid}. Restart it so it reads WING_AUDIT_CHAIN_KEY_FILE.");
-            }
+        $meta = $pdo->query("SELECT k, v FROM audit_chain_meta WHERE k IN ('chain_key_id','chain_rekey_boundary_id')")
+            ->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $have = (string) ($meta['chain_key_id'] ?? '');
+        if ($have !== '' && hash_equals($have, $kid)) {
             return $prev;
         }
-        if (!getenv(self::KEY_FILE_ENV)) {
+        if ($have === '' && !getenv(self::KEY_FILE_ENV)) {
             return $prev;                       // legacy writer, no boundary yet: today's bytes
         }
-        $legacy = self::chainKey();
-        $row = self::rekeyRow($ts, $legacy === null ? null : self::keyId($legacy), $kid,
-            $head ? (int) $head['id'] : null, $prev);
+        if ($have !== '') {
+            $signer = self::fileRing()[$have] ?? null;
+            if ($signer === null) {
+                throw new UnchainedAuditWrite("refusing to sign: the audit chain was re-keyed to {$have}, "
+                    . "this process holds {$kid} and not {$have} (a " . self::KEY_FILE_ENV . '.retired-* sibling) '
+                    . 'to hand it over. Restart it so it reads ' . self::KEY_FILE_ENV . '.');
+            }
+            $from = $have;
+        } else {
+            $signer = $key;
+            $legacy = self::chainKey();
+            $from = $legacy === null ? null : self::keyId($legacy);
+        }
+        $row = self::rekeyRow($ts, $from, $kid, $head ? (int) $head['id'] : null, $prev);
         $row['prev_hash'] = $prev;
-        $row['row_hash'] = self::rowHash($prev, $row, $key);
+        $row['row_hash'] = self::rowHash($prev, $row, $signer);
         $cols = array_keys($row);
         $pdo->prepare('INSERT INTO events (' . implode(',', $cols) . ') VALUES ('
             . implode(',', array_fill(0, count($cols), '?')) . ')')->execute(array_values($row));
         $id = (string) $pdo->lastInsertId();
-        $meta = $pdo->prepare('INSERT INTO audit_chain_meta (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
-        $meta->execute(['chain_key_id', $kid]);
-        $meta->execute(['chain_rekey_boundary_id', $id]);
+        self::pinBoundary(self::pinLine((int) $id, $row['row_hash'], $from, $kid), $have,
+            (string) ($meta['chain_rekey_boundary_id'] ?? ''));
+        $set = $pdo->prepare('INSERT INTO audit_chain_meta (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
+        $set->execute(['chain_key_id', $kid]);
+        $set->execute(['chain_rekey_boundary_id', $id]);
         error_log("audit-chain: re-key boundary at event {$id}: " . $row['result_json']);
         return $row['row_hash'];
+    }
+
+    /**
+     * Append the boundary to the pin, but only onto a pin that agrees with wing.db's
+     * meta (its last line is the boundary meta names). The pin is never rebuilt from
+     * the DB: that would hand it back to a DB-only attacker. Written before the caller
+     * commits; a rollback after it leaves a line wing.db lacks, and writers then refuse.
+     */
+    private static function pinBoundary(string $line, string $haveKid, string $haveBoundary): void
+    {
+        $path = (string) self::pinPath();
+        $lines = self::readPin($path);
+        if ($lines === null) {
+            throw new UnchainedAuditWrite("refusing to re-key: {$path} is not a 0600 file of JSON lines");
+        }
+        if ($lines !== [] && end($lines) === $line) {
+            array_pop($lines);                  // already pinned (a copy of this wing.db crossed it)
+        }
+        $last = $lines === [] ? null : json_decode((string) end($lines), true);
+        $agrees = $haveKid === ''
+            ? $last === null
+            : $last !== null && $last['to_key_id'] === $haveKid && (string) $last['boundary_id'] === $haveBoundary;
+        if (!$agrees) {
+            throw new UnchainedAuditWrite("refusing to re-key: the pin {$path} disagrees with wing.db's re-key meta. "
+                . 'Either wing.db was edited, or a write rolled back after pinning; compare the pin\'s last line '
+                . 'with the audit.chain_rekey rows before removing anything.');
+        }
+        $lines[] = $line;
+        $tmp = $path . '.tmp';
+        @unlink($tmp);
+        if (@file_put_contents($tmp, implode("\n", $lines) . "\n") === false || !chmod($tmp, 0600) || !rename($tmp, $path)) {
+            throw new UnchainedAuditWrite("refusing to re-key: could not write the pin {$path}");
+        }
     }
 
     /** @return array<string,mixed> the boundary row's canonical fields */
@@ -140,7 +247,8 @@ final class AuditChain
         $row['type'] = self::REKEY_TYPE;
         $row['source'] = 'audit-chain';
         $row['result_json'] = json_encode(['from_key_id' => $fromId, 'to_key_id' => $toId,
-            'old_head_id' => $oldHeadId, 'old_head_hash' => $oldHeadHash], JSON_UNESCAPED_SLASHES);
+            'old_head_id' => $oldHeadId, 'old_head_hash' => $oldHeadHash, 'ceiling' => self::PIN_CEILING],
+            JSON_UNESCAPED_SLASHES);
         return $row;
     }
 

@@ -454,3 +454,104 @@ def test_retention_that_stops_at_the_boundary_row_still_verifies(tmp_path):
     result = _verify(db, OLD_SECRET, "", kf, "--json")
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     assert json.loads(result.stdout)["boundary_id"] == 3
+
+
+# ── IF1 (review of A2-CHAIN): file key -> file key, and the pin ─────────────
+# The verifier admits boundaries in order (legacy -> A -> B), each listed in the
+# pin beside the key file; a chain whose boundaries disagree with the pin breaks.
+
+NEXT_KEY = hashlib.sha256(b"rotation-file-key-next").hexdigest()
+
+
+def _rotate_key_file(kf: pathlib.Path) -> None:
+    shutil.copy2(kf, str(kf) + ".retired-1")
+    kf.write_text(NEXT_KEY + "\n")
+    kf.chmod(0o600)
+
+
+def _write_keyed(db: pathlib.Path, kf: pathlib.Path, count: int, tag: str) -> None:
+    os.environ["WING_AUDIT_CHAIN_KEY_FILE"] = str(kf)
+    try:
+        _write_events(db, OLD_SECRET, count, tag)
+    finally:
+        os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE")
+
+
+def test_a_chain_of_boundaries_verifies_in_order(tmp_path):
+    """legacy -> A -> B. RED on the A2 base: no writer could move from A to B."""
+    db, kf = _rekeyed_db(tmp_path)
+    _rotate_key_file(kf)
+    _write_keyed(db, kf, 2, "next")
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    out = json.loads(result.stdout)
+    handover = [r for r in _rows(db) if r["type"] == "audit.chain_rekey"][-1]
+    assert out["boundary_id"] == handover["id"] and out["tail_key_id"] == _key_id(NEXT_KEY), out
+
+    # Counterweight: once A has handed over, a row A signs is a break.
+    head = _head_hash(db)
+    row = {"ts": "2026-12-11T23:00:00Z", "run_id": "forged", "type": "task_ok", "source": "test"}
+    _attack(db, ("INSERT INTO events (ts, run_id, type, source, prev_hash, row_hash) VALUES (?,?,?,?,?,?)",
+                 (row["ts"], row["run_id"], row["type"], row["source"], head, _sign(FILE_KEY, head, row))))
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 2, f"the retired file key extended the chain\n{result.stdout}\n{result.stderr}"
+
+
+def test_retention_and_a_rotation_together_still_verify(tmp_path):
+    """The purge tags its anchor with A and deletes the first boundary; after the
+    rotation to B the pin says the survivors start under A, and A's tag still counts."""
+    db = _fresh_db(tmp_path)
+    os.environ.update(WING_DB_PATH=str(db), WING_EVENTS_HMAC_SECRET=OLD_SECRET, WING_AUDIT_CHAIN_ENABLED="1")
+    import clients.wing as W
+    W.insert_event({"ts": "2024-01-01T00:00:00Z", "run_id": "r", "type": "task_ok", "task": "legacy"})
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY)
+    kf.chmod(0o600)
+    os.environ["WING_AUDIT_CHAIN_KEY_FILE"] = str(kf)
+    for task in ("old-a", "new-a"):
+        W.insert_event({"ts": "2024-01-02T00:00:00Z" if task == "old-a" else "2026-12-01T00:00:00Z",
+                        "run_id": "r", "type": "task_ok", "task": task})
+    p = _wing_bin(PURGE, [f"--db={db}", "--older-than-days=365"], OLD_SECRET, kf)
+    assert p.returncode == 0, p.stderr
+    _rotate_key_file(kf)
+    W.insert_event({"ts": "2026-12-02T00:00:00Z", "run_id": "r", "type": "task_ok", "task": "b"})
+    assert [r["task"] or r["type"] for r in _rows(db)] == ["new-a", "audit.chain_rekey", "b"]
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    assert json.loads(result.stdout)["tail_key_id"] == _key_id(NEXT_KEY)
+
+
+def test_a_boundary_the_pin_does_not_hold_breaks(tmp_path):
+    """(2) The DB-only attacker removes the boundary and what follows; an older writer
+    (no pin check) then crosses again. The chain is self-consistent, the pin is not.
+    RED on the A2 base: exit 0."""
+    db, kf = _rekeyed_db(tmp_path)
+    pin = pathlib.Path(str(kf) + ".pin")
+    honest = pin.read_bytes() if pin.exists() else None
+    boundary = [r for r in _rows(db) if r["type"] == "audit.chain_rekey"][0]["id"]
+    _attack(db, ("DROP TRIGGER events_worm_delete", ()), ("DELETE FROM events WHERE id >= ?", (boundary,)),
+            ("DELETE FROM audit_chain_meta WHERE k LIKE 'chain_%'", ()))
+    if honest is not None:
+        pin.unlink()              # what a writer without the pin check would not have looked at
+    _write_keyed(db, kf, 1, "recrossed")
+    if honest is not None:
+        pin.write_bytes(honest)
+        pin.chmod(0o600)
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 2, f"a re-crossed boundary verified against the pin\n{result.stdout}\n{result.stderr}"
+    assert "pin" in json.loads(result.stdout)["first_break"]["why"], result.stdout
+
+
+def test_a_key_file_no_write_has_crossed_to_reads_stale_and_says_why(tmp_path):
+    """(3) Between rendering the key file and the first chained write. Exit 2 stays
+    (the 2026-08-08 blind spot), but the reason names the step that clears it.
+    RED on the A2 base: it blamed a retired key and the Wing plist."""
+    db = _fresh_db(tmp_path)
+    _write_events(db, OLD_SECRET, 2, "legacy")
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY)
+    kf.chmod(0o600)
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 2, result.stdout
+    out = json.loads(result.stdout)
+    assert "re-key boundary" in out["stale_key"] and _key_id(FILE_KEY) in out["stale_key"], out

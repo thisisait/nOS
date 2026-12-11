@@ -46,10 +46,12 @@ if (!is_file($db)) {
 // is possible only where a new segment is possible, i.e. at a recorded anchor.
 // Without that constraint a leaked retired key could re-sign a suffix.
 //
-// KEY APART (A2, 2026-12-11): the file key leads the ring (so the stale-tail check
-// uses it) but enters only at a signed audit.chain_rekey row committing to the old
-// head. After it legacy keys verify nothing; only a tagged anchor reopens a segment.
+// KEY APART (A2, 2026-12-11): file keys (the current file, then its `.retired-*`
+// siblings) enter only at signed audit.chain_rekey rows, in order, each committing to
+// the old head and listed in the pin beside the key file. After the first one legacy
+// keys verify nothing and only a tagged anchor reopens a segment.
 $fileKey = \App\Model\AuditChain::fileKey();
+$fileRing = \App\Model\AuditChain::fileRing();
 $legacyRing = \App\Model\AuditChain::chainKeys();
 $keyRing = $fileKey === null ? $legacyRing : array_merge([$fileKey], $legacyRing);
 if ($keyRing === []) {
@@ -68,12 +70,32 @@ if ($boundaryMeta !== null && $fileKey === null) {
         . "is not a usable key file here\n");
     exit(3);
 }
-// Retention may have purged the boundary row itself; every survivor is then post-boundary.
-$minId = $s->querySingle('SELECT MIN(id) FROM events');
-$crossed = $boundaryMeta !== null && $minId !== null && (int) $minId > $boundaryMeta;
-$boundaryId = $crossed ? $boundaryMeta : null;
-if ($crossed) {
-    $key = $fileKey;
+$pin = $fileKey === null ? [] : \App\Model\AuditChain::readPin((string) \App\Model\AuditChain::pinPath());
+if ($pin === null) {
+    fwrite(STDERR, "the re-key pin beside WING_AUDIT_CHAIN_KEY_FILE is not a 0600 file of JSON lines\n");
+    exit(3);
+}
+// Retention may have purged boundary rows: the pin says which key the oldest survivor is under.
+$minId = (int) $s->querySingle('SELECT MIN(id) FROM events');
+$crossed = false;
+$boundaryId = null;
+$entered = [];      // key ids the chain has moved to; a key is entered once
+$seen = [];         // pin lines of the boundaries this walk crossed
+$pinVisible = [];   // pin lines whose boundary row retention has not purged
+foreach ($pin as $line) {
+    $e = json_decode($line, true);
+    if ((int) $e['boundary_id'] >= $minId) {
+        $pinVisible[] = $line;
+        continue;
+    }
+    $crossed = true;
+    $boundaryId = (int) $e['boundary_id'];
+    $entered[(string) $e['to_key_id']] = true;
+    $key = $fileRing[(string) $e['to_key_id']] ?? null;
+}
+if ($crossed && $key === null) {
+    fwrite(STDERR, "the pin puts the oldest event under a key no WING_AUDIT_CHAIN_KEY_FILE(.retired-*) file holds\n");
+    exit(3);
 }
 $keyedAnchors = [];
 if ($fileKey !== null) {
@@ -88,8 +110,10 @@ if ($fileKey !== null) {
     foreach ($tags as $k => $tag) {
         if (str_starts_with($k, 'chain_anchor_tag_')) {
             $h = substr($k, strlen('chain_anchor_tag_'));
-            if (hash_equals(\App\Model\AuditChain::anchorTag($fileKey, $h), $tag)) {
-                $keyedAnchors[$h] = true;
+            foreach ($fileRing as $fk) {    // a tag written before a rotation carries the older file key
+                if (hash_equals(\App\Model\AuditChain::anchorTag($fk, $h), $tag)) {
+                    $keyedAnchors[$h] = true;
+                }
             }
         }
     }
@@ -117,6 +141,7 @@ $checked = 0;
 $typeCoerced = 0;   // rows verified only via the strict int-retype retry below
 $skipped = 0;
 $break = null;
+$nextKey = null;
 while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
     if ($row['row_hash'] === null) {     // unsigned: legacy prefix or chain-off window
         $segmentOpen = false;
@@ -152,32 +177,41 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
         $prev = (string) $row['prev_hash'];
         $segmentOpen = true;
     }
-    // The boundary: a rekey row the FILE key signs. A row of that type any
-    // other key signs (a POSTed one) is an ordinary row and moves nothing.
-    if (!$crossed && $fileKey !== null && $row['type'] === \App\Model\AuditChain::REKEY_TYPE
-        && hash_equals(\App\Model\AuditChain::rowHash((string) $prev, $row, $fileKey), (string) $row['row_hash'])) {
-        $r = json_decode((string) $row['result_json'], true);
-        $oldId = is_array($r) ? ($r['old_head_id'] ?? null) : null;
+    // A boundary: a rekey row naming another ring key, signed by that key (the first,
+    // from legacy) or by the key the chain is on (a rotation). A rekey row any other
+    // key signs (a POSTed one, before the doors refused them) is ordinary and moves nothing.
+    $r = $row['type'] === \App\Model\AuditChain::REKEY_TYPE ? json_decode((string) $row['result_json'], true) : null;
+    $toKey = is_array($r) && is_string($r['to_key_id'] ?? null) ? ($fileRing[$r['to_key_id']] ?? null) : null;
+    $signer = !$crossed ? $toKey : ($toKey !== $key ? $key : null);
+    if ($toKey !== null && $signer !== null
+        && hash_equals(\App\Model\AuditChain::rowHash((string) $prev, $row, $signer), (string) $row['row_hash'])) {
+        $oldId = $r['old_head_id'] ?? null;
         $oldHash = $oldId === null ? \App\Model\AuditChain::GENESIS
             : $s->querySingle('SELECT row_hash FROM events WHERE id = ' . (int) $oldId);
-        if ($oldHash === null && (int) $minId > (int) $oldId && isset($keyedAnchors[$r['old_head_hash'] ?? ''])) {
+        if ($oldHash === null && $minId > (int) $oldId && isset($keyedAnchors[$r['old_head_hash'] ?? ''])) {
             $oldHash = $r['old_head_hash'];   // retention purged the old head and tagged its hash
         }
         $why = match (true) {
-            !is_array($r) || ($r['to_key_id'] ?? null) !== \App\Model\AuditChain::keyId($fileKey)
-                => 're-key row names another key',
+            isset($entered[$r['to_key_id']]) => 're-key row returns to a key the chain already left',
+            $crossed && ($r['from_key_id'] ?? null) !== \App\Model\AuditChain::keyId((string) $key)
+                => 're-key row is not handed over by the key the chain is on',
             ($r['old_head_hash'] ?? null) !== (string) $row['prev_hash'] || $oldHash !== $r['old_head_hash']
                 => 're-key row does not commit to the old head it chains onto',
-            $boundaryMeta !== (int) $row['id'] => 'meta chain_rekey_boundary_id disagrees with the signed re-key row',
             default => null,
         };
         if ($why !== null) {
             $break = ['id' => $row['id'], 'why' => $why];
             break;
         }
-        $crossed = true;
+        $seen[] = \App\Model\AuditChain::pinLine((int) $row['id'], (string) $row['row_hash'],
+            $r['from_key_id'] ?? null, $r['to_key_id']);
+        $entered[$r['to_key_id']] = true;
         $boundaryId = (int) $row['id'];
-        $key = $fileKey;
+        $nextKey = $toKey;              // a rotation row is the old key's last; the first one is the new key's own
+        if (!$crossed) {
+            $key = $toKey;
+        }
+        $crossed = true;
     } elseif (!$crossed && ($atAnchor || $key === null)) {
         // Elect the ring member that verifies THIS row. Between anchors the
         // elected key is the only one accepted, so a suffix re-signed with a
@@ -248,22 +282,33 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
         if ($verified) {
             $typeCoerced++;
         } else {
-            $legacySigned = false;
-            foreach ($crossed ? $legacyRing : [] as $candidate) {
+            $legacySigned = false;      // signed by a key the chain has left
+            foreach ($crossed ? array_merge($legacyRing, array_values($fileRing)) : [] as $candidate) {
                 $legacySigned = $legacySigned || hash_equals(
                     \App\Model\AuditChain::rowHash((string) $prev, $row, $candidate), (string) $row['row_hash']);
             }
             $break = ['id' => $row['id'], 'why' => $legacySigned
-                ? 'legacy key after re-key boundary' : 'row_hash mismatch (content tampered)'];
+                ? 'a key the chain left at a re-key boundary signs after it' : 'row_hash mismatch (content tampered)'];
             break;
         }
     }
     $prev = (string) $row['row_hash'];
     $lastHash = $prev;
     $checked++;
+    if ($nextKey !== null) {
+        $key = $nextKey;
+        $nextKey = null;
+    }
 }
-if ($break === null && $boundaryMeta !== null && !$crossed) {
-    $break = ['id' => $boundaryMeta, 'why' => 'meta records a re-key boundary no signed re-key row carries'];
+if ($break === null && $boundaryMeta !== $boundaryId) {
+    $break = ['id' => $boundaryMeta ?? $boundaryId, 'why' => $boundaryMeta === null
+        ? 'a signed re-key row is missing from meta chain_rekey_boundary_id'
+        : 'meta chain_rekey_boundary_id disagrees with the last signed re-key row'];
+}
+// The pin lives outside wing.db, so a DB-only edit cannot add, drop or move a boundary
+// unseen. A same-uid attacker can rewrite both (AuditChain::pinPath).
+if ($break === null && $seen !== $pinVisible) {
+    $break = ['id' => $boundaryId ?? $boundaryMeta, 'why' => 'the re-key boundaries disagree with the pin beside the key file'];
 }
 $s->close();
 $tailKeyId = $checked > 0 ? \App\Model\AuditChain::keyId((string) $key) : null;
@@ -336,18 +381,23 @@ if ($break !== null) {
 // So the tail is checked against the CURRENT key specifically. This is the only
 // place that can catch it: a break needs a key CHANGE, and a writer that never
 // changes its key never produces one.
+// Between rendering a key file and the first chained write nothing has crossed to it
+// yet; that reads stale too, by design, and the re-key runbook says what clears it.
+$staleWhy = $fileKey === null
+    ? 'the newest segment is signed with a RETIRED key — the chain is self-consistent and the '
+        . 'writer never adopted the rotation; restart the Wing daemon so it re-reads its plist'
+    : 'WING_AUDIT_CHAIN_KEY_FILE holds key ' . \App\Model\AuditChain::keyId($fileKey) . ' but no '
+        . 'chained write has crossed the re-key boundary to it: one chained write after Bone and Wing '
+        . 'restart crosses it (docs/systems/wing/README.md); if it persists, a writer never adopted the key file';
 if (!$tailIsCurrent) {
     if ($json) {
         echo json_encode([
             'ok' => false, 'checked' => $checked, 'unsigned' => $skipped,
-            'first_break' => null,
-            'stale_key' => 'the newest segment is signed with a RETIRED key — the '
-                . 'chain is self-consistent and the writer never adopted the rotation',
+            'first_break' => null, 'stale_key' => $staleWhy,
+            'boundary_id' => $boundaryId, 'tail_key_id' => $tailKeyId,
         ]) . "\n";
     } else {
-        fwrite(STDERR, "CHAIN-STALE-KEY: {$checked} rows verify, but the newest "
-            . "segment is signed with a RETIRED key. The writer never adopted the "
-            . "rotation; restart the Wing daemon so it re-reads its plist.\n");
+        fwrite(STDERR, "CHAIN-STALE-KEY: {$checked} rows verify, but {$staleWhy}.\n");
     }
     exit(2);
 }

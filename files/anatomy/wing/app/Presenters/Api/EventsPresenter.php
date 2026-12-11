@@ -188,5 +188,8 @@ final class EventsPresenter extends BaseApiPresenter
 		if (!in_array($payload['type'], EventRepository::VALID_TYPES, true)) {
 			$this->sendError("Unknown event type: {$payload['type']}", 400);
 		}
+		if ($payload['type'] === \App\Model\AuditChain::REKEY_TYPE) {   // only the chain writers create it (A2)
+			$this->sendError('audit.chain_rekey is written by the audit-chain writers, never sent', 400);
+		}
 	}
 }

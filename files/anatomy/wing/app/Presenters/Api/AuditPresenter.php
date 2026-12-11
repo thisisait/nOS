@@ -33,10 +33,10 @@ final class AuditPresenter extends BaseApiPresenter
     public function actionVerify(): void
     {
         $this->requireMethod('GET');
-        // Chain off (no usable key) → defined 200, mirrors the verify CLI's
-        // all-unsigned exit-0. Branch FIRST so a non-gov box never errors.
-        // A usable key is the chain key file or the ingest-derived one (A2):
-        // once the key lives apart, the ingest secret alone does not decide.
+        // Chain off (no usable key: the key file or the ingest-derived one) → defined 200,
+        // branched FIRST so a non-gov box never errors. Not WING_AUDIT_CHAIN_ENABLED yet: the
+        // medulla's MEDULLA_AUDIT_CHAIN renders from the secret (test_medulla_serves_audit_verify);
+        // move both together when A2-CUSTODY renders it from wing_audit_chain_enabled.
         if ((AuditChain::fileKey() ?? AuditChain::chainKey()) === null) {
             $this->sendSuccess([
                 'chain' => 'off',

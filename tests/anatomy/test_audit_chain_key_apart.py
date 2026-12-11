@@ -208,3 +208,146 @@ def test_an_unusable_key_file_refuses_instead_of_falling_back(tmp_path, damage):
     with pytest.raises(W.WingDBNotReady):
         W.insert_event(_event(2))
     assert _rows(db) == before
+
+
+# ── IF1 (review of A2-CHAIN): rotation, the pin, the doors ─────────────────
+# A file key hands over to the next through a boundary the OLD key signs; the
+# boundary is pinned beside the key file; a client cannot send a rekey row.
+
+def _pin(kf: pathlib.Path) -> list[dict]:
+    p = pathlib.Path(str(kf) + ".pin")
+    return [json.loads(ln) for ln in p.read_text().splitlines()] if p.exists() else []
+
+
+def _rotate(tmp_path: pathlib.Path, kf: pathlib.Path) -> None:
+    """What a rotation leaves on disk: the old key as a `.retired-*` sibling, the new one in place."""
+    shutil.copy2(kf, str(kf) + ".retired-a")
+    kf.write_text(KEY_B + "\n")
+    kf.chmod(0o600)
+
+
+def _key_id(key: str) -> str:
+    return hmac.new(key.encode(), b"nos-audit-chain-key-id-v1", hashlib.sha256).hexdigest()[:16]
+
+
+def test_a_file_key_hands_over_only_through_a_boundary_the_old_key_signs(tmp_path):
+    """RED on the A2 base: a writer holding the next key refused for good."""
+    db = _fresh_db(tmp_path)
+    kf = _key_file(tmp_path, KEY_A, "chain.key")
+    _bone(db, kf).insert_event(_event(1))
+    kf.write_text(KEY_B + "\n")                       # the next key, without the old one beside it
+    with pytest.raises(_bone(db, kf).WingDBNotReady):
+        _bone(db, kf).insert_event(_event(2))
+    kf.write_text(KEY_A + "\n")
+    _rotate(tmp_path, kf)
+    _bone(db, kf).insert_event(_event(3))
+    rows = _rows(db)
+    handover, after = rows[-2], rows[-1]
+    assert handover["type"] == "audit.chain_rekey" and _signs(KEY_A, handover), "the old key must sign the handover"
+    assert _signs(KEY_B, after) and not _signs(KEY_A, after)
+    r = json.loads(handover["result_json"])
+    assert (r["from_key_id"], r["to_key_id"], r["old_head_hash"]) == (_key_id(KEY_A), _key_id(KEY_B), rows[-3]["row_hash"])
+    assert "same-uid" in r["ceiling"], "the row must say the pin is not a boundary against the same uid"
+    assert [(p["boundary_id"], p["to_key_id"]) for p in _pin(kf)] == [
+        (rows[0]["id"], _key_id(KEY_A)), (handover["id"], _key_id(KEY_B))]
+    assert _meta(db) == {"chain_key_id": _key_id(KEY_B), "chain_rekey_boundary_id": str(handover["id"])}
+
+
+def test_php_and_python_rotate_byte_identically(tmp_path):
+    """(b) for the handover, the pin included."""
+    seed_dir, py_dir, php_dir = (tmp_path / d for d in ("seed", "py", "php"))
+    for d in (seed_dir, py_dir, php_dir):
+        d.mkdir()
+    seed = _fresh_db(seed_dir)
+    kf = _key_file(seed_dir, KEY_A, "chain.key")
+    _bone(seed, kf).insert_event(_event(1))
+    con = sqlite3.connect(seed)                       # the seed's last txn is still in its -wal
+    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    con.close()
+    for d in (py_dir, php_dir):
+        shutil.copy(seed, d / "wing.db")
+        shutil.copy2(kf, d / "chain.key")
+        shutil.copy2(str(kf) + ".pin", d / "chain.key.pin")
+        _rotate(d, d / "chain.key")
+    ev = _event(2)
+    _bone(py_dir / "wing.db", py_dir / "chain.key").insert_event(ev)
+    row = {f: None for f in FIELDS} | {k: ev[k] for k in ("ts", "run_id", "type", "task", "source")}
+    r = _php_write(php_dir / "wing.db", php_dir / "chain.key", row, tmp_path)
+    assert r.returncode == 0, r.stderr
+    strip = lambda rows: [{k: v for k, v in x.items() if k != "created_at"} for x in rows]  # noqa: E731
+    assert strip(_rows(py_dir / "wing.db")) == strip(_rows(php_dir / "wing.db"))
+    assert (py_dir / "chain.key.pin").read_bytes() == (php_dir / "chain.key.pin").read_bytes()
+    assert len(_pin(py_dir / "chain.key")) == 2
+
+
+def test_a_writer_will_not_re_cross_a_boundary_the_pin_holds(tmp_path):
+    """(2) DB-only attack: drop the boundary, every row after it and the meta; the
+    chain reads as never re-keyed. RED on the A2 base: the next keyed write crossed again."""
+    db = _fresh_db(tmp_path)
+    _bone(db, None).insert_event(_event(1))
+    kf = _key_file(tmp_path, KEY_A, "chain.key")
+    _bone(db, kf).insert_event(_event(2))
+    boundary = _rows(db)[1]["id"]
+    con = sqlite3.connect(db)
+    con.executescript("DROP TRIGGER IF EXISTS events_worm_delete; DROP TRIGGER IF EXISTS events_worm_update;")
+    con.execute("DELETE FROM events WHERE id >= ?", (boundary,))
+    con.execute("DELETE FROM audit_chain_meta WHERE k LIKE 'chain_%'")
+    con.commit()
+    con.close()
+    before = _rows(db)
+    W = _bone(db, kf)
+    with pytest.raises(W.WingDBNotReady, match="pin"):
+        W.insert_event(_event(3))
+    r = _php_write(db, kf, {f: None for f in FIELDS} | {"ts": "2026-12-11T00:00:09Z", "run_id": "r", "type": "task_ok"},
+                   tmp_path)
+    assert r.returncode == 4 and "pin" in r.stderr, (r.returncode, r.stderr)
+    assert _rows(db) == before
+
+
+def test_the_bone_door_refuses_a_sent_rekey_row():
+    """(4) Only the chain writers create audit.chain_rekey. RED on the A2 base."""
+    import events as E
+    assert E.validate_payload({"ts": "2026-12-11T00:00:00Z", "run_id": "r", "type": "audit.chain_rekey"})
+    assert E.validate_payload({"ts": "2026-12-11T00:00:00Z", "run_id": "r", "type": "task_ok"}) is None
+
+
+_PRESENTER = r"""
+$composer = require $argv[1];
+spl_autoload_register(function ($c) {   // this tree's app/, even with vendor symlinked from another checkout
+  $own = getcwd() . '/app/' . str_replace('\\', '/', substr($c, 4)) . '.php';
+  if (str_starts_with($c, 'App\\') && is_file($own)) require $own;
+}, prepend: true);
+$pdo = new Nette\Database\Connection('sqlite:' . $argv[2]);
+$cache = new Nette\Caching\Storages\DevNullStorage;
+$structure = new Nette\Database\Structure($pdo, $cache);
+$db = new Nette\Database\Explorer($pdo, $structure, new Nette\Database\Conventions\DiscoveredConventions($structure), $cache);
+$body = $argv[3];
+$ts = (string) time();
+$req = new Nette\Http\Request(new Nette\Http\UrlScript('http://wing/api/v1/events', '/'),
+  headers: ['x-wing-timestamp' => $ts, 'x-wing-signature' => hash_hmac('sha256', $ts . '.' . $body, getenv('WING_EVENTS_HMAC_SECRET'))],
+  method: 'POST', rawBodyCallback: fn() => $body);
+$p = new App\Presenters\Api\EventsPresenter(new App\Model\EventRepository($db), new App\Model\AgentSessionRepository($db));
+$p->autoCanonicalize = false;
+$res = new Nette\Http\Response;
+$p->injectPrimary($req, $res);
+$r = $p->run(new Nette\Application\Request('Api:Events', 'POST', ['action' => 'default']));
+echo json_encode(['code' => $res->getCode(), 'body' => $r->getPayload()]);
+"""
+
+
+@pytest.mark.skipif(not (WING / "vendor" / "autoload.php").exists(), reason="wing vendor/autoload.php missing")
+@pytest.mark.parametrize("etype", ["audit.chain_rekey", "task_ok"])
+def test_the_wing_door_refuses_a_sent_rekey_row(tmp_path, etype):
+    """(4) The HMAC POST door: 400 and no row for the rekey type; the control is stored."""
+    db = _fresh_db(tmp_path)
+    body = json.dumps({"ts": "2026-12-11T00:00:00Z", "run_id": "r", "type": etype,
+                       "result": {"to_key_id": "0" * 16, "old_head_id": None}})
+    env = {k: v for k, v in os.environ.items() if k not in ENV} | {"WING_EVENTS_HMAC_SECRET": SECRET}
+    r = subprocess.run(["php", "-r", _PRESENTER, str(WING / "vendor" / "autoload.php"), str(db), body],
+                       capture_output=True, text=True, cwd=WING, env=env)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    out = json.loads(r.stdout)
+    if etype == "task_ok":
+        assert out["code"] == 201 and len(_rows(db)) == 1, out
+    else:
+        assert out["code"] == 400 and "never sent" in json.dumps(out["body"]) and _rows(db) == [], out

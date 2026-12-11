@@ -20,6 +20,7 @@ P0.1b to keep the change reviewable.
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import hmac
 import json
@@ -58,13 +59,17 @@ def _chain_key() -> str | None:
 # keyId / writerKey / appendTail. Same bytes, same refusals.
 _KEY_FILE_ENV = "WING_AUDIT_CHAIN_KEY_FILE"
 _REKEY_TYPE = "audit.chain_rekey"
+_PIN_CEILING = ("pinned beside the key file; a same-uid attacker can rewrite wing.db and the pin "
+                "alike (ceiling: nos-user-macos, audit-log-merkle-anchor)")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 def _file_key() -> str | None:
     path = os.getenv(_KEY_FILE_ENV, "")
-    if not path:
-        return None
+    return _read_key(path) if path else None
+
+
+def _read_key(path: str) -> str | None:
     try:
         st = os.lstat(path)
         if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o777 != 0o600:
@@ -73,6 +78,69 @@ def _file_key() -> str | None:
     except OSError:
         return None
     return k if _HEX64.fullmatch(k) else None
+
+
+def _file_ring() -> dict[str, str]:
+    """AuditChain::fileRing: the current key file, then its `.retired-*` siblings, by id."""
+    path = os.getenv(_KEY_FILE_ENV, "")
+    ring: dict[str, str] = {}
+    for p in [path, *sorted(glob.glob(glob.escape(path) + ".retired-*"))] if path else []:
+        k = _read_key(p)
+        if k is not None:
+            ring.setdefault(_key_id(k), k)
+    return ring
+
+
+def _pin_path() -> str:
+    return os.getenv(_KEY_FILE_ENV, "") + ".pin"
+
+
+def _read_pin(path: str) -> list[str] | None:
+    """AuditChain::readPin: [] when absent, None when unusable."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return []
+    if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o777 != 0o600:
+        return None
+    lines = [ln for ln in Path(path).read_text(encoding="utf-8").split("\n") if ln]
+    try:
+        return lines if all(isinstance(json.loads(ln), dict) for ln in lines) else None
+    except ValueError:
+        return None
+
+
+def _pin_line(boundary_id: int, row_hash: str, frm: str | None, to: str) -> str:
+    return json.dumps({"boundary_id": boundary_id, "row_hash": row_hash,
+                       "from_key_id": frm, "to_key_id": to}, separators=(",", ":"))
+
+
+def _pin_boundary(line: str, have_kid: str, have_boundary: str) -> None:
+    """AuditChain::pinBoundary: append only onto a pin that agrees with the meta; never rebuild it."""
+    path = _pin_path()
+    lines = _read_pin(path)
+    if lines is None:
+        raise WingDBNotReady(f"refusing to re-key: {path} is not a 0600 file of JSON lines")
+    if lines and lines[-1] == line:
+        lines.pop()
+    last = json.loads(lines[-1]) if lines else None
+    agrees = (last is None) if not have_kid else (
+        last is not None and last["to_key_id"] == have_kid and str(last["boundary_id"]) == have_boundary)
+    if not agrees:
+        raise WingDBNotReady(
+            f"refusing to re-key: the pin {path} disagrees with wing.db's re-key meta. Either wing.db "
+            "was edited, or a write rolled back after pinning; compare the pin's last line with the "
+            "audit.chain_rekey rows before removing anything.")
+    tmp = path + ".tmp"
+    try:
+        Path(tmp).unlink(missing_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join([*lines, line]) + "\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except OSError as exc:
+        raise WingDBNotReady(f"refusing to re-key: could not write the pin {path}: {exc}") from exc
 
 
 def _key_id(key: str) -> str:
@@ -88,35 +156,47 @@ def _row_hash(key: str, prev: str, values: dict[str, Any]) -> str:
 
 
 def _append_tail(conn: sqlite3.Connection, key: str, ts: str) -> str:
-    """Inside BEGIN IMMEDIATE: refuse a stale key, cross the boundary once, return prev."""
+    """Inside BEGIN IMMEDIATE: refuse a stale key, cross a boundary once, return prev."""
     head = conn.execute(
         "SELECT id, row_hash FROM events WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1"
     ).fetchone()
     prev = head[1] if head else _GENESIS
     kid = _key_id(key)
-    have = conn.execute("SELECT v FROM audit_chain_meta WHERE k='chain_key_id'").fetchone()
-    if have and have[0]:
-        if not hmac.compare_digest(have[0], kid):
+    meta = dict(conn.execute("SELECT k, v FROM audit_chain_meta "
+                             "WHERE k IN ('chain_key_id','chain_rekey_boundary_id')").fetchall())
+    have = meta.get("chain_key_id") or ""
+    if have and hmac.compare_digest(have, kid):
+        return prev
+    if not have and not os.getenv(_KEY_FILE_ENV):
+        return prev
+    if have:
+        signer = _file_ring().get(have)
+        if signer is None:
             raise WingDBNotReady(
-                f"refusing to sign: the audit chain was re-keyed to {have[0]}, this Bone holds "
-                f"{kid}. Restart Bone so it reads {_KEY_FILE_ENV}.")
-        return prev
-    if not os.getenv(_KEY_FILE_ENV):
-        return prev
-    legacy = _chain_key()
+                f"refusing to sign: the audit chain was re-keyed to {have}, this Bone holds {kid} and "
+                f"not {have} (a {_KEY_FILE_ENV}.retired-* sibling) to hand it over. Restart Bone so it "
+                f"reads {_KEY_FILE_ENV}.")
+        frm: str | None = have
+    else:
+        signer = key
+        legacy = _chain_key()
+        frm = _key_id(legacy) if legacy else None
     values = {f: None for f in _CANON_FIELDS} | {
         "ts": ts, "acted_at": ts, "run_id": "audit-chain-rekey", "type": _REKEY_TYPE,
         "source": "audit-chain",
         "result_json": json.dumps({
-            "from_key_id": _key_id(legacy) if legacy else None, "to_key_id": kid,
+            "from_key_id": frm, "to_key_id": kid,
             "old_head_id": head[0] if head else None, "old_head_hash": prev,
+            "ceiling": _PIN_CEILING,
         }, separators=(",", ":")),
     }
-    row_hash = _row_hash(key, prev, values)
+    row_hash = _row_hash(signer, prev, values)
     cols = list(values) + ["prev_hash", "row_hash"]
     cur = conn.execute(
         f"INSERT INTO events ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
         [*values.values(), prev, row_hash])
+    _pin_boundary(_pin_line(int(cur.lastrowid or 0), row_hash, frm, kid), have,
+                  meta.get("chain_rekey_boundary_id") or "")
     for k, v in (("chain_key_id", kid), ("chain_rekey_boundary_id", str(cur.lastrowid))):
         conn.execute("INSERT INTO audit_chain_meta (k,v) VALUES (?,?) "
                      "ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))

@@ -266,6 +266,8 @@ def validate_payload(payload: dict[str, Any]) -> str | None:
             return f"missing required field: {key}"
     if payload["type"] not in VALID_TYPES:
         return f"unknown event type: {payload['type']}"
+    if payload["type"] == "audit.chain_rekey":   # only the chain writers create it (A2)
+        return "audit.chain_rekey is written by the audit-chain writers, never sent"
     return None
 
 
