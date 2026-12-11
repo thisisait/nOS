@@ -18,7 +18,10 @@ import hashlib
 import json
 import time
 
+import shlex
+
 import pytest
+import test_a_host_job_runs_under_its_organ_name as R
 from test_face_user_owns_its_sessions import (_PRESENTERS, _PURE, AUTOLOAD, REPO, WING, _agents, _php,
                                               needs_php, needs_vendor)
 
@@ -107,8 +110,28 @@ def test_a_token_bound_to_its_door_is_the_person(tmp_path):
     assert forged["code"] == 200 and _actors(forged) == ["user:alice"], forged
 
 
+def _systemd_jwks(jwks: dict) -> list:
+    """NOS_DELEGATION_JWKS as each Linux EnvironmentFile renders it, read the systemd way. shlex (posix) is close
+    enough: quotes and backslashes are read, nothing expands (review 2026-12-11: bare JSON lost its quotes)."""
+    got = []
+    for rel in ("roles/pazny.wing/templates/wing.env.j2", "roles/pazny.thalamus/templates/thalamus.env.j2"):
+        text = R._render((REPO / rel).read_text(encoding="utf-8"), nos_delegation_jwks=jwks, medulla_read_routes=["pulse"])
+        lines = [ln for ln in text.splitlines() if ln.startswith("NOS_DELEGATION_JWKS=")]
+        assert len(lines) == 1, f"{rel} renders no NOS_DELEGATION_JWKS line"
+        words = shlex.split(lines[0])
+        assert len(words) == 1, f"{rel}: systemd splits the line: {lines[0]}"
+        got.append(json.loads(words[0].split("=", 1)[1]))
+    return got
+
+
 @needs_php
-def test_the_end_user_names_the_door_that_spoke():
+def test_the_end_user_names_the_door_that_spoke(monkeypatch):
+    # The env file's JWKS is the JWKS, a ' in it included (tojson writes \u0027); Wing then verifies with it.
+    quoted = {"keys": [{**JWK, "kid": "it's"}]}
+    assert _systemd_jwks(quoted) == [quoted, quoted]
+    wing_env, thalamus_env = _systemd_jwks(FIXTURE["jwks"])
+    assert wing_env == thalamus_env == FIXTURE["jwks"]
+    monkeypatch.setenv("NOS_DELEGATION_JWKS", json.dumps(wing_env))
     pure = _PURE.replace("[$tok, $uid, $groups]", "[$tok, $uid, $groups, $t]").replace(
         "EndUser::fromRequest($tok, $uid, $groups)", "EndUser::fromRequest($tok, $uid, $groups, $t)").replace(
         "[$u->actorId(), $u->scope()]", "[$u->actorId(), $u->scope(), $u->actor]")
