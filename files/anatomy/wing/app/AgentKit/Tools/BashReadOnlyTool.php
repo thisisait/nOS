@@ -147,6 +147,8 @@ final class BashReadOnlyTool implements ToolInterface
                 'Verbs `git` and `sqlite3` have additional argv guards (see metadata on rejected ' .
                 'calls for the specific rule). For HTTP probes use mcp_wing or mcp_bone instead. ' .
                 'Output > 8 KiB is truncated; runtime cap 30s. ' .
+                '`grep`/`rg` skip files named config.yml, credentials.yml, .credentials.yml and *.env ' .
+                '(the estate\'s secrets); `git grep` still searches the tracked ones. ' .
                 // SAY WHERE THE MODEL IS STANDING. Measured 2026-08-17 on the
                 // surveyor's first live run: the tool was correctly anchored to
                 // the checkout, and the agent still spent its whole session
@@ -355,11 +357,17 @@ final class BashReadOnlyTool implements ToolInterface
      */
     private function spawnArgvEnv(string $verb, array $args, array $env): array
     {
-        // Leading, so BSD grep reads them as options; a user --include/--glob naming these is refused in guardArgs().
+        // grep: leading, so BSD grep reads them as options (a GNU --include after them is refused in guardArgs()).
+        // rg: last before any `--`, because the later glob wins and short flags cluster (`-ig '*.yml'`).
         // ponytail: by base name, so a tracked tests/config.yml is skipped too; `git grep` searches it.
-        if ($verb === 'grep' || $verb === 'rg') {
-            $flag = $verb === 'grep' ? '--exclude=' : '--glob=!';
-            return [array_merge([$verb], array_map(static fn (string $x) => $flag . $x, self::SEARCH_EXCLUDES), $args), $env];
+        if ($verb === 'grep') {
+            return [array_merge(['grep'], array_map(static fn (string $x) => '--exclude=' . $x, self::SEARCH_EXCLUDES), $args), $env];
+        }
+        if ($verb === 'rg') {
+            $end = array_search('--', $args, true);
+            $end = $end === false ? count($args) : $end;
+            $globs = array_map(static fn (string $x) => '--glob=!' . $x, self::SEARCH_EXCLUDES);
+            return [array_merge(['rg'], array_slice($args, 0, $end), $globs, array_slice($args, $end)), $env];
         }
         if ($verb !== 'git') {
             return [array_merge([$verb], $args), $env];
@@ -448,6 +456,11 @@ final class BashReadOnlyTool implements ToolInterface
     {
         $opts = ['grep' => ['--include'], 'rg' => ['-g', '--glob', '--iglob']][$verb] ?? [];
         foreach ($args as $i => $a) {
+            // GNU grep takes a unique prefix of a long option: `--inc=*.yml` is --include.
+            $name = explode('=', $a, 2)[0];
+            if ($verb === 'grep' && strlen($name) > 3 && str_starts_with('--include', $name)) {
+                $a = '--include' . substr($a, strlen($name));
+            }
             foreach ($opts as $o) {
                 $glob = match (true) {
                     $a === $o => $args[$i + 1] ?? '',
@@ -557,8 +570,10 @@ final class BashReadOnlyTool implements ToolInterface
             }
             foreach ($args as $i => $a) {
                 // --no-index reads any file or tree off the index (`git diff --no-index ~ /dev/null`), and
-                // --no-exclude-standard makes `git grep --untracked` open the gitignored secrets.
-                if ($a === '--no-index' || $a === '--no-exclude-standard') {
+                // --no-exclude-standard makes `git grep --untracked` open the gitignored secrets. git takes a
+                // unique prefix of a long option (`--no-exc`), so any prefix past `--no-` is refused.
+                $name = explode('=', $a, 2)[0];
+                if (strlen($name) > 5 && (str_starts_with('--no-index', $name) || str_starts_with('--no-exclude-standard', $name))) {
                     return "git: arg #{$i} '{$a}' reads files git does not track; refused";
                 }
                 foreach (['--output', '--ext-diff', '--textconv', '-O', '--open-files-in-pager', '--exec'] as $bad) {

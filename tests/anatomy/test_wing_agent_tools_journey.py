@@ -273,6 +273,10 @@ def results(tmp_path_factory):
         "rg_glob_yml": {"verb": "rg", "args": ["-g", "*.yml", "--no-ignore", "token", "."]},
         "git_grep_untracked": {"verb": "git", "args": ["grep", "--untracked", "--no-exclude-standard", "token"]},
         "git_diff_no_index": {"verb": "git", "args": ["diff", "--no-index", "/dev/null", "config.yml"]},
+        # Spellings the tools accept: rg clusters short flags, git and GNU grep take a long option's prefix.
+        "rg_clustered_glob": {"verb": "rg", "args": ["-ig", "*.yml", "--no-ignore", "token", "."]},
+        "git_grep_prefix": {"verb": "git", "args": ["grep", "--untracked", "--no-exc", "token"]},
+        "grep_include_prefix": {"verb": "grep", "args": ["-r", "--inc=*.yml", "token", "."]},
     }
     (tmp / "cases.json").write_text(json.dumps(cases))
     (tmp / "h.php").write_text(READ_TOOL_HARNESS)
@@ -305,12 +309,12 @@ def test_the_estate_secrets_are_not_readable(results):
     # Review 2026-12-11: refused by name, not merely unread (cat of a missing /etc/nos file is an error too).
     for case in ("cat_launch_agent", "cat_systemd_env", "cat_etc_nos", "cat_estate_config", "cat_estate_credentials",
                  "cat_estate_dot_credentials", "cat_estate_env", "grep_include_yml", "rg_glob_yml",
-                 "git_grep_untracked", "git_diff_no_index"):
+                 "git_grep_untracked", "git_diff_no_index", "git_grep_prefix", "grep_include_prefix"):
         said = ("agents do not read it", "narrow the glob", "git does not track")
         assert out[case]["error"] and any(w in out[case]["content"] for w in said), (case, out[case])
         assert "not-a-real-token" not in out[case]["content"], (case, out[case])
     # A recursive search of the checkout skips them: the search runs, the secrets are not in it.
-    for case in ("grep_r_estate", "rg_no_ignore"):
+    for case in ("grep_r_estate", "rg_no_ignore", "rg_clustered_glob"):
         assert "not-a-real-token" not in out[case]["content"], (case, out[case])
 
 
