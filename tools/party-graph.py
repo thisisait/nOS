@@ -78,7 +78,8 @@ def main() -> int:
         print(f"UNKNOWN: {exc} — no footprint over rows unseen", file=sys.stderr)
         return 2
     except (urllib.error.URLError, OSError) as exc:
-        print(f"REFUSING: KEAP unreadable ({exc})", file=sys.stderr)
+        at = getattr(exc, "filename", None)   # an HTTPError carries the URL: which table
+        print(f"REFUSING: KEAP unreadable ({exc}{f' at {at}' if at else ''})", file=sys.stderr)
         return 2
 
     if args.dump == "json":

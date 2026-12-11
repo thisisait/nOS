@@ -133,12 +133,14 @@
 # ── Executor: party subject — the digest rowRef closure, READ-ONLY ───────────
 # The same closure the erasure walks, as {nodes, edges} with row labels: an
 # index of what is held, not the row contents, so the DSAR stays in-progress.
+# Any rc but 0 fails: party-graph refused a listed table (its stderr names it) and
+# an Art. 15 bundle silently missing the footprint is worse than no bundle.
 - name: "[GDPR export] Party subject — digest footprint (party-graph, read-only)"
   ansible.builtin.command:
     argv: ["python3", "{{ playbook_dir }}/tools/party-graph.py", "{{ export_subject }}", "--dump", "json"]
   register: _party_graph
   changed_when: false
-  failed_when: false
+  failed_when: _party_graph.rc != 0
   when:
     - _export_party | bool
     - _export_confirm
