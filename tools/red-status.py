@@ -484,9 +484,9 @@ def schedulers(conn: sqlite3.Connection) -> dict | None:
     since = (_now() - timedelta(hours=24)).isoformat(timespec="seconds")
     runs: dict[str, dict[str, list[str]]] = {}
     for job, actor, at in conn.execute(
-            "SELECT job_id, actor_id, fired_at FROM pulse_runs WHERE fired_at >= ? AND actor_id IN (?, ?)",
-            (since, *SCHEDULERS)):
-        runs.setdefault(job, {}).setdefault(actor, []).append(at)
+            "SELECT job_id, actor_id, fired_at FROM pulse_runs WHERE fired_at >= ? AND actor_id IN (?, ?, ?, ?)",
+            (since, *SCHEDULERS, *(f"organ:{s}" for s in SCHEDULERS))):  # the daemon's row records its principal
+        runs.setdefault(job, {}).setdefault(actor.removeprefix("organ:"), []).append(at)
     # A handover (Python, then the split moves the job, then the medulla) is not twice; a Python run
     # after the medulla's first one is (live 2026-10-25: 16:22 Python, 20:20 medulla read as "both").
     both, handed = [], []
