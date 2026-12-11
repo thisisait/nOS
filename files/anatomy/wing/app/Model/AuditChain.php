@@ -22,11 +22,10 @@ namespace App\Model;
  * the suffix). Off-box key custody + periodic off-host head anchoring would
  * raise the bar — tracked as a follow-up.
  *
- * KEY APART (operator ruling 2026-12-11, A2). With WING_AUDIT_CHAIN_KEY_FILE set
- * the writers sign with a key the ingest secret cannot compute; the switch is one
- * signed audit.chain_rekey row committing to the old head (appendTail()), and
- * after it the verifier admits no legacy key and only tagged anchors (anchorTag()).
- * Every organ still runs as one uid, so this narrows who can forge; it is not a boundary.
+ * KEY APART (ruling 2026-12-11, A2): WING_AUDIT_CHAIN_KEY_FILE signs instead; the
+ * switch is one signed audit.chain_rekey row (appendTail), after which the verifier
+ * admits no legacy key and only tagged anchors. Every organ is still one uid, so this
+ * narrows who can forge; it is not a boundary.
  */
 final class AuditChain
 {

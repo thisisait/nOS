@@ -229,12 +229,9 @@ def test_the_ring_is_ordered_current_first(tmp_path):
 
 # ── the re-key boundary (operator ruling 2026-12-11, A2) ────────────────────
 #
-# WING_AUDIT_CHAIN_KEY_FILE moves the writers to a key the ingest secret cannot
-# compute. The switch is one signed audit.chain_rekey row committing to the old
-# head. After it, legacy keys verify nothing and an anchor must carry a tag only
-# the file key can write. (d)-(f) are the forgeries that closes; on dev each
-# exits 0. The WORM trigger blocks the row_hash UPDATE, so every attack below
-# first drops it, as an offline attacker with plain file access can.
+# After the signed audit.chain_rekey row, legacy keys verify nothing and an anchor
+# needs a file-key tag. (d)-(f) are the forgeries that closes (exit 0 on dev); the
+# WORM trigger blocks the row_hash UPDATE, so each attack drops it first.
 
 FILE_KEY = hashlib.sha256(b"rotation-file-key").hexdigest()
 PURGE = WING / "bin" / "purge-events.php"
@@ -429,3 +426,31 @@ def test_a_chain_off_window_after_the_boundary_reopens_only_with_a_keyed_anchor(
     _write_events(db, OLD_SECRET, 1, "reopened")
     result = _verify(db, OLD_SECRET, "", kf)
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+
+    # A DB-only attacker reuses that honest tagged anchor: un-sign and edit the
+    # last row before the gap, so the restart skips it.
+    victim = [r for r in _rows(db) if r["row_hash"]][-2]
+    _attack(db, ("UPDATE events SET row_hash = NULL, task = 'EDITED' WHERE id = ?", (victim["id"],)))
+    result = _verify(db, OLD_SECRET, "", kf)
+    assert result.returncode == 2, f"a tagged anchor let a signed row be un-signed\n{result.stdout}\n{result.stderr}"
+
+
+def test_retention_that_stops_at_the_boundary_row_still_verifies(tmp_path):
+    """The purge kept the rekey row but deleted the old head it commits to."""
+    db = _fresh_db(tmp_path)
+    os.environ.pop("WING_AUDIT_CHAIN_KEY_FILE", None)
+    os.environ.update(WING_DB_PATH=str(db), WING_EVENTS_HMAC_SECRET=OLD_SECRET, WING_AUDIT_CHAIN_ENABLED="1")
+    import clients.wing as W
+    for i in range(2):
+        W.insert_event({"ts": "2024-01-01T00:00:00Z", "run_id": "r", "type": "task_ok", "task": f"old{i}"})
+    kf = tmp_path / "chain.key"
+    kf.write_text(FILE_KEY)
+    kf.chmod(0o600)
+    os.environ["WING_AUDIT_CHAIN_KEY_FILE"] = str(kf)
+    W.insert_event({"ts": "2026-12-01T00:00:00Z", "run_id": "r", "type": "task_ok", "task": "new"})
+    p = _wing_bin(PURGE, [f"--db={db}", "--older-than-days=365"], OLD_SECRET, kf)
+    assert p.returncode == 0, p.stderr
+    assert [r["type"] for r in _rows(db)] == ["audit.chain_rekey", "task_ok"]
+    result = _verify(db, OLD_SECRET, "", kf, "--json")
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    assert json.loads(result.stdout)["boundary_id"] == 3

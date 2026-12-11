@@ -46,11 +46,9 @@ if (!is_file($db)) {
 // is possible only where a new segment is possible, i.e. at a recorded anchor.
 // Without that constraint a leaked retired key could re-sign a suffix.
 //
-// KEY APART (A2, 2026-12-11): the file key leads the ring, so the stale-tail
-// check below compares against it. It is NOT electable at a plain anchor: it
-// enters only at a signed audit.chain_rekey row that commits to the old head.
-// After that row the legacy keys verify nothing and only a tagged anchor
-// (AuditChain::anchorTag) may reopen a segment.
+// KEY APART (A2, 2026-12-11): the file key leads the ring (so the stale-tail check
+// uses it) but enters only at a signed audit.chain_rekey row committing to the old
+// head. After it legacy keys verify nothing; only a tagged anchor reopens a segment.
 $fileKey = \App\Model\AuditChain::fileKey();
 $legacyRing = \App\Model\AuditChain::chainKeys();
 $keyRing = $fileKey === null ? $legacyRing : array_merge([$fileKey], $legacyRing);
@@ -113,6 +111,7 @@ while ($a = $ar->fetchArray(SQLITE3_ASSOC)) {
 
 $res = $s->query('SELECT * FROM events ORDER BY id ASC');
 $prev = null;
+$lastHash = null;   // the last row that verified; an unsigned row does not clear it
 $segmentOpen = false;
 $checked = 0;
 $typeCoerced = 0;   // rows verified only via the strict int-retype retry below
@@ -144,6 +143,12 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
                 : 'segment start prev_hash neither genesis nor recorded anchor'];
             break;
         }
+        // After the boundary a restart must resume at the last row that verified:
+        // a tagged anchor is no licence to un-sign the rows before it.
+        if ($crossed && $lastHash !== null && $row['prev_hash'] !== $lastHash) {
+            $break = ['id' => $row['id'], 'why' => 'segment restart after the re-key boundary skips signed rows'];
+            break;
+        }
         $prev = (string) $row['prev_hash'];
         $segmentOpen = true;
     }
@@ -155,6 +160,9 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
         $oldId = is_array($r) ? ($r['old_head_id'] ?? null) : null;
         $oldHash = $oldId === null ? \App\Model\AuditChain::GENESIS
             : $s->querySingle('SELECT row_hash FROM events WHERE id = ' . (int) $oldId);
+        if ($oldHash === null && (int) $minId > (int) $oldId && isset($keyedAnchors[$r['old_head_hash'] ?? ''])) {
+            $oldHash = $r['old_head_hash'];   // retention purged the old head and tagged its hash
+        }
         $why = match (true) {
             !is_array($r) || ($r['to_key_id'] ?? null) !== \App\Model\AuditChain::keyId($fileKey)
                 => 're-key row names another key',
@@ -251,6 +259,7 @@ while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
         }
     }
     $prev = (string) $row['row_hash'];
+    $lastHash = $prev;
     $checked++;
 }
 if ($break === null && $boundaryMeta !== null && !$crossed) {
