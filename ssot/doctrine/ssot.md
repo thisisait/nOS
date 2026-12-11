@@ -72,4 +72,4 @@ this shape: its own prefix `<repo>-sot:`, the same INDEX keys, articles with
 the same front matter. Bytes live in the symbiont's repo, not this tree.
 It SHALL cite `nos-sot:` for estate rules it reuses. It MUST NOT copy nOS
 articles. Its shape check runs in its own test suite; nOS does not reach in.
-Adopters: `visager-sot`, `genealogy-sot`.
+Adopters: `visager-sot`, `genealogy-sot`, `chronos-sot` (ruled 2026-12-11).
