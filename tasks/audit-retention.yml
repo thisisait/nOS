@@ -25,6 +25,8 @@
       --older-than-days={{ wing_audit_retention_days | default(365) }}
       {{ '' if _retention_confirm else '--dry-run' }}
     chdir: "{{ wing_app_dir }}"
+  # A re-keyed chain's purge anchor needs the key file's tag (A2); the path only, while the switch is on.
+  environment: "{{ {'WING_AUDIT_CHAIN_KEY_FILE': audit_chain_key_file} if (audit_chain_key_apart | default(false) | bool) else {} }}"
   register: _audit_purge
   changed_when: >-
     'Purged' in (_audit_purge.stdout | default(''))
