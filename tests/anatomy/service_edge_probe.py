@@ -249,10 +249,16 @@ _NOT_A_HOST_KEY = ("db", "database", "name", "image", "user", "username",
 
 _KEY_BEFORE = re.compile(r"([A-Za-z0-9_]+)[\"']?[ \t]*[:=][ \t]*[\"']?[ \t]*$")
 
+#: A principal is KIND:NAME (`--principal=door:thalamus`, ruling 2026-12-11): the key left of NAME is the kind.
+_PRINCIPAL_BEFORE = re.compile(r"principal[\"']?[ \t]*[:=][ \t]*[\"']?[ \t]*(?:[a-z]+:)?$", re.I)
+
 
 def is_host_context(flat: str, start: int) -> bool:
-    """False when the matched prefix was `KEY: ` and KEY names a label field."""
-    m = _KEY_BEFORE.search(flat[max(0, start - 64):start])
+    """False when the matched prefix was `KEY: ` and KEY names a label field, or is a principal's kind."""
+    window = flat[max(0, start - 64):start]
+    if _PRINCIPAL_BEFORE.search(window):
+        return False
+    m = _KEY_BEFORE.search(window)
     if not m:
         return True
     key = m.group(1).lower()
