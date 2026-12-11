@@ -45,6 +45,30 @@ Two layers:
   window stay PHP's. `[admin]` hands it `GET /api/v1/admin/state` (PHP's `halt_active` + `job_counts`, plus
   the struct `medulla state --json` prints); halt and resume stay PHP's. Gate: `tests/anatomy/test_medulla_serves_pulse_reads.py`.
 
+## Audit chain re-key
+
+Bone and Wing sign `events` with `WING_AUDIT_CHAIN_KEY_FILE` (0600, 64 hex) once it is set; until then
+with the ingest-derived key. Each key switch is one signed `audit.chain_rekey` row, appended by the first
+chained write after the switch, and listed in `<key file>.pin` (0600, one JSON line per boundary). The
+verifier refuses a chain whose boundaries disagree with the pin. The pin stops a DB-only edit; a process
+running as the same uid can rewrite `wing.db` and the pin alike (ceiling: `nos-user-macos`, roadmap row
+`audit-log-merkle-anchor`). A client cannot send that type; both HMAC doors answer 400.
+
+- **First re-key** (legacy to file key): back up `wing.db` with `-wal`/`-shm`; write the key file before
+  rendering its path; restart Bone and Wing in one handler flush. A writer that still lacks the path refuses
+  (Bone 503, Wing `UnchainedAuditWrite`) until it restarts; a writer started before the file exists refuses
+  until the file appears (read on every write). Until one chained write crosses, `verify-audit-chain.php`
+  exits 2 with `stale_key` naming the new key id; any converge's own events cross it, then verify again.
+- **Rotation** (file key to the next): copy the current key file to `<key file>.retired-<n>`, write the new
+  key in place, restart Bone and Wing. The first chained write appends a boundary the OLD key signs. A
+  writer without the `.retired-*` sibling refuses. Keep every `.retired-*` file: the verifier needs each.
+- **Every other caller needs the path too**: retention (`tasks/audit-retention.yml`) and the enable-anchor
+  backfill (`roles/pazny.wing/tasks/post.yml`, `failed_when: false`, so its refusal is silent) refuse on a
+  re-keyed chain without it. `tools/migration-pr.sh --mark-merged` passes no chain env at all, so
+  `promote-migration.php` appends an unsigned row to a chained `wing.db` today, re-keyed or not.
+- **Pin refusal** ("the pin disagrees with wing.db's re-key meta"): either `wing.db` was edited, or a write
+  rolled back after pinning. Compare the pin's last line with the `audit.chain_rekey` rows before removing it.
+
 ## Dependencies
 
 - Bone (`http://localhost:8099`) — Wing's SQLite store (`~/wing/app/data/wing.db`) is the sink Bone writes events/notifications to; Wing reads it.
