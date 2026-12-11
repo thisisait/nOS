@@ -18,11 +18,15 @@ import importlib.util
 import json
 import plistlib
 import re
+import sys
 from pathlib import Path
 
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools"))
+import nos_identity as ni  # noqa: E402
+
 KEY = "FAKE-audit-chain-key-never-rendered"
 PATH = "/Users/op/.nos/audit/chain.key"  # audit_chain_key_file rendered with HOME=/Users/op
 ENV_NAME = "WING_AUDIT_CHAIN_KEY_FILE"
@@ -157,6 +161,6 @@ def test_the_value_is_named_only_where_it_is_minted_persisted_and_written():
     word = re.compile(r"\baudit_chain_key\b")
     roots = ["roles", "templates", "tasks", "files/anatomy/plugins", "files/anatomy/agents", "config.d", "apps"]
     files = [p for r in roots for p in (REPO / r).rglob("*") if p.is_file() and p.suffix in {".j2", ".yml", ".yaml"}]
-    files += [REPO / f for f in ("main.yml", "default.config.yml", "default.credentials.yml")]
+    files += [REPO / f for f in ("main.yml", "default.credentials.yml")] + ni.default_layers()
     named = {str(p.relative_to(REPO)) for p in files if word.search(p.read_text(encoding="utf-8", errors="replace"))}
     assert named == VALUE_NAME_ALLOWED, f"the chain key value is named in {sorted(named)}"
