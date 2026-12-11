@@ -646,7 +646,7 @@ echo "mcpo: $(systemctl is-active mcpo-nos-tables) — $(curl -s -o /dev/null -w
 # Account → API keys). Until it is in /etc/nos/openwebui.env the sync just says so.
 if [ ! -f /etc/nos/openwebui.env ]; then
   install -m 0640 -o root -g nos-maintainers /dev/null /etc/nos/openwebui.env
-  printf '# Admin API key from Open WebUI (Settings → Account → API keys); then: setup-root.sh or bin/webui-kb-sync.py\nOPENWEBUI_API_KEY=\n# OPENWEBUI_BASE_MODEL=qwen3.5:35b   (default: the first Ollama model Open WebUI lists)\n' > /etc/nos/openwebui.env
+  printf '# Admin API key from Open WebUI (Settings → Account → API keys); then: setup-root.sh or sudo bin/webui-kb-sync.py\nOPENWEBUI_API_KEY=\n# OPENWEBUI_BASE_MODEL=qwen3.5:35b   (default: the first Ollama model Open WebUI lists)\n' > /etc/nos/openwebui.env
 fi
 if grep -qE '^OPENWEBUI_API_KEY=.+' /etc/nos/openwebui.env; then
   NOS_SHORT="$SHORT" NOS_DGX_RT="$RT" NOS_SRC="$SRC" python3 "$RT/bin/webui-kb-sync.py" 2>&1 | tail -n 4 | sed 's/^/  /'

@@ -16,8 +16,12 @@ Idempotent: a state file remembers each document's sha256 + Open WebUI file
 id; unchanged documents are skipped, changed ones replaced, removed ones
 deleted from the knowledge base. Stdlib only (urllib) — no requests dep.
 
-    webui-kb-sync.py                # needs /etc/nos/openwebui.env (OPENWEBUI_API_KEY=…)
-    webui-kb-sync.py --dry-run
+    sudo webui-kb-sync.py           # needs /etc/nos/openwebui.env (OPENWEBUI_API_KEY=…)
+    sudo webui-kb-sync.py --dry-run
+
+Run as root: the KEAP RO token lives only in /etc/nos/keap-compose.env
+(root:root 0600, setup-root.sh header); without it the sync refuses rather
+than silently dropping the live roadmap.
 
 The API key is an ADMIN's key, created in Open WebUI: Settings → Account →
 API keys (admin must allow API keys under Admin → Settings). Knowledge and
@@ -185,6 +189,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    if not os.environ.get("KEAP_AGENT_TOKEN_RO"):
+        sys.exit("no KEAP RO token: it lives only in /etc/nos/keap-compose.env (root:root 0600) — run: sudo webui-kb-sync.py")
     if not KEY:
         sys.exit(f"no OPENWEBUI_API_KEY — create an admin API key in Open WebUI (Settings → Account) and put it in {ENV_FILE}")
     st, me = api("GET", "/api/v1/auths/")
