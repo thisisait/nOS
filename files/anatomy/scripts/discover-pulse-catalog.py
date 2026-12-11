@@ -133,6 +133,9 @@ def _build_substitutions() -> dict[str, str]:
         # empty (templates/secrets.yml.j2), and the daemon resolves
         # declared-and-empty as an answer, so the reference is blank-safe.
         "{{ bone_secret_retired }}":      "secret:bone_secret_retired",
+        # The audit chain key's PATH (A2), never a `secret:` reference: the daemon would resolve that
+        # into the job env, and env_json would carry the key. "" while audit_chain_key_apart is off.
+        "{{ audit_chain_key_file }}":     _env("NOS_AUDIT_CHAIN_KEY_FILE"),
         # Bone's port, so a manifest need not hardcode 8099 (the gitleaks
         # notification hardcoded 9000 — Wing's — and 401ed nightly).
         "{{ bone_port }}":                _env("NOS_BONE_PORT"),

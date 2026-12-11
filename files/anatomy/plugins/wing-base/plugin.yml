@@ -291,6 +291,8 @@ pulse:
         # a rotation without it — every pre-rotation row unverifiable under the
         # new key. Verify-only; the writer never reads it.
         WING_EVENTS_HMAC_SECRET_RETIRED: "{{ bone_secret_retired }}"
+        # The chain key's PATH (A2), never its value; empty until audit_chain_key_apart.
+        WING_AUDIT_CHAIN_KEY_FILE: "{{ audit_chain_key_file }}"
     # ── Inbox reconciler (2026-08-19) ──────────────────────────────────────
     # A notification is an EVENT, the inbox is a STATE, and until this job
     # nothing reconciled them: markRead had one caller, the operator's mouse,

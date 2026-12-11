@@ -122,6 +122,13 @@ wing_audit_retention_days: 365
 # anchor. Verify: php files/anatomy/wing/bin/verify-audit-chain.php --db=<wing.db>
 wing_audit_chain_enabled: false
 
+# Key apart (A2, ruling 2026-12-11). On: the converge writes the chain key (minted once, kept in
+# ~/.nos/secrets.yml) to audit_chain_key_file (0600, dir 0700) and renders only that PATH into Bone, Wing
+# and the audit-chain-verify job; the first chained write re-keys the live chain. The operator flips it in
+# config.yml after backing up wing.db (docs/systems/wing/README.md, "Audit chain re-key").
+audit_chain_key_apart: false
+audit_chain_key_file: "{{ ansible_facts['env']['HOME'] }}/.nos/audit/chain.key"
+
 # PEM bundle trusted while nOS BUILDS its own images (face, superset), never
 # baked into them — a BuildKit secret on the download steps. For a TLS-intercepting
 # egress: a corporate proxy, or the Claude cloud sandbox (tools/cloud/e2e.sh

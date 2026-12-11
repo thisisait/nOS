@@ -56,6 +56,11 @@
         <string>{{ wing_events_hmac_secret | default(bone_secret | default('')) }}</string>
         <key>WING_AUDIT_CHAIN_ENABLED</key>
         <string>{{ '1' if (wing_audit_chain_enabled | default(false) | bool) else '' }}</string>
+{% if audit_chain_key_apart | default(false) | bool %}
+        <!-- The audit chain key's PATH, never its value (A2; main.yml writes the 0600 file). -->
+        <key>WING_AUDIT_CHAIN_KEY_FILE</key>
+        <string>{{ audit_chain_key_file }}</string>
+{% endif %}
         <key>INSTANCE_NAME</key>
         <string>{{ instance_name | default('nos') }}</string>
         <!-- Track F: Bone reads INSTANCE_TLD; resolved from tenant_domain -->

@@ -113,6 +113,11 @@
         <string>{{ bone_secret_retired | default('') }}</string>
         <key>WING_AUDIT_CHAIN_ENABLED</key>
         <string>{{ '1' if (wing_audit_chain_enabled | default(false) | bool) else '' }}</string>
+{% if audit_chain_key_apart | default(false) | bool %}
+        <!-- The audit chain key's PATH, never its value (A2; main.yml writes the 0600 file). -->
+        <key>WING_AUDIT_CHAIN_KEY_FILE</key>
+        <string>{{ audit_chain_key_file }}</string>
+{% endif %}
 
         <!-- A17 (2026-05-20): CI deploy-trigger HMAC secret. Used by
              /api/v1/deploy-trigger to verify POSTs from Woodpecker

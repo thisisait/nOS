@@ -670,6 +670,8 @@
     # live audit-chain-verify row because it is not `_pw_`-shaped and the
     # 2026-08-11 sweep keyed on that shape).
     NOS_BONE_PORT: "{{ bone_port | default(8099) }}"
+    # audit-chain-verify reads the chain key file (A2): its path, and only while the switch is on.
+    NOS_AUDIT_CHAIN_KEY_FILE: "{{ audit_chain_key_file if (audit_chain_key_apart | default(false) | bool) else '' }}"
     # alert-relay-base polls Prometheus for firing alerts (2026-08-05). Same
     # reason bone_port is here: so a manifest declares the port instead of
     # hardcoding it and drifting from default.config.yml.

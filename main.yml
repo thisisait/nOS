@@ -2245,6 +2245,9 @@
         # checked FIRST because a rotating secret is by definition long enough
         # and un-prefixed, so the two existing guards would both decline.
         bone_secret: "{% if _bone_secret_rotating | default(false) or '_pw_' in (bone_secret | default('')) or (bone_secret | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ bone_secret }}{% endif %}"
+        # The audit chain key (A2, ruling 2026-12-11): minted at random, never derived from bone_secret, so
+        # the ingest secret cannot re-sign the chain. Written to a file only when audit_chain_key_apart is on.
+        audit_chain_key: "{% if '_pw_' in (audit_chain_key | default('')) or (audit_chain_key | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ audit_chain_key }}{% endif %}"
         nos_deploy_hmac_secret: "{% if '_pw_' in (nos_deploy_hmac_secret | default('')) or (nos_deploy_hmac_secret | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ nos_deploy_hmac_secret }}{% endif %}"
         wing_edge_token: "{% if '_pw_' in (wing_edge_token | default('')) or (wing_edge_token | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ wing_edge_token }}{% endif %}"
         # REM-144: face_edge_token was the only edge secret NOT in this group, so
@@ -2413,6 +2416,27 @@
       # diff:false — a --diff run printed the FULL secrets content to stdout AND
       # ~/.nos/ansible.log (0644). Keeps changed/ok reporting (review 2026-06-10).
       diff: false
+      tags: ['always']
+
+    # The chain key file (A2): written before any role renders its path. force:false never replaces a key
+    # the chain may be on; rotation is the runbook's (docs/systems/wing/README.md, "Audit chain re-key").
+    - name: "[Secrets] Audit chain key directory (0700)"
+      ansible.builtin.file:
+        path: "{{ audit_chain_key_file | dirname }}"
+        state: directory
+        mode: '0700'
+      when: audit_chain_key_apart | bool
+      tags: ['always']
+
+    - name: "[Secrets] Audit chain key file (0600, never replaced)"
+      ansible.builtin.copy:
+        content: "{{ audit_chain_key }}"
+        dest: "{{ audit_chain_key_file }}"
+        mode: '0600'
+        force: false
+      no_log: true  # carries a secret (test_a_secret_bearing_task_is_no_log)
+      diff: false
+      when: audit_chain_key_apart | bool
       tags: ['always']
 
     # Custody of the scheme + master (row secrets-at-rest, ruled 2026-11-23): copied from the store

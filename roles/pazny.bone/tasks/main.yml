@@ -373,6 +373,8 @@
             'AUTHENTIK_OIDC_ISSUER': authentik_oidc_issuer | default('https://' ~ (authentik_domain | default('auth' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local')))) ~ '/'),
             'AUTHENTIK_JWKS_URL': bone_jwks_url | default('https://' ~ (authentik_domain | default('auth' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local')))) ~ '/application/o/nos-state-manager/jwks/'),
           } if (install_authentik | default(false)) else {}
+        ) | combine(
+          {'WING_AUDIT_CHAIN_KEY_FILE': audit_chain_key_file} if (audit_chain_key_apart | default(false) | bool) else {}
         )
       }}
   when: (nos_service_manager | default('launchd')) == 'systemd-user'

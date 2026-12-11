@@ -54,8 +54,10 @@ verifier refuses a chain whose boundaries disagree with the pin. The pin stops a
 running as the same uid can rewrite `wing.db` and the pin alike (ceiling: `nos-user-macos`, roadmap row
 `audit-log-merkle-anchor`). A client cannot send that type; both HMAC doors answer 400.
 
-- **First re-key** (legacy to file key): back up `wing.db` with `-wal`/`-shm`; write the key file before
-  rendering its path; restart Bone and Wing in one handler flush. A writer that still lacks the path refuses
+- **First re-key** (legacy to file key): back up `wing.db` with `-wal`/`-shm`; set `audit_chain_key_apart: true`
+  in `config.yml` and converge `bone,wing,pulse`. The converge writes `~/.nos/audit/chain.key` from the minted
+  `~/.nos/secrets.yml` value (never replacing an existing file) before any role renders its path; a changed
+  plist reloads Bone and Wing. A writer that still lacks the path refuses
   (Bone 503, Wing `UnchainedAuditWrite`) until it restarts; a writer started before the file exists refuses
   until the file appears (read on every write). Until one chained write crosses, `verify-audit-chain.php`
   exits 2 with `stale_key` naming the new key id; any converge's own events cross it, then verify again.
