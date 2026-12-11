@@ -6,6 +6,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use nos_contract::wire::one_line;
 
 pub const GENOME: &str = "state/genome/settings.yml";
 
@@ -74,11 +75,6 @@ pub fn paused(job: &str) -> Option<String> {
         Ok(Some(_)) => Some("pulse.paused holds no map".into()),
         Err(e) => Some(format!("pulse.paused unreadable ({e})")),
     }
-}
-
-/// No char a reader splits a line on: control chars, and U+2028/U+2029 (Python's splitlines() in red-status).
-fn one_line(r: &str) -> bool {
-    !r.chars().any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
 }
 
 /// One store, one writer at a time: a change reads, merges and writes the whole file.
@@ -178,4 +174,20 @@ fn loops_paused(key: &str, change: &Value) -> Result<Value, String> {
         e(x)
     })?;
     Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reason_with_a_bidi_control_is_refused() {
+        let data = std::env::temp_dir().join(format!("settings-bidi-{}", std::process::id()));
+        std::env::set_var("MEDULLA_DATA_DIR", &data);
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let set = |r: &str| set(&repo, "pulse.paused", &json!({"a:plain": {"reason": r}}), "alice");
+        assert!(set("a\u{2066}b").is_err_and(|e| e.contains("one line")), "a bidi isolate passed");
+        assert!(set("výpadek dodavatele").is_ok());
+        let _ = std::fs::remove_dir_all(&data);
+    }
 }

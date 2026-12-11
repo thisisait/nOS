@@ -535,6 +535,18 @@ pub enum ControlView {
 }
 
 /// Lowercase hyphenated uuid (8-4-4-4-12): the only id the thalamus mints.
+/// A char that breaks or reorders a line a reader shows: a control (LF, CR, ESC), U+2028/2029 (Python's
+/// splitlines() in red-status) and the bidi controls that make a terminal show text in another order.
+pub fn breaks_line(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        | '\u{200E}' | '\u{200F}' | '\u{061C}')
+}
+
+/// One line as a reason or an inbox line must be: no char breaks_line refuses.
+pub fn one_line(s: &str) -> bool {
+    !s.chars().any(breaks_line)
+}
+
 pub fn is_uuid(s: &str) -> bool {
     s.len() == 36
         && s.char_indices().all(|(i, c)| match i {
@@ -885,7 +897,7 @@ pub fn decode_to_thalamus(line: &str) -> Result<ToThalamus, String> {
                 return Err("a picked label is over 60 chars".into());
             }
         }
-        ToThalamus::Halt { reason: Some(r) } if r.chars().count() > 300 || r.contains('\n') => {
+        ToThalamus::Halt { reason: Some(r) } if r.chars().count() > 300 || !one_line(r) => {
             return Err("a halt reason is one line of at most 300 chars".into());
         }
         ToThalamus::Setting { key, .. } if !key.split('.').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
@@ -942,6 +954,15 @@ mod tests {
         let line = |r: &str| format!(r#"{{"t":"widget","widget":"w7","spec":{{"reader":{{"reader":"{r}"}}}},"trigger":"click"}}"#);
         assert!(decode_to_thalamus(&line("red_status")).is_ok() && decode_to_thalamus(&line("loop_runs")).is_ok());
         assert!(decode_to_thalamus(&line("rm")).is_err());
+    }
+
+    #[test]
+    fn a_halt_reason_is_one_line_no_bidi_or_cr() {
+        let halt = |r: &str| decode_to_thalamus(&encode(&ToThalamus::Halt { reason: Some(r.into()) }));
+        for bad in ["a\u{202E}b", "a\rb", "a\nb", "a\u{2028}b", "a\u{2066}b", "a\u{200F}b", "a\u{061C}b", &"x".repeat(301)] {
+            assert!(halt(bad).is_err(), "{bad:?} passed");
+        }
+        assert!(halt("Údržba – čeká se na dodavatele").is_ok() && halt(&"ž".repeat(300)).is_ok());
     }
 
     #[test]

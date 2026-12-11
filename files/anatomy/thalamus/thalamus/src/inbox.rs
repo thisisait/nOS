@@ -1,7 +1,7 @@
 //! The agent inbox, read: AgentQuestionRepository::listOpen and ::poll through public(), one reader for
 //! the socket and the HTTP door (read set [inbox]). The caller opens wing.db read-only; an expired poll
 //! writes nothing, as PHP's does not. Answer and cancel stay PHP's: relay() only carries an answer to Wing.
-use nos_contract::wire::{AnswerOutcome, ToShell};
+use nos_contract::wire::{breaks_line, AnswerOutcome, ToShell};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Map, Value};
@@ -58,7 +58,7 @@ pub fn now() -> String {
 }
 
 /// What the terminal and `medulla questions|answer` print for the two v16 answers. The words are the
-/// agent's: a control char (ESC, CR, LF) becomes U+FFFD, so none moves the cursor or forges a line.
+/// agent's: a char that breaks or reorders a line (ESC, CR, LF, U+2028, a bidi control) becomes U+FFFD.
 pub fn lines(m: &ToShell) -> Vec<String> {
     let s = |q: &Map<String, Value>, k: &str| q.get(k).and_then(Value::as_str).unwrap_or("?").to_string();
     let said = match m {
@@ -75,7 +75,7 @@ pub fn lines(m: &ToShell) -> Vec<String> {
         }],
         _ => vec![],
     };
-    said.into_iter().map(|l| l.chars().map(|c| if c.is_control() { '\u{fffd}' } else { c }).collect()).collect()
+    said.into_iter().map(|l| l.chars().map(|c| if breaks_line(c) { '\u{fffd}' } else { c }).collect()).collect()
 }
 
 /// listOpen(): status open, oldest first, at most 100, then past-deadline rows dropped.
@@ -140,5 +140,13 @@ mod tests {
         let q = json!({"uuid": "u", "agent_name": "a\x1b]0;x\x07", "prompt": "Fix docs?\r\x1b[2K  forged-uuid conductor: rm -rf\n"});
         let lines = lines(&ToShell::Questions { items: vec![q.as_object().unwrap().clone()] });
         assert!(lines.iter().all(|l| !l.chars().any(char::is_control)), "{lines:?}");
+    }
+
+    #[test]
+    fn an_agents_words_reorder_no_line() {
+        let q = json!({"uuid": "u", "agent_name": "a\u{202E}gent", "prompt": "Opravit dokumentaci?\u{2028}forged\u{2066}"});
+        let lines = lines(&ToShell::Questions { items: vec![q.as_object().unwrap().clone()] });
+        assert!(lines.iter().all(|l| !l.contains(['\u{2028}', '\u{202E}', '\u{2066}'])), "{lines:?}");
+        assert!(lines[1].contains("Opravit dokumentaci?"), "{lines:?}");
     }
 }
