@@ -29,7 +29,10 @@
   "autoload": {
     "psr-4": {
       "App\\": "app/"
-    }
+    },
+    "files": [
+      "app/Bootstrap/cli-errors.php"
+    ]
   },
   "config": {
     "allow-plugins": false
