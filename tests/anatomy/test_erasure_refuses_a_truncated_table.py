@@ -20,7 +20,14 @@ import urllib.request
 import pytest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+TABLES = REPO / "state" / "keap-tables"
 sys.path.insert(0, str(REPO / "tools"))
+
+
+def _table_info(tid: str) -> dict:
+    """One item of GET /agent/v1/tables, in KEAP's mapTable shape (server/tables.ts)."""
+    return {"id": tid, "title": tid, "driver": "libsql", "schema": {"columns": []}, "ownerId": "nos-agent",
+            "visibility": "tier-managers", "sharedWith": [], "rowCount": 0, "createdAt": 0, "updatedAt": 0}
 
 
 def _teardown():
@@ -42,16 +49,34 @@ class _Resp(io.BytesIO):
 def keap(monkeypatch):
     """pages[table] = [(n_rows, next_cursor), ...] (unlisted: one full page, no
     cursor); records every write."""
-    state = {"pages": {}, "writes": [], "missing": set(), "urls": []}
+    state = {"pages": {}, "writes": [], "missing": set(), "urls": [], "unlisted": set(),
+             "list": "ok", "list_calls": 0, "rows": {}, "present": set(), "failing": set()}
 
     def urlopen(req, timeout=None):
         url, method = req.full_url, req.get_method()
         if method != "GET":
             state["writes"].append((method, url))
             return _Resp(b"{}")
+        if url == "http://127.0.0.1:8091/agent/v1/tables":
+            state["list_calls"] += 1
+            if state["list"] == "500":
+                raise urllib.error.HTTPError(url, 500, "boom", {}, io.BytesIO(b""))
+            if state["list"] == "garbage":
+                return _Resp(b"<html>gateway</html>")
+            ids = sorted(p.name[: -len(".table.yml")] for p in TABLES.glob("*.table.yml"))
+            return _Resp(json.dumps({"success": True, "data": [_table_info(t) for t in ids
+                                                               if t not in state["unlisted"]]}).encode())
         m = re.fullmatch(r"http://127\.0\.0\.1:8091/agent/v1/tables/([^/?]+)/rows(\?.*)?", url)
-        if m and m.group(1) in state["missing"]:
+        if m and m.group(1) in state["missing"] | state["unlisted"]:
             raise urllib.error.HTTPError(url, 404, "no such table", {}, io.BytesIO(b""))
+        if m and m.group(1) in state["failing"]:
+            raise urllib.error.HTTPError(url, 503, "unavailable", {}, io.BytesIO(b""))
+        if m and m.group(1) in state["rows"]:
+            state["urls"].append(url)
+            rows = state["rows"][m.group(1)]
+            body = rows if isinstance(rows, bytes) else json.dumps(
+                {"success": True, "data": {"rows": rows, "nextCursor": None}}).encode()
+            return _Resp(body)
         if m:
             state["urls"].append(url)
             cur = re.search(r"cursor=(\d+)", url)
@@ -63,7 +88,10 @@ def keap(monkeypatch):
             if nxt is not None:
                 data["nextCursor"] = str(nxt)
             return _Resp(json.dumps({"success": True, "data": data}).encode())
-        if re.fullmatch(r"http://127\.0\.0\.1:8091/agent/v1/tables/[^/]+/rows/[^/]+", url):
+        r = re.fullmatch(r"http://127\.0\.0\.1:8091/agent/v1/tables/([^/]+)/rows/([^/]+)(/referrers)?", url)
+        if r and (r.group(1), r.group(2)) in state["present"]:
+            return _Resp(json.dumps({"success": True, "data": {"referrers": []} if r.group(3) else {}}).encode())
+        if r:
             raise urllib.error.HTTPError(url, 404, "absent", {}, io.BytesIO(b""))
         raise AssertionError(f"unexpected KEAP call {method} {url}")
 
@@ -215,3 +243,71 @@ def test_a_caller_that_tolerates_absence_gets_empty(keap):
     import digest_absorb
     keap["missing"].add("party-tax-identity")
     assert digest_absorb.read_rows("party-tax-identity", missing_ok=True) == []
+
+
+# NF7 (2026-12-11): the party closure reads every committed def that chains rowRefs to
+# party, and no estate holds them all. KEAP's table list is asked once: a table not in
+# it is not installed here (no rows, logged); a listed table that will not read, or a
+# list that will not read, is UNKNOWN and refuses.
+def _closure_empty(keap, *, but: dict | None = None):
+    for t in (p.name[: -len(".table.yml")] for p in TABLES.glob("*.table.yml")):
+        keap["rows"][t] = []
+    keap["rows"]["party"] = [{"slug": "p1", "__id": "p1"}, {"slug": "p2", "__id": "p2"}]
+    keap["rows"].update(but or {})
+
+
+def test_erase_skips_closure_tables_this_estate_never_installed(keap, monkeypatch, capsys):
+    _closure_empty(keap, but={"party-contact": [{"slug": "c1", "__id": "c1", "party": "p1"}]})
+    keap["unlisted"] |= {"apiary-site", "halyard-project"}
+    keap["present"].add(("party-contact", "c1"))
+    td = _teardown()
+    monkeypatch.setattr(td.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "ro"})())
+    monkeypatch.setattr(td, "human_headers", lambda *a, **k: {})
+    monkeypatch.setattr(td, "proxy_header", lambda: {})
+    monkeypatch.setattr(sys, "argv", ["digest-teardown.py", "--erase-party", "p1", "--confirm"])
+    assert td.main() == 0
+    err = capsys.readouterr().err
+    assert "apiary-site: not installed here" in err and "halyard-project: not installed here" in err
+    assert keap["writes"] == [("DELETE", "http://127.0.0.1:8091/api/tables/party-contact/rows/c1")]
+    assert keap["list_calls"] == 1
+
+
+def test_merge_skips_closure_tables_this_estate_never_installed(keap, monkeypatch, capsys):
+    _closure_empty(keap, but={"party-contact": [{"slug": "c1", "__id": "c1", "party": "p1"}]})
+    keap["unlisted"] |= {"apiary-site", "halyard-project"}
+    assert _run_teardown(monkeypatch, "--merge-party", "p1", "p2") == 0
+    assert "would repoint party-contact/c1.party" in capsys.readouterr().out
+    assert keap["list_calls"] == 1
+
+
+@pytest.mark.parametrize("argv", [["--erase-party", "p1"], ["--merge-party", "p1", "p2"]])
+@pytest.mark.parametrize("broken", ["404", "garbage", "500"])
+def test_a_listed_closure_table_that_will_not_read_refuses(keap, monkeypatch, capsys, argv, broken):
+    _closure_empty(keap)
+    if broken == "404":
+        keap["missing"].add("party-contact")
+    elif broken == "garbage":
+        keap["rows"]["party-contact"] = b'{"success": true, "data": {}}'
+    else:
+        keap["failing"].add("party-contact")
+    rc = _run_teardown(monkeypatch, *argv)
+    assert rc != 0, f"{argv[0]} planned over a listed table it could not read ({broken})"
+    assert keap["writes"] == []
+
+
+@pytest.mark.parametrize("argv", [["--erase-party", "p1"], ["--merge-party", "p1", "p2"]])
+@pytest.mark.parametrize("broken", ["500", "garbage"])
+def test_an_unreadable_table_list_is_unknown(keap, monkeypatch, capsys, argv, broken):
+    _closure_empty(keap)
+    keap["list"] = broken
+    rc = _run_teardown(monkeypatch, *argv)
+    assert rc != 0 and "UNKNOWN" in capsys.readouterr().err, f"{argv[0]} read an unreadable list as absent"
+    assert keap["writes"] == []
+
+
+@pytest.mark.parametrize("body", [{"success": True, "data": [{"slug": "party"}]},
+                                  {"success": False, "data": []}, {"data": {"tables": []}}])
+def test_table_ids_refuses_a_list_it_cannot_read(body):
+    from keap_api import TruncatedTable, table_ids
+    with pytest.raises(TruncatedTable):
+        table_ids(lambda url: body, "/agent/v1/tables")

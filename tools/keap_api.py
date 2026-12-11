@@ -260,6 +260,20 @@ def paged(fetch, rows_url: str, limit: int = 500, strict: bool = False) -> dict:
     return first
 
 
+def table_ids(fetch, tables_url: str) -> set:
+    """Every table id KEAP holds (GET /agent/v1/tables -> {success, data: [{id, ...}]}).
+    A table not in it is not installed here; one in it whose rows will not read is
+    UNKNOWN. Raises TruncatedTable unless the answer is a list of string ids."""
+    try:
+        d = fetch(tables_url)
+    except urllib.error.HTTPError as exc:
+        raise TruncatedTable(f"{tables_url}: the table list answered {exc.code}") from None
+    items = d.get("data") if isinstance(d, dict) and d.get("success") is True else None
+    if not isinstance(items, list) or not all(isinstance(t, dict) and isinstance(t.get("id"), str) for t in items):
+        raise TruncatedTable(f"{tables_url}: the table list is unreadable")
+    return {t["id"] for t in items}
+
+
 #: What a roadmap tool says when nothing names the table (it never guesses an id).
 ROADMAP_UNNAMED = "cannot name the roadmap table: set NOS_ROADMAP_TABLE_ID, or run with a Python that has PyYAML"
 

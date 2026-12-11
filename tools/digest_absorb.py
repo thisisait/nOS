@@ -25,7 +25,7 @@ import yaml
 REPO = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "files" / "anatomy" / "module_utils"))
-from keap_api import TruncatedTable, paged, proxy_header  # noqa: E402
+from keap_api import TruncatedTable, paged, proxy_header, table_ids  # noqa: E402
 import nos_digest  # noqa: E402
 
 AGENT = "http://127.0.0.1:8091/agent/v1/tables"
@@ -84,6 +84,22 @@ def _rows_from_envelope(data: dict) -> list:
     return (data.get("data") or {}).get("rows") or data.get("rows") or []
 
 
+def _json_or_none(body: bytes):
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
+def listed_tables(hdr: dict) -> set:
+    """Every table id KEAP holds, asked once on the agent door (keap_api.table_ids):
+    absent from it = not installed here; unreadable = TruncatedTable (UNKNOWN)."""
+    def fetch(url: str):
+        with _open(urllib.request.Request(url, headers=hdr)) as r:
+            return _json_or_none(r.read())
+    return table_ids(fetch, AGENT)
+
+
 def read_rows(table: str, hdr: dict | None = None, missing_ok: bool = False) -> list:
     """Every row of a table (RO), cursor-walked. A 404 is UNKNOWN (raises
     MissingTable, a TruncatedTable) unless the caller passes missing_ok=True and
@@ -92,8 +108,12 @@ def read_rows(table: str, hdr: dict | None = None, missing_ok: bool = False) -> 
 
     def fetch(url: str) -> dict:
         with _open(urllib.request.Request(url, headers=hdr)) as r:
-            d = json.loads(r.read() or b"{}")
-        return {"data": {**(d.get("data") or {}), "rows": _rows_from_envelope(d)}}
+            d = _json_or_none(r.read())
+        data = d.get("data") if isinstance(d, dict) else None
+        data = data if isinstance(data, dict) else d if isinstance(d, dict) else {}
+        if not isinstance(data.get("rows"), list):   # a 200 that is not a rows page is not []
+            raise TruncatedTable(f"{table}: the door answered no rows page — its rows are UNKNOWN")
+        return {"data": data}
     try:
         # strict: a full page with no cursor raises TruncatedTable, never 500 of N.
         return paged(fetch, f"{AGENT}/{table}/rows", strict=True)["data"]["rows"]
