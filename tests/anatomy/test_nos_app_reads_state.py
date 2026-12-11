@@ -47,3 +47,12 @@ def test_nos_app_reads_questions_and_answers():
     r = _state_check()
     m = re.match(r"ok \d+ states \d+ settings (\d+) questions (\d+) results (\d+) answers", r.stdout)
     assert r.returncode == 0 and m and int(m[1]) >= 2 and int(m[2]) >= 4 and int(m[3]) >= 1, (r.stdout + r.stderr)[-4000:]
+
+
+@darwin
+def test_nos_app_pauses_a_job():
+    """Since A5 a setting comes only from the signed GUI, so nOS.app's Pause is the one door that pauses a single
+    job (operator ruling 2026-12-11). Its line (pauseJob) is the fixture's one-job pulse.paused pause."""
+    r = _state_check()
+    m = re.search(r" (\d+) pause$", r.stdout.strip())
+    assert r.returncode == 0 and m and int(m[1]) >= 1, (r.stdout + r.stderr)[-4000:]

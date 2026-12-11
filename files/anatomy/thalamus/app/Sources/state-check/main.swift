@@ -1,6 +1,6 @@
 // state-check <fixture.json>: decodes every to_shell `state` sample with the app's decoder and checks null
 // stays UNKNOWN, decodes every `questions` and `answer_result` sample, then encodes every to_thalamus `setting`
-// and `answer` sample with the app's encoder. Exit 0 and "ok N states M settings Q questions R results A answers"
+// and `answer` sample with the app's encoder. Exit 0 and "ok N states M settings Q questions R results A answers O open P pause"
 // when all hold; run by tests/anatomy/test_nos_app_reads_state.py.
 import Foundation
 import NOSState
@@ -71,6 +71,15 @@ for msg in answers {
     if !same(line, msg) { fail("answer: \(msg) encodes as \(line)") }
 }
 if qs.isEmpty || answers.isEmpty { fail("the fixture carries no questions or answer sample") }
+// The menu's Pause: pauseJob encodes as every one-job pulse.paused pause the fixture carries.
+var pauses = 0
+for msg in settings where msg["key"] as? String == "pulse.paused" {
+    guard let v = msg["value"] as? [String: Any], v.count == 1, let (job, e) = v.first, let entry = e as? [String: Any] else { continue }
+    let line = try? JSONSerialization.jsonObject(with: pauseJob(job, reason: entry["reason"] as? String ?? ""))
+    if line.map({ !same($0, msg) }) ?? true { fail("pause: \(msg) encodes as \(String(describing: line))") }
+    pauses += 1
+}
+if pauses == 0 { fail("the fixture carries no one-job pulse.paused pause") }
 let keys = Set(settings.compactMap { $0["key"] as? String })
 if !keys.isSuperset(of: ["pulse.paused", "loops.paused"]) { fail("the fixture misses a setting sample: \(keys)") }
 let opens = shell.filter { $0["t"] as? String == "approvals_open" }
@@ -86,4 +95,4 @@ let card = OpenApproval(session: "s", approval: "a1", tool: "files.move", asked_
 let (first, seen) = newCards([card], announced: [])
 let (again, _) = newCards([card], announced: seen)
 if first.count != 1 || !again.isEmpty { fail("newCards: a card was not announced exactly once") }
-print("ok \(samples.count) states \(settings.count) settings \(qs.count) questions \(results.count) results \(answers.count) answers \(opens.count) open")
+print("ok \(samples.count) states \(settings.count) settings \(qs.count) questions \(results.count) results \(answers.count) answers \(opens.count) open \(pauses) pause")

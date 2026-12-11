@@ -195,6 +195,29 @@ func relay(_ q: Question, _ text: String) -> String {
              done: on ? "Loops paused" : "Loops resumed")
     }
 
+    /// Since A5 no terminal pauses one job (a setting needs the signed GUI), so the app asks for it.
+    // ponytail: a typed job id, no list of jobs on the wire; serve checks only its charset, so a typo pauses
+    // nothing real. A `jobs` read (contract bump) turns this into a pick-list.
+    func pause() {
+        let alert = NSAlert()
+        alert.messageText = "Pause a Pulse job?"
+        alert.informativeText = "It is held until you unpause it here. Its id is plugin:job, as Paused jobs lists them."
+        alert.addButton(withTitle: "Pause"); alert.addButton(withTitle: "Cancel")
+        let job = NSTextField(frame: NSRect(x: 0, y: 30, width: 300, height: 24))
+        let why = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        job.placeholderString = "job id, e.g. backup:nightly"; why.placeholderString = "reason (optional)"
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 54))
+        box.addSubview(job); box.addSubview(why)
+        alert.accessoryView = box
+        alert.window.initialFirstResponder = job
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let j = job.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !j.isEmpty else { return }
+        send(String(decoding: pauseJob(j, reason: why.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)), as: UTF8.self),
+             doing: "Pausing \(j)…", done: "\(j) paused")
+    }
+
     func unpause(_ job: String) {
         guard confirm("Unpause \(job)?", "It is due again on its schedule; the halt and the loops pause still hold.",
                       verb: "Unpause") != nil else { return }
@@ -329,6 +352,8 @@ struct MenuView: View {
                         Text("\(j.job): by \(j.by ?? "?") at \(j.at ?? "?")" + (j.reason.map { ", \($0)" } ?? ""))
                         Button("Unpause \(j.job)…") { estate.unpause(j.job) }.disabled(estate.busy != nil)
                     }
+                    Divider()
+                    Button("Pause a job…") { estate.pause() }.disabled(estate.busy != nil)
                 }
             } else {
                 Text("Paused jobs: UNKNOWN")

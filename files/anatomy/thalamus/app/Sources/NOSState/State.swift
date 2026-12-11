@@ -113,6 +113,12 @@ public func setting(_ key: String, _ value: JSONValue) -> Data {
     return (try? JSONEncoder().encode(line)) ?? Data()  // a JSONValue always encodes
 }
 
+/// `setting pulse.paused {job: {reason?}}`: one job paused, serve stamps who and when (as `medulla pause <job>`,
+/// which since 2026-11-11 only the signed GUI may send). An empty reason is left out.
+public func pauseJob(_ job: String, reason: String) -> Data {
+    setting("pulse.paused", .object([job: .object(reason.isEmpty ? [:] : ["reason": .string(reason)])]))
+}
+
 /// One open agent question (v16 `questions {items}`, AgentQuestionRepository::public()). Its text is the
 /// agent's: shown as plain text, never interpreted.
 public struct Question: Decodable, Sendable, Equatable {
