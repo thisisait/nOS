@@ -65,3 +65,11 @@ They SHALL cite `nos-sot:doctrine/<file>#<id>`. They MUST NOT restate the
 rule. Extending nOS is reuse of a wired system (Metabase for visualisation,
 the declared vector store for embeddings) until a fee proves it is not.
 KEAP visualises the cite edges; it does not become a second constitution.
+
+## 7. Symbiont
+A symbiont nOS hosts (`apps/<name>.yml`, its own repo) keeps its own SSOT in
+this shape: its own prefix `<repo>-sot:`, the same INDEX keys, articles with
+the same front matter. Bytes live in the symbiont's repo, not this tree.
+It SHALL cite `nos-sot:` for estate rules it reuses. It MUST NOT copy nOS
+articles. Its shape check runs in its own test suite; nOS does not reach in.
+Adopters: `visager-sot`, `genealogy-sot`.
