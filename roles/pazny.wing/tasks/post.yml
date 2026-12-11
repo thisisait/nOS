@@ -383,6 +383,25 @@
     or 'Updated' in (_wing_librarian_token.stdout | default(''))
   no_log: true
 
+# The loop proposer runs nightly (loop-base `propose`) through tools/run-agent.sh, which since A4
+# refuses an agent with a Wing tool and no row of its own (ruling 2026-12-11 #5: scheduled = minted).
+- name: "[pazny.wing] Reconverge API token — proposer (nightly loop entry)"
+  ansible.builtin.command:
+    argv:
+      - "{{ wing_php_cli }}"
+      - "{{ wing_app_dir }}/bin/provision-token.php"
+      - --db={{ wing_data_dir }}/wing.db
+      - --token={{ proposer_wing_api_token }}
+      - --name=proposer
+      - --scopes={{ (lookup('file', playbook_dir ~ '/files/anatomy/agents/proposer/agent.yml') | from_yaml).audit.capability_scopes | select('match', '^wing[.]') | sort | join(',') }}
+      - --principal=agent:proposer
+    chdir: "{{ wing_app_dir }}"
+  register: _wing_proposer_token
+  changed_when: >
+    'Created' in (_wing_proposer_token.stdout | default(''))
+    or 'Updated' in (_wing_proposer_token.stdout | default(''))
+  no_log: true
+
 # The face BFF speaks for end users with this row and no other: Wing believes
 # X-Nos-User-* only on a bearer named face-bff, and only on the session actions
 # (files/anatomy/contracts/face-wing.yml, wire). wing.write: it opens sessions.
