@@ -139,6 +139,33 @@ fn peer_pid(s: &UnixStream) -> Option<i32> {
     (rc == 0 && c.pid > 0).then_some(c.pid)
 }
 
+/// When the process started (epoch seconds): an exec keeps it, a different process sharing the socket does not.
+#[cfg(target_os = "macos")]
+fn started(pid: i32) -> Option<f64> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) };
+    (n == size).then(|| info.pbi_start_tvsec as f64 + info.pbi_start_tvusec as f64 / 1e6)
+}
+
+/// Off macOS no decider is trusted (decider_refusal), so nothing reads it.
+#[cfg(not(target_os = "macos"))]
+fn started(_pid: i32) -> Option<f64> {
+    None
+}
+
+/// Why this line's sender is not the process that opened the connection, or None (review 2026-12-11). Each
+/// sample is {pid, exe, start}. A same-uid process can write a line and then exec the signed nOS.app in the same
+/// pid, so a GUI decision checked only at the line judges the app, not the writer. PARTIAL: an exec before the
+/// accept-time sample still passes, and a stopped serve widens that race; the closure is a per-decision
+/// signature serve verifies (ruling #9) or the GUI as another user (row nos-user-macos).
+pub fn peer_changed(opened: &Value, now: &Value, opened_at: f64) -> Option<String> {
+    if (&opened["pid"], &opened["exe"], &opened["start"]) != (&now["pid"], &now["exe"], &now["start"]) {
+        return Some(format!("the connection was opened by {opened}, and this line comes from {now}"));
+    }
+    now["start"].as_f64().filter(|s| *s > opened_at).map(|_| format!("pid {} started after its connection opened", now["pid"]))
+}
+
 #[cfg(target_os = "macos")]
 fn exe_of(pid: i32) -> Option<String> {
     let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
@@ -170,6 +197,9 @@ pub fn decider_refusal(deciders: &[PathBuf], exe: Option<&str>) -> Option<String
 /// whose running process `codesign --verify` finds signed as gui_id. Without gui_id the list alone
 /// decides. Same-uid code can sign a copy ad hoc, so this names the app; it proves no presence.
 pub fn gui_refusal(gui: &[PathBuf], gui_id: Option<&str>, peer: &Value) -> Option<String> {
+    if let Some(why) = peer["changed"].as_str() {
+        return Some(format!("the decider is not a GUI: {why}"));
+    }
     let exe = peer["exe"].as_str();
     if let Some(why) = decider_refusal(gui, exe) {
         return Some(format!("the decider is not a GUI: {why}"));
@@ -1307,7 +1337,25 @@ impl Server {
         // The refusal above and a session begin() opens are said every time.
         self.quiet(format!("connected {} as {}", login.as_deref().unwrap_or("?"), who.username));
         let (Ok(input), Ok(probe)) = (out.try_clone(), out.try_clone()) else { return };
-        self.converse(who, BufReader::new(input), out, &|| peer(&probe));
+        // Sampled at accept and again per line: a sender that is not the opener carries `changed` (peer_changed).
+        let sample = || {
+            let mut p = peer(&probe);
+            p["start"] = json!(p["pid"].as_i64().and_then(|pid| started(pid as i32)));
+            p
+        };
+        let opened_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+        let opened = sample();
+        self.converse(who, BufReader::new(input), out, &|| {
+            let mut now = sample();
+            let changed = peer_changed(&opened, &now, opened_at);
+            if let Some(o) = now.as_object_mut() {
+                o.remove("start");
+            }
+            if let Some(why) = changed {
+                now["changed"] = why.into();
+            }
+            now
+        });
     }
 
     /// One door's connection after it named the person: the socket's and the relay's (relay.rs) alike.

@@ -3580,6 +3580,30 @@ fn a_decision_sent_by_an_unlisted_process_on_a_listed_connection_is_refused() {
     assert!(matches!(next(&mut r), Some(ToShell::TableChanged { ref row, .. }) if row == "r1"), "the listed sender is still admitted");
 }
 
+/// Review 2026-12-11: a same-uid process writes lift_halt, then execs the signed nOS.app in the same pid. The
+/// sample at accept and the one at the line differ, and the GUI check refuses on that alone (serve::peer_changed).
+#[test]
+fn a_gui_decision_from_a_process_that_changed_since_it_connected_is_refused() {
+    let me = std::env::current_exe().unwrap();
+    let exe = me.to_str().unwrap();
+    let opened = serde_json::json!({"pid": 7, "exe": "/tmp/attacker", "start": 100.0});
+    let now = serde_json::json!({"pid": 7, "exe": exe, "start": 100.0});
+    let why = serve::peer_changed(&opened, &now, 200.0).expect("an exec between connect and line is a change");
+    assert!(why.contains("/tmp/attacker"), "{why}");
+    assert!(serve::peer_changed(&now, &now, 200.0).is_none(), "the same process is no change");
+    let late = serde_json::json!({"pid": 7, "exe": exe, "start": 300.0});
+    assert!(serve::peer_changed(&late, &late, 200.0).is_some_and(|w| w.contains("started after")));
+    let other = serde_json::json!({"pid": 8, "exe": exe, "start": 100.0});
+    assert!(serve::peer_changed(&now, &other, 200.0).is_some(), "another pid on the socket is a change");
+    // The listed exe alone would pass (no gui_id); the change refuses it.
+    let listed = serde_json::json!({"pid": 7, "exe": exe});
+    if cfg!(target_os = "macos") {
+        assert_eq!(serve::gui_refusal(&[me.clone()], None, &listed), None, "the listed exe decides");
+    }
+    let changed = serde_json::json!({"pid": 7, "exe": exe, "changed": why});
+    assert!(serve::gui_refusal(&[me], None, &changed).is_some_and(|r| r.contains("/tmp/attacker")));
+}
+
 // --- live 2026-10-14 on a client: Iris said she had no tool to list tables ---
 
 const TABLES: &str = r#"{"success": true, "data": [
