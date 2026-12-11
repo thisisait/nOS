@@ -149,25 +149,39 @@ REPORTED=(NOS_ARMED_BACKENDS NOS_MINIMAX_MODEL WING_API_TOKEN NOS_AGENT_WING_TOK
 # no Wing tool (ops-*, invoice-*) runs without one. --show-env only reports.
 unset WING_API_TOKEN NOS_AGENT_WING_TOKEN
 SECRETS_FILE="${NOS_SECRETS_FILE:-$HOME/.nos/secrets.yml}"
+# Both reads need PyYAML: the tools venv (nos_tools_python) has it, the python3 first on a job's PATH may not.
+# A python that cannot read is said as such, never as "no row" (review 2026-12-11).
+YAML_PY="${NOS_PYTHON:-$HOME/.nos/tools-venv/bin/python}"
+[[ -x "$YAML_PY" ]] || YAML_PY="$NOS_HOST_PY"
 if [[ -n "$AGENT_NAME" ]]; then
     secret_key="${AGENT_NAME//-/_}_wing_api_token"
-    agent_token="$(python3 -c 'import sys,yaml;print((yaml.safe_load(open(sys.argv[1])) or {}).get(sys.argv[2]) or "")' \
-        "$SECRETS_FILE" "$secret_key" 2>/dev/null || true)"
+    read_rc=0
+    agent_token="$("$YAML_PY" -c 'import sys,yaml;print((yaml.safe_load(open(sys.argv[1])) or {}).get(sys.argv[2]) or "")' \
+        "$SECRETS_FILE" "$secret_key" 2>/dev/null)" || read_rc=$?
     if [[ -n "$agent_token" ]]; then
         export NOS_AGENT_WING_TOKEN="$agent_token"
     else
-        # 0 = the profile names a Wing tool, 3 = it does not; unreadable counts as asking.
+        if [[ "$read_rc" == "0" ]]; then
+            why="no ${secret_key} in ${SECRETS_FILE}"
+        else
+            why="cannot read ${SECRETS_FILE} with ${YAML_PY} (exit ${read_rc}; no PyYAML, or the file is unreadable)"
+        fi
+        # 0 = the profile names a Wing tool, 3 = it does not; anything else = it could not be read.
         no_wing_tool=0
-        python3 -c 'import sys,yaml
+        "$YAML_PY" -c 'import sys,yaml
 t = [x.get("id") if isinstance(x, dict) else x for x in (yaml.safe_load(open(sys.argv[1])).get("tools") or [])]
 sys.exit(0 if any(str(i).startswith("mcp-wing") or i == "exec" for i in t) else 3)' \
             "${NOS_AGENT_PROFILE:-$REPO_ROOT/files/anatomy/agents/$AGENT_NAME/agent.yml}" 2>/dev/null \
             || no_wing_tool=$?
         if [[ "$SHOW_ENV" == "1" || "$no_wing_tool" == "3" ]]; then
-            echo "[run-agent] no ${secret_key} in ${SECRETS_FILE}: ${AGENT_NAME} runs with no Wing token" >&2
+            echo "[run-agent] ${why}: ${AGENT_NAME} runs with no Wing token" >&2
+        elif [[ "$no_wing_tool" != "0" ]]; then
+            echo "[run-agent] REFUSING: cannot read ${AGENT_NAME}'s profile with ${YAML_PY} (exit ${no_wing_tool})," >&2
+            echo "[run-agent] so whether it has a Wing tool is unknown; and ${why}." >&2
+            exit 2
         else
-            echo "[run-agent] REFUSING: ${AGENT_NAME} has a Wing tool and no ${secret_key} in" >&2
-            echo "[run-agent] ${SECRETS_FILE}. The operator's WING_API_TOKEN is never lent to an" >&2
+            echo "[run-agent] REFUSING: ${AGENT_NAME} has a Wing tool and ${why}." >&2
+            echo "[run-agent] The operator's WING_API_TOKEN is never lent to an" >&2
             echo "[run-agent] agent; its Wing row comes from the converge (roles/pazny.wing)." >&2
             exit 2
         fi
