@@ -245,7 +245,7 @@ the model. `NOS_MODELS_UNLOAD_ON_RELEASE=0` turns that off.
 - Fetch and render are separate calls on purpose: the first version shared one
   error path and reported "ollama did not answer" about an ollama that had.
 
-## `nos halt` / `nos resume` — the emergency halt, break-glass
+## `nos halt` — the emergency halt, break-glass
 
 The same act as the big red button on Wing's `/admin` page. **The halt is one file,
 `~/.nos/halt`** (`NOS_HALT_FILE`; on a system-user Linux host
@@ -258,11 +258,14 @@ medulla-admin-halt).
 ```
 nos halt               # write ~/.nos/halt, then ask Wing to record the act
 nos halt --status      # is the file there; Wing's GET /api/v1/admin/state if it answers
-nos resume             # remove the file (and any pre-2026-10-25 halt rows), record it
 ```
 
+**No terminal path lifts it** (operator ruling 2026-12-11, break-glass removed): `nos resume`
+exits 65 and touches nothing. The halt lifts only from nOS.app (Resume… in its menu); if
+nOS.app cannot, a converge (`nos --tags thalamus,medulla`) restores it.
+
 **The medulla sets it first** (row medulla-settings, increment 2): `nos` runs
-`~/thalamus/bin/medulla halt|resume` (`NOS_MEDULLA`), which asks the thalamus over
+`~/thalamus/bin/medulla halt` (`NOS_MEDULLA`), which asks the thalamus over
 its socket. Serve sets the file only for a tier-1 person at a listed decider
 executable (`thalamus_decider_cli_exes` or `_exes`; empty admits nobody for the halt) and
 lifts it only from the signed GUI, nOS.app (ruling 2026-11-11), then sends
@@ -293,7 +296,7 @@ Not chosen: the forward-auth identity on loopback. Wing believes
 holds that token, so it is not a proof that the operator is the caller.
 
 - The exit code says whether the SET-POINT moved, not whether Wing recorded it:
-  0 = the halt is set (or lifted); the output says "Wing recorded the act" or
+  0 = the halt is set; the output says "Wing recorded the act" or
   "the act is NOT recorded" (no token, Wing down or refusing the medulla's record).
   1 = the shell's break-glass write failed, or Wing refused the shell's record
   (HTTP code on stderr; the file is already written). `medulla halt|resume` itself:

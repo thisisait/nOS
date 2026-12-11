@@ -1662,7 +1662,7 @@ def hold_lines(report: dict) -> list[str]:
     operator's deliberate act, so it is neither news to act on nor silence."""
     out: list[str] = []
     if report.get("halt") is not None:
-        out.append(f"EMERGENCY HALT in force since {report['halt'] or '?'} — every Pulse job is held (nos resume)")
+        out.append(f"EMERGENCY HALT in force since {report['halt'] or '?'} — every Pulse job is held (lift it from nOS.app)")
     lp = report.get("loops_paused")
     if lp and lp.get("paused"):
         reason = f" — {lp['reason']}" if lp.get("reason") else ""
