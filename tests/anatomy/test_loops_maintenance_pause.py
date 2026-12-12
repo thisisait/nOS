@@ -186,7 +186,8 @@ def test_loops_paused_reader_reflects_the_sentinel(tmp_path):
 
 def test_nos_cli_pause_resume_status_toggle_the_sentinel(tmp_path):
     sentinel = tmp_path / "loops-paused"
-    env = dict(os.environ, NOS_LOOPS_PAUSED_FILE=str(sentinel), HOME=str(tmp_path))
+    env = dict(os.environ, NOS_LOOPS_PAUSED_FILE=str(sentinel), HOME=str(tmp_path),
+               NOS_MEDULLA=str(tmp_path / "no-medulla"))
 
     def run(*args):
         return subprocess.run(["bash", str(NOS), "loops", *args],
@@ -197,6 +198,10 @@ def test_nos_cli_pause_resume_status_toggle_the_sentinel(tmp_path):
     assert p.returncode == 0 and sentinel.is_file()
     assert "reason: converge" in sentinel.read_text()
     assert "PAUSED" in run("status").stdout
+    # Ruling 2026-12-11 R4: no terminal verb lifts it (exit 65, sentinel kept); only nOS.app or
+    # Wing /admin does, and both remove the file, as the unlink here stands in for.
     r = run("resume")
-    assert r.returncode == 0 and not sentinel.is_file()
+    assert r.returncode == 65 and sentinel.is_file()
+    sentinel.unlink()
     assert "running" in run("status").stdout
+    assert run("resume").returncode == 0
