@@ -323,22 +323,20 @@ def test_each_session_agent_has_a_principal_of_its_own(tmp_path):
 
 # ── 5. the runtime end: which variable the tool reads ────────────────────────
 
-def test_the_wing_tool_prefers_the_agents_own_token():
+def test_the_wing_tool_reads_only_the_agents_own_token():
     src = code_only((WING / "app/AgentKit/Tools/McpWingTool.php").read_text(encoding="utf-8"))
-    assert "NOS_AGENT_WING_TOKEN" in src, (
-        "McpWingTool no longer reads NOS_AGENT_WING_TOKEN — it is back to "
-        "presenting whatever WING_API_TOKEN the daemon environment carried, "
-        "which on the CLI path is the operator's admin bearer."
+    assert "getenv('NOS_AGENT_WING_TOKEN')" in src, (
+        "McpWingTool no longer reads NOS_AGENT_WING_TOKEN, the agent's own "
+        "principal: events.actor_id would stop naming the agent that ran."
     )
-    assert src.index("NOS_AGENT_WING_TOKEN") < src.index("WING_API_TOKEN"), (
-        "WING_API_TOKEN is consulted before NOS_AGENT_WING_TOKEN. The "
-        "operator token is always present on a supervised run, so it would "
-        "always win and the per-agent principal would never be used."
+    assert "getenv('WING_API_TOKEN')" not in src, (
+        "McpWingTool reads WING_API_TOKEN again. On the CLI path that is the "
+        "operator's admin bearer, and every agent write would be signed with "
+        "it; since A4 (2026-12-11) there is no fallback, the tool refuses."
     )
     assert re.search(r"error_log\(\s*\n?\s*'\[mcp-wing\] WARN", src), (
-        "the fallback to the operator token is silent. It is allowed (a "
-        "pre-converge estate has no per-agent secret yet) precisely because "
-        "it announces itself; unannounced it is the original defect."
+        "the refusal is silent. Without a token of its own the tool refuses; "
+        "the WARN line is what tells the operator why, not a 401 elsewhere."
     )
 
 
