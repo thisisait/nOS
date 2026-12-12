@@ -422,9 +422,10 @@ iris_local_seed: ""
 # those tools, falling back to tools when refused (seed row iris-speaks-cortex-lang, bench before switching);
 # "hybrid" = the turn's own words pick: an iris_cortex_intents turn plans in cortex-lang, any other uses tools.
 iris_plan: "tools"
-# hybrid's cortex intents (the bench's kinds; measured 2026-10-18/19 cortex beat tools on these four).
+# hybrid's cortex intents. Measured 2026-10-21 (nos-assay decisions/iris-plan-path.md, qwen3.5:9b GGUF): hybrid on
+# chart, top-n and insert-row scored best (164/284); the earlier kpi win reversed, so kpi stays on tools.
 # insert-row sends a WRITE to the planner: the approval card still gates it.
-iris_cortex_intents: [chart, kpi, top-n, insert-row]
+iris_cortex_intents: [chart, top-n, insert-row]
 # The cortex plan's table lines: "lean" = column key:kind; "rich" adds each label and select options.
 # Measured 2026-10-18 (cortex, qwen3.5:9b GGUF, standard): 85 -> 70/283 beside the catalogue rework;
 # A/B with ~/iris-bench-local/ab-catalogue.sh before choosing rich. The face's marks stay rich either way.

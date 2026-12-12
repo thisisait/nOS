@@ -88,8 +88,13 @@ on that prefix still reaches PHP, which keeps writing the record.
 
 ## 6. What stays separate
 
-The face, KEAP and cortex (the pupil retired 2026-11-08). Cortex stays TypeScript, and Wing's PHP cortex
-executor moves to cortex, not to Rust.
+Rozhodnuto 2026-12-11 (operator; rulings 2026-11-18, 2026-11-23). The face, KEAP and cortex (the pupil
+retired 2026-11-08). Cortex stays TypeScript and owns the meaning of cortex-lang: the registry, its `cx1`
+hash and validation. It executes nothing. Execution and permission live in the medulla's thalamus thread,
+in Rust, with no second copy of the registry; `tax:`/`rel:` and their verbs are carried there. A write runs
+only after a person decides it on a card; a program of an agent nobody sits at may only propose, its card
+waits in the approval queue for nOS.app. The stage record follows §4. Wing's PHP executor fades out: it is
+not ported, and it is deleted when its last caller has moved.
 
 ## 7. Never
 
