@@ -112,8 +112,9 @@ fn the_auth_table_is_phps() {
         (&[("Authorization", "Bearer leased")], 200, ""),
         (&[("Authorization", "Bearer read")], 200, ""),
         (&[("authorization", "Bearer write")], 200, ""),
-        (&[("Authorization", "Bearer null")], 200, ""),
-        (&[("Authorization", "Bearer blank")], 200, ""),
+        // An unscoped row grants nothing (operator ruling 2026-12-11 R1(1)), as TokenRepository::permits.
+        (&[("Authorization", "Bearer null")], 403, "Token scope does not permit GET on the ops plane"),
+        (&[("Authorization", "Bearer blank")], 403, "Token scope does not permit GET on the ops plane"),
         (&[("Authorization", "Bearer halt")], 403, "Token scope does not permit GET on the ops plane"),
         (&[("Authorization", "Bearer answer")], 403, "the wing-answer token reaches the inbox answer and nothing else"),
         (&[("Authorization", "Bearer bff")], 401, "face-bff request without a canonical X-Nos-User-Uid"),
