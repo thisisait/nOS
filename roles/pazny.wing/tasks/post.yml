@@ -424,7 +424,12 @@
     or 'Updated' in (_wing_jeff_cloud_token.stdout | default(''))
   no_log: true
 
+# A parked agent holds no active row (roster close 2026-08-26; migration-author lost its token so):
+# inspektor's row is minted only once its agent.yml runner_status is neither parked nor deferred.
 - name: "[pazny.wing] Reconverge API token — inspektor (pentest, on demand)"
+  when: >-
+    (lookup('file', playbook_dir ~ '/files/anatomy/agents/inspektor/agent.yml') | from_yaml).metadata.runner_status
+    not in ['parked', 'deferred']
   ansible.builtin.command:
     argv:
       - "{{ wing_php_cli }}"
