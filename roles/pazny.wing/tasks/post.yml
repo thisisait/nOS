@@ -173,12 +173,11 @@
   ansible.builtin.command:
     cmd: "{{ wing_php_cli }} bin/backfill-event-chain.php --data-dir={{ wing_data_dir }}"
     chdir: "{{ wing_app_dir }}"
-  # A re-keyed chain's anchor needs the key file's tag (A2); without it the script refuses (rc 2),
-  # and that refusal fails here instead of reading as done. Other errors stay best-effort.
+  # A re-keyed chain's anchor needs the key file's tag (A2); without it the script refuses (rc 2). Every
+  # non-zero exit fails here: an anchor that was not recorded never reads as done (review 2026-12-11).
   environment: "{{ {'WING_AUDIT_CHAIN_KEY_FILE': audit_chain_key_file} if (audit_chain_key_apart | default(false) | bool) else {} }}"
   register: _wing_chain_anchor
   changed_when: "'now holds 0' not in (_wing_chain_anchor.stdout | default(''))"
-  failed_when: _wing_chain_anchor.rc == 2
   when: wing_audit_chain_enabled | default(false) | bool
 
 # Populate the /upgrades version matrix (W5-B1): ingest the committed upgrade
