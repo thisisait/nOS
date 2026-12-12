@@ -17,6 +17,9 @@ consumers:   # aud .../organ/wing; dual-accept until wing_delegation_required; n
   - organ: keap                      # aud .../organ/keap; inert until a door renders KEAP_DELEGATION_JWKS
     repo: knowledge-explorer-and-preserver
     code: [server/identity.ts]
+    # B2-DOORS renders three keys together: KEAP_DELEGATION_JWKS (nos_delegation_jwks), KEAP_DELEGATION_AUD
+    # (spiffe://<nos_trust_domain>/organ/keap) and KEAP_DELEGATION_ISS = spiffe://<nos_trust_domain>/organ/bone.
+    # KEAP checks iss only when ISS is set (KEAP 55ed13b), so leaving it out drops that check.
 gates:
   producer: tests/anatomy/test_bone_delegation_mint.py
   wing: tests/anatomy/test_wing_delegation_token.py
@@ -36,7 +39,9 @@ claims:
   sub: "a canonical uid (face-wing.yml §1: a non-empty fixed point of fold)"
   act: {sub: "spiffe://<nos_trust_domain>/door/<face-bff | thalamus | receptor | mcp-tables>"}
   tctx: {groups: "a subset of authentik_default_groups (the identity layer)"}
-  scope: "space-separated <aud>.read | <aud>.write; default <aud>.read"
+  scope: >-
+    space-separated <aud>.read | <aud>.write; default <aud>.read. A door that writes on a person's
+    behalf asks Bone for <aud>.write explicitly; a token minted with the default is read-only.
   txn: "the caller's actor_action_id if given ([A-Za-z0-9._:-]{1,128}), else a uuid4"
   iat: "epoch seconds"
   exp: "iat + 300; never longer, never set by the caller"
