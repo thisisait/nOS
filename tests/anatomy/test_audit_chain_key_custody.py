@@ -6,9 +6,13 @@ audit_chain_key_file (0600). Only the PATH travels. A value in a job env would l
 pulse_jobs.env_json, which listDue hands to the daemon in the clear.
 
 THE CHECK. Templates are rendered with the switch on, never grepped (comments name the key). The path
-goes to Bone (plist and Linux env), Wing (plist and env file) and the audit-chain-verify job, and to no
-other host env or job. The value is in the rendered secrets.yml and in nothing else. A name layer backs
-the renders: `audit_chain_key` is referenced only where it is minted, persisted and written.
+goes to Bone (plist and Linux env), Wing (plist and env file), the audit-chain-verify job, and two converge
+tasks, the retention purge and the enable-anchor backfill; to no other host env, job or task. The value
+is in the rendered secrets.yml and in nothing else. A name layer backs the renders: `audit_chain_key` is
+referenced only where it is minted, persisted and written.
+
+ON DISK (operator ruling 2026-12-11 R1(4)): beside chain.key lie `<key>.pin` (key ids, boundaries) and
+`<key>.retired-*` (old key values a rotation keeps). Both belong with chain.key and ~/.nos/secrets.yml.
 
 CEILING. Every organ runs as one uid: a 0600 file lowers exposure but is not a boundary (nos-user-macos).
 """
@@ -115,6 +119,37 @@ def test_the_path_reaches_bone_wing_and_the_verify_job_only(monkeypatch):
     assert jobs[VERIFY_JOB].get(ENV_NAME) == PATH, jobs[VERIFY_JOB]
     holders = sorted(j for j, env in jobs.items() if ENV_NAME in env or PATH in json.dumps(env))
     assert holders == [VERIFY_JOB], f"jobs that carry the chain key path: {holders}"
+
+
+#: Converge tasks whose `environment:` carries the path (operator ruling 2026-12-11 R1(4)).
+TASK_HOLDERS = {
+    ("tasks/audit-retention.yml", "[Audit retention] Purge wing.db events older than "
+     "{{ wing_audit_retention_days | default(365) }} days"): ENV_NAME,
+    ("roles/pazny.wing/tasks/post.yml", "[pazny.wing] Record audit-chain enable anchor (idempotent)"): ENV_NAME,
+}
+
+
+def _tasks(node):
+    for t in node if isinstance(node, list) else []:
+        if isinstance(t, dict):
+            yield t
+            for k in ("block", "rescue", "always"):
+                yield from _tasks(t.get(k))
+
+
+def test_the_purge_and_the_backfill_hold_the_path_and_no_other_task():
+    files = [REPO / "main.yml", *(REPO / "tasks").rglob("*.yml"), *(REPO / "roles").glob("*/tasks/**/*.yml")]
+    seen = {}
+    for f in files:
+        for t in _tasks(yaml.safe_load(f.read_text(encoding="utf-8"))):
+            env = t.get("environment")
+            # The catalog export (post.yml) hands the path to the verify job only: _catalog_export, above.
+            if env is not None and "audit_chain_key_file" in json.dumps(env) and "discover-pulse-catalog" not in str(t):
+                seen[(str(f.relative_to(REPO)), t.get("name"))] = env
+    assert set(seen) == set(TASK_HOLDERS), f"tasks that carry the chain key path: {sorted(seen)}"
+    for env in seen.values():
+        assert R._render(env, **_ctx(True)) == str({ENV_NAME: PATH}), env
+        assert R._render(env, **_ctx(False)) == "{}", env
 
 
 def test_the_value_is_in_secrets_yml_and_in_no_render(monkeypatch):
