@@ -73,24 +73,6 @@
 	{/if}
 </div>
 
-{* Ruling 2026-12-11 R4: the SERE loops pause lifts here or in nOS.app, never from a terminal. *}
-<div style="padding:24px; border:1px solid var(--border); border-radius:8px; margin-bottom:32px;">
-	{if $loopsPause !== null}
-		<h3 style="margin:0 0 12px; font-size:14px;">SERE loops are PAUSED</h3>
-		<pre style="color:var(--text2); font-size:12px; margin:0 0 16px;">{$loopsPause}</pre>
-		<form method="post" action="/admin/loops-resume" style="display:inline;"
-			onsubmit="return confirm('Resume the SERE loops — agent runs fire on schedule again?');">
-			<input type="hidden" name="_csrf" value="{$csrfToken}">{* SEC-14 CSRF *}
-			<button type="submit" class="btn" style="background:#0a8; color:#fff; padding:12px 24px; font-weight:600; border-radius:6px; border:none; cursor:pointer; font-size:14px;">
-				▶ Resume loops
-			</button>
-		</form>
-	{else}
-		<h3 style="margin:0; font-size:14px;">SERE loops are running</h3>
-		<div style="color:var(--text2); font-size:13px; margin-top:8px;">Pause them with <code>nos loops pause</code>.</div>
-	{/if}
-</div>
-
 {if $recentHalts || $recentResumes}
 	<h3 style="margin-bottom:8px; font-size:14px; color:var(--text2);">Recent halt / resume history</h3>
 	<table class="table" style="width:100%; border-collapse:collapse;">

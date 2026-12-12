@@ -656,42 +656,11 @@ final class PulseRepository
 	 * (test_set_points_resolve_one_path.py); a locked dir is not absent, so the halt write fails loudly. */
 	public static function haltFile(): string
 	{
-		return self::setPoint('NOS_HALT_FILE', 'halt');
-	}
-
-	/** NOS_LOOPS_PAUSED_FILE by the same rule: the loops pause the medulla's loops.paused writes. */
-	public static function loopsPausedFile(): string
-	{
-		return self::setPoint('NOS_LOOPS_PAUSED_FILE', 'loops-paused');
-	}
-
-	private static function setPoint(string $env, string $name): string
-	{
 		// ponytail: fixed though nos_system_home is configurable; upgrade = render the path into /etc/nos.
 		$dir = '/var/lib/nos/settings';
 		$up = dirname($dir);
 		$dir = is_dir($dir) || (is_dir($up) && !is_executable($up)) ? $dir : rtrim((string) getenv('HOME'), '/') . '/.nos';
-		return (string) (getenv($env) ?: $dir . '/' . $name);
-	}
-
-	/** The loops pause as written (since:/reason: lines), or null when the loops run. */
-	public function loopsPause(): ?string
-	{
-		$file = self::loopsPausedFile();
-		return is_file($file) ? (string) @file_get_contents($file) : null;
-	}
-
-	/** Lift the loops pause (ruling 2026-12-11 R4: Wing /admin is a lift door). True when one stood. */
-	public function loopsResume(): bool
-	{
-		$file = self::loopsPausedFile();
-		if (!is_file($file)) {
-			return false;
-		}
-		if (!unlink($file)) {
-			throw new \RuntimeException('could not remove the loops pause file ' . $file);
-		}
-		return true;
+		return (string) (getenv('NOS_HALT_FILE') ?: $dir . '/halt');
 	}
 
 	/** Write the halt (idempotent). Returns how many unpaused jobs it now holds. */

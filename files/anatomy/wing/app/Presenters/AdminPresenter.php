@@ -10,9 +10,9 @@ use App\Model\PulseRepository;
 /**
  * Wing /admin — Tier-1 platform control panel (A12, 2026-05-07).
  *
- * The "big red button" that halts every Pulse cron job in one click + a
- * paired Resume that lifts ONLY emergency halts (preserving operator-set
- * manual pauses), and the lift of the SERE loops pause (ruling 2026-12-11 R4).
+ * Today: a single concern — the "big red button" that halts every
+ * Pulse cron job in one click + a paired Resume that lifts ONLY
+ * emergency halts (preserving operator-set manual pauses).
  *
  * Authorization: super-admin only. The X-Authentik-Groups header
  * (forward-auth) must contain 'nos-providers' (Tier-1 RBAC group per
@@ -45,7 +45,6 @@ final class AdminPresenter extends BasePresenter
 	{
 		$this->template->haltActive  = $this->pulse->isEmergencyHaltActive();
 		$this->template->jobCounts   = $this->pulse->jobStateCounts();
-		$this->template->loopsPause  = $this->pulse->loopsPause();
 		$this->template->recentHalts = $this->events->query(
 			['type' => 'admin_emergency_halt'],
 			10,
@@ -78,19 +77,6 @@ final class AdminPresenter extends BasePresenter
 		$this->postAuditEvent(
 			'admin_emergency_resume',
 			['jobs_unhalted' => $affected, 'operator_username' => $operator],
-		);
-		$this->redirect('Admin:default');
-	}
-
-	/** Lift the loops pause (ruling 2026-12-11 R4): removes the file the medulla's loops.paused writes. */
-	public function actionLoopsResume(): void
-	{
-		$this->requirePostMethod();   // A13.7 — see actionHalt comment.
-		$operator = $this->operatorId();
-		$lifted = $this->pulse->loopsResume();
-		$this->postAuditEvent(
-			'admin_setting_set',
-			['key' => 'loops.paused', 'change' => ['on' => false], 'lifted' => $lifted, 'operator_username' => $operator],
 		);
 		$this->redirect('Admin:default');
 	}

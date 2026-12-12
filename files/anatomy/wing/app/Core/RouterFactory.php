@@ -278,7 +278,6 @@ final class RouterFactory
 		// the catch-all 'admin' so the matcher hits the verb form first.
 		$router->addRoute('admin/halt', 'Admin:halt');
 		$router->addRoute('admin/resume', 'Admin:resume');
-		$router->addRoute('admin/loops-resume', 'Admin:loopsResume');
 		$router->addRoute('admin', 'Admin:default');
 
 		// AgentKit — AIT runtime (Anatomy A14, 2026-05-07).
