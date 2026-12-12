@@ -1,8 +1,9 @@
 """Anatomy CI gate — the count of NULL-scope Wing tokens may only go DOWN.
 
 Ruling 4 (operator, 2026-09-02, docs/doctrine/agentkit.md §6): the grandfathered incumbents
-(`api_tokens.scopes` NULL = unrestricted, kept because closing them at
-introduction would have 403'd the estate) are narrowed one at a time from
+(`api_tokens.scopes` NULL was unrestricted, kept because closing them at
+introduction would have 403'd the estate; since operator ruling 2026-12-11 a
+NULL row grants nothing) are narrowed one at a time from
 MEASURED `agent_tool_use` history, with manual loop runs simulating the night
 before each narrowing sticks. "Later" without a mechanism is never — this gate
 IS the mechanism: a ratchet, the same shape as workflows.md's retro-red ratchet.

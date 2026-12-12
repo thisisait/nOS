@@ -454,7 +454,7 @@ php_only = pytest.mark.skipif(not __import__("shutil").which("php"), reason="php
 
 @php_only
 def test_only_an_explicit_pulse_write_grants_job_registration():
-	"""Executed, not grepped. NULL (= unrestricted on the ops plane) does NOT grant it."""
+	"""Executed, not grepped. NULL (grants nothing since operator ruling 2026-12-11) does NOT grant it."""
 	import json
 	import subprocess
 	cases = [(None, False), ("", False), ("wing.write", False), ("wing.read,wing.write", False),

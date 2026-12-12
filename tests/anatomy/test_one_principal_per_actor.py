@@ -60,7 +60,7 @@ def test_the_uri_is_a_pure_function_of_the_principal():
 
 def test_each_wing_mint_names_its_roster_principal():
     """post.yml passes --principal= on every mint, and it is the roster's principal for that --name.
-    Non-agents read their kind from nos_actors (a literal `door:thalamus` reads as a host to the edge probe)."""
+    Every mint writes a literal kind:name, held here to the roster (the edge probe reads it as a label)."""
     env = {"nos_actors": default_config()["nos_actors"]}
     wrong = []
     for task in yaml.safe_load((REPO / "roles/pazny.wing/tasks/post.yml").read_text(encoding="utf-8")) or []:
