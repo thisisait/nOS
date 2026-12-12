@@ -84,21 +84,6 @@ final class TokenRepository
 
 
 	/**
-	 * Create a new API token. Stores SHA-256 hash, not plaintext.
-	 */
-	public function create(string $token, string $name = 'default', ?string $createdBy = null): void
-	{
-		$hash = hash('sha256', $token);
-
-		$this->db->table('api_tokens')->insert([
-			'token' => $hash,
-			'name' => $name,
-			'created_by' => $createdBy,
-		]);
-	}
-
-
-	/**
 	 * A per-session row for one agent run (A4, 2026-12-11): its scopes and cortex axes are COPIED
 	 * from the agent's active converge row (created_by 'ansible'), so a session is never wider. No
 	 * converge row = null: nothing minted, and the run's Wing tools refuse. Lapsed session rows are
