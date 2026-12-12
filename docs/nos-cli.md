@@ -276,8 +276,9 @@ answers, and removing the file by hand is the same-uid ceiling above, not a proc
 `medulla loops pause` first (serve pauses at any listed decider, the safe direction, as for the halt) and
 writes `~/.nos/loops-paused` itself when the medulla does not. `nos loops resume` exits 65 while a pause
 stands; `medulla loops resume` from a terminal is refused (not a GUI); the pause lifts only from nOS.app
-(Resume loops… in its menu). Ceiling: Wing's `/admin` page has no loops switch yet, so on Linux or over
-SSH a loops pause has no lift door.
+(Resume loops… in its menu) or Wing's `/admin` page (Resume loops, behind SSO; it removes the same file and
+records `admin_setting_set` with key `loops.paused`). So on Linux and over SSH Wing's `/admin` lifts both the
+halt and the loops pause, with the same ceiling: while Wing or Authentik is down nothing lifts either.
 
 **The medulla sets it first** (row medulla-settings, increment 2): `nos` runs
 `~/thalamus/bin/medulla halt` (`NOS_MEDULLA`), which asks the thalamus over
