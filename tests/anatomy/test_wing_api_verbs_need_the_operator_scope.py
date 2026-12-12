@@ -322,9 +322,11 @@ def test_each_operator_verb_refuses_everyone_but_the_operator(tmp_path):
     results = _run(tmp_path, cases)["results"]
     for i, (p, a) in enumerate(verbs):
         row = dict(zip(WHO, results[i * len(WHO):(i + 1) * len(WHO)]))
-        for denied in ("agent", "legacy_null_scope", "bff_user", "bff_admin_old_mint"):
+        for denied in ("agent", "bff_user", "bff_admin_old_mint"):
             assert row[denied]["code"] == 403, f"{p}:{a} as {denied}: {row[denied]}"
             assert "operator decision" in (row[denied]["error"] or ""), f"{p}:{a} as {denied}: {row[denied]}"
+        legacy = row["legacy_null_scope"]  # stops at the scope door (operator ruling 2026-12-11)
+        assert legacy["code"] == 403 and "Token scope does not permit" in (legacy["error"] or ""), f"{p}:{a} as legacy: {legacy}"
         for allowed in ("operator_token", "bff_admin"):
             assert row[allowed]["code"] not in (401, 403), f"{p}:{a} as {allowed} was refused: {row[allowed]}"
 

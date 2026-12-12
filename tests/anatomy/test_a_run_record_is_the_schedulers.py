@@ -51,8 +51,11 @@ def test_only_the_scheduler_records_a_run(tmp_path):
     results = _run(tmp_path)
     for i, (action, _, _) in enumerate(CALLS):
         row = dict(zip(WHO, results[i * len(WHO):(i + 1) * len(WHO)]))
-        for denied in ("agent", "legacy_null_scope", "operator_token"):
+        for denied in ("agent", "operator_token"):
             assert row[denied]["code"] == 403 and "pulse.run" in (row[denied]["error"] or ""), f"{action} as {denied}: {row[denied]}"
+        # An unscoped row stops at the scope door, before pulse.run is asked (operator ruling 2026-12-11).
+        legacy = row["legacy_null_scope"]
+        assert legacy["code"] == 403 and "Token scope does not permit" in (legacy["error"] or ""), f"{action} as legacy: {legacy}"
         for allowed in ("scheduler", "medulla"):
             got = row[allowed]  # createRun wraps the unbuilt repository's Error as its own 500
             reached = got["code"] == "reached" or "before initialization" in (got["error"] or "")
@@ -75,8 +78,10 @@ def test_only_the_scheduler_reads_the_due_feed(tmp_path):
                        capture_output=True, text=True, timeout=120, check=False, cwd=verbs.WING)
     assert r.returncode == 0, r.stdout + r.stderr
     row = dict(zip(WHO, json.loads(r.stdout)["results"]))
-    for denied in ("agent", "legacy_null_scope", "operator_token"):
+    for denied in ("agent", "operator_token"):
         assert row[denied]["code"] == 403 and "pulse.run" in (row[denied]["error"] or ""), f"due as {denied}: {row[denied]}"
+    legacy = row["legacy_null_scope"]  # stops at the scope door (operator ruling 2026-12-11)
+    assert legacy["code"] == 403 and "Token scope does not permit" in (legacy["error"] or ""), f"due as legacy: {legacy}"
     for allowed in ("scheduler", "medulla"):
         got = row[allowed]
         assert got["code"] == "reached" or "before initialization" in (got["error"] or ""), f"due as {allowed}: {got}"
