@@ -53,9 +53,10 @@ pub struct Server {
     /// NOS_TIER2_GROUPS, the same list's tier 2 (managers and above): who may ask for an app.
     pub tier2: Vec<String>,
     /// NOS_DECIDER_EXES: the GUI deciders (ruling 2026-11-11): only they lift a halt, set a setting or
-    /// answer; with cli_deciders they halt and decide a card. Both empty records a card's peer only.
+    /// answer; with cli_deciders they halt, pause the loops and decide a card. Both empty records a card's peer only.
     pub deciders: Vec<PathBuf>,
-    /// NOS_DECIDER_CLI_EXES: the terminal shell and the medulla, which halt and decide a card, nothing else.
+    /// NOS_DECIDER_CLI_EXES: the terminal shell and the medulla, which halt, pause the loops (ruling 2026-12-11 R4)
+    /// and decide a card, nothing else.
     pub cli_deciders: Vec<PathBuf>,
     /// NOS_DECIDER_GUI_ID: the code-signing identifier a GUI decider's process must carry; None judges
     /// the path alone (serve warns at start).

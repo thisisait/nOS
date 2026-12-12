@@ -28,8 +28,9 @@ settings:
       - Wing's due feed (PulseRepository::listDue), which Pulse's daemon and the medulla poll
     says: A job paused by hand. It is not due and does not fire until unpaused; the halt and
       the loops pause hold beside it.
-  # Known breach (operator ruling 2026-11-01): two writers, the medulla and `nos loops pause`
-  # (tools/nos), as the halt has; it closes when `nos loops pause` asks the medulla.
+  # Two writers (operator ruling 2026-11-01): `nos loops pause` asks the medulla first (ruling 2026-12-11
+  # R4) and the shell writes the file only when the medulla does not, the break-glass the halt has.
+  # A CLI decider pauses; only a GUI decider lifts.
   loops.paused:
     scope: estate
     type: sentinel

@@ -341,7 +341,7 @@
 # reaching the Wing or GDPR store through this token would make the caddy a
 # second, unaudited path into them.
 #
-# `jeff-cloud` gets NO such row: executing is local, but the ROWS come back
+# `jeff-cloud` gets no cortex axes (its wing-only row is below): executing is local, but the ROWS come back
 # into the model's context, and for the cloud twin that is estate ontology
 # leaving the machine. One agent holds `exec`, and it is the local one.
 # Gate: tests/anatomy/test_exec_is_spendable.py.
