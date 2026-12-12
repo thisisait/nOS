@@ -134,10 +134,14 @@ def test_jwks_route_and_the_converge_render_serve_one_key(bone):
     assert k["kid"] == hashlib.sha256(raw).hexdigest()[:16]
 
 
-def test_an_empty_leaf_renders_no_jwks():
-    for leaf in ("", " \n"):
+def test_an_empty_leaf_renders_no_jwks(bone, monkeypatch):
+    # A _pw_ leaf is one the password prefix computes (operator ruling 2026-12-11 R2): refused like none.
+    pw = "changeme_pw_delegation_signing"
+    for leaf in ("", " \n", pw):
         r = subprocess.run([sys.executable, str(BONE / "delegation.py")], input=leaf, capture_output=True, text=True)
-        assert r.returncode != 0 and not r.stdout
+        assert r.returncode != 0 and not r.stdout, leaf
+    monkeypatch.setenv("BONE_DELEGATION_SEED", pw)
+    assert bone.get("/api/v1/delegation/jwks").status_code == 503
 
 
 def test_the_converge_passes_the_seed_on_stdin_never_argv():
