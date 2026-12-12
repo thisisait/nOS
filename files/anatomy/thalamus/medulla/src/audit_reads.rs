@@ -1,6 +1,6 @@
 //! Wing's GET /api/v1/audit/verify behind the Caddy seam (read set [audit]): Api\AuditPresenter's cached
 //! verdict from audit_chain_meta. The medulla never holds WING_EVENTS_HMAC_SECRET; the role renders
-//! MEDULLA_AUDIT_CHAIN=on|off from the value Wing gets, and without it the answer is 503, never 'off'.
+//! MEDULLA_AUDIT_CHAIN=on|off from wing_audit_chain_enabled plus a key, and without it the answer is 503, never 'off'.
 use crate::pulse_reads::{auth, err};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
@@ -22,7 +22,7 @@ fn serve(db: &Path, header: &dyn Fn(&str) -> Option<String>) -> rusqlite::Result
     Ok(match std::env::var("MEDULLA_AUDIT_CHAIN").as_deref() {
         Ok("off") => (200, json!({
             "chain": "off", "ok": true, "checked": 0,
-            "note": "WING_EVENTS_HMAC_SECRET not set — tamper-evident chain disabled",
+            "note": "wing_audit_chain_enabled is off or no key is usable — tamper-evident chain disabled",
         })),
         Ok("on") => {
             // AuditChainRepository::verdict(): a row's (string) v, so NULL reads as ''.

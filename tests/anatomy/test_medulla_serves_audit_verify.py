@@ -1,7 +1,8 @@
 """The medulla answers GET /api/v1/audit/verify exactly as Api\\AuditPresenter does (ssot/doctrine/medulla.md §5).
 
 WHY (read set [audit]). The medulla never holds WING_EVENTS_HMAC_SECRET: the role renders a non-secret
-MEDULLA_AUDIT_CHAIN=on|off from the value Wing gets, and without it the medulla says 503, never chain:'off'
+MEDULLA_AUDIT_CHAIN=on|off from wing_audit_chain_enabled plus a key (operator ruling 2026-12-11 R1(4)), and
+without it the medulla says 503, never chain:'off'
 (a stale 'off' would hide a tamper-evident chain). Parity is measured as for the Pulse reads: the real
 presenter and the medulla answer one scratch wing.db per verdict state x every bearer.
 """
@@ -43,9 +44,12 @@ def test_the_caddyfile_moves_only_the_audit_get():
 
 
 def test_the_env_names_the_flag_and_never_the_secret():
-    # AuditChain::chainKey(): getenv() ?: '' — unset, '' and '0' are all chain off.
-    for over, want in (({"wing_events_hmac_secret": SECRET}, "on"), ({"bone_secret": SECRET}, "on"),
-                       ({"wing_events_hmac_secret": ""}, "off"), ({}, "off"), ({"wing_events_hmac_secret": "0"}, "off")):
+    # On = wing_audit_chain_enabled plus a key (R1(4)); AuditChain::chainKey(): unset, '' and '0' are no key.
+    on = {"wing_audit_chain_enabled": True}
+    for over, want in (({**on, "wing_events_hmac_secret": SECRET}, "on"), ({**on, "bone_secret": SECRET}, "on"),
+                       ({**on, "audit_chain_key_apart": True}, "on"), ({"wing_events_hmac_secret": SECRET}, "off"),
+                       ({"wing_events_hmac_secret": SECRET, "wing_audit_chain_enabled": False}, "off"),
+                       ({**on, "wing_events_hmac_secret": ""}, "off"), (on, "off"), ({**on, "wing_events_hmac_secret": "0"}, "off")):
         envfile, plist = m._thalamus_env(medulla_read_routes=["audit"], **over)
         assert f"MEDULLA_AUDIT_CHAIN={want}" in envfile.splitlines() and plist.get("MEDULLA_AUDIT_CHAIN") == want, (over, envfile)
         for text in (envfile, json.dumps(plist)):
@@ -72,9 +76,12 @@ def test_php_and_the_medulla_answer_every_verdict_the_same(tmp_path, monkeypatch
         shutil.copy2(tmp_path / "wing.db", db)
         rows = "".join(f"INSERT OR REPLACE INTO audit_chain_meta (k, v) VALUES ('{k}', '{v}');" for k, v in meta.items())
         subprocess.run(["sqlite3", str(db)], input=rows, text=True, check=True)
-        php_env = {k: v for k, v in os.environ.items() if not k.startswith("WING_EVENTS_HMAC_SECRET")}
+        # A key is always there: only the flag turns the chain on (R1(4)); what other files left in os.environ goes.
+        php_env = {k: v for k, v in os.environ.items()
+                   if not k.startswith(("WING_EVENTS_HMAC_SECRET", "WING_AUDIT_CHAIN_ENABLED", "WING_AUDIT_CHAIN_KEY_FILE"))}
+        php_env["WING_EVENTS_HMAC_SECRET"] = SECRET
         if flag == "on":
-            php_env["WING_EVENTS_HMAC_SECRET"] = SECRET
+            php_env["WING_AUDIT_CHAIN_ENABLED"] = "1"
         r = subprocess.run(["php", "-d", "error_reporting=E_ALL", "-r", _PHP, str(m.AUTOLOAD), str(db), json.dumps(cases)],
                            capture_output=True, text=True, timeout=300, check=False, cwd=m.WING, env=php_env)
         assert r.returncode == 0, (r.stdout + r.stderr)[-4000:]
