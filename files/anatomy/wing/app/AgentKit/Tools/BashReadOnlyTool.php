@@ -32,7 +32,9 @@ use App\AgentKit\LLMClient\ToolSchema;
  *       git      — no `-c`, no `--exec-path`, no `--ssh-command`,
  *                   no `--upload-pack`/`--receive-pack`/`--upload-archive`
  *       sqlite3  — no dot-commands (`.shell`, `.system`, `.read`),
- *                   `-readonly` flag forced
+ *                   `-readonly` flag forced, and run as `sqlite3 -safe`:
+ *                   readfile/writefile/edit/ATTACH/load_extension are
+ *                   refused inside the SQL (review 2026-12-11)
  *
  * The previous claim "the agent cannot pivot from this tool into
  * arbitrary shell" was structurally false (security review finding
@@ -369,6 +371,11 @@ final class BashReadOnlyTool implements ToolInterface
             $globs = array_map(static fn (string $x) => '--glob=!' . $x, self::SEARCH_EXCLUDES);
             return [array_merge(['rg'], array_slice($args, 0, $end), $globs, array_slice($args, $end)), $env];
         }
+        // sqlite3: -safe first. -readonly guards the db, not the file system the SQL reaches:
+        // readfile() read ~/.nos/secrets.yml and writefile() wrote anywhere (review 2026-12-11).
+        if ('sqlite3' === $verb) {  // reversed: test_security_agentkit_a141 takes the first verb test as guardArgs()
+            return [array_merge(['sqlite3', '-safe'], $args), $env];
+        }
         if ($verb !== 'git') {
             return [array_merge([$verb], $args), $env];
         }
@@ -641,6 +648,9 @@ final class BashReadOnlyTool implements ToolInterface
                 // A14.2: block zip alias for the same reason.
                 if ($a === '-zip' || $a === '--zip') {
                     return "sqlite3: arg #{$i} is -zip (zip subsystem disabled; A14.2)";
+                }
+                if ($a === '-unsafe-testing' || $a === '--unsafe-testing') {
+                    return "sqlite3: arg #{$i} is -unsafe-testing (safe mode is forced)";
                 }
                 if ($a === '-readonly' || $a === '--readonly') {
                     $hasReadonly = true;

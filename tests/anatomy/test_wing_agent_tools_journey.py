@@ -21,6 +21,7 @@ import os
 import pathlib
 import re
 import shutil
+import sqlite3
 import subprocess
 import textwrap
 from pathlib import Path
@@ -237,6 +238,10 @@ def results(tmp_path_factory):
     git("-c", "user.email=t@t", "-c", "user.name=t", "add", "README")
     git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
     marker = tmp / "pwned"
+    con = sqlite3.connect(repo / "t.db")  # a db the agent may read
+    con.execute("CREATE TABLE t (a)")
+    con.commit()
+    con.close()
     # A repo-local fsmonitor, as a mounted or cloned repo can carry: git status must not run it.
     git("config", "core.fsmonitor", f"touch {marker}")
     (repo / "secret-link").symlink_to(home / ".nos/secrets.yml")
@@ -277,6 +282,13 @@ def results(tmp_path_factory):
         "rg_clustered_glob": {"verb": "rg", "args": ["-ig", "*.yml", "--no-ignore", "token", "."]},
         "git_grep_prefix": {"verb": "git", "args": ["grep", "--untracked", "--no-exc", "token"]},
         "grep_include_prefix": {"verb": "grep", "args": ["-r", "--inc=*.yml", "token", "."]},
+        # Review 2026-12-11: sqlite3's SQL reads files (readfile, ATTACH) and writes them (writefile, edit).
+        "sqlite_select": {"verb": "sqlite3", "args": ["-readonly", "t.db", "SELECT 41 + 1"]},
+        "sqlite_readfile": {"verb": "sqlite3", "args": ["-readonly", "t.db",
+                                                        f"SELECT readfile('{home / '.nos/secrets.yml'}')"]},
+        "sqlite_attach": {"verb": "sqlite3", "args": ["-readonly", "t.db",
+                                                      f"ATTACH '{home / '.nos/secrets.yml'}' AS s"]},
+        "sqlite_writefile": {"verb": "sqlite3", "args": ["-readonly", "t.db", f"SELECT writefile('{tmp}/written3', 'x')"]},
     }
     (tmp / "cases.json").write_text(json.dumps(cases))
     (tmp / "h.php").write_text(READ_TOOL_HARNESS)
@@ -296,15 +308,15 @@ def test_git_cannot_write_its_config_or_run_an_fsmonitor(results):
 
 def test_no_verb_writes_a_file_or_runs_a_program(results):
     out = results["out"]
-    for case in ("diff_output", "rg_pre", "tree_out"):
+    for case in ("diff_output", "rg_pre", "tree_out", "sqlite_writefile"):
         assert out[case]["error"], (case, out[case])
-    assert not (results["tmp"] / "written").exists() and not (results["tmp"] / "written2").exists()
+    assert not any((results["tmp"] / f).exists() for f in ("written", "written2", "written3"))
     assert not results["marker"].exists()
 
 
 def test_the_estate_secrets_are_not_readable(results):
     out = results["out"]
-    for case in ("cat_secrets", "cat_secrets_tilde", "cat_link", "dash_c_secrets"):
+    for case in ("cat_secrets", "cat_secrets_tilde", "cat_link", "dash_c_secrets", "sqlite_readfile", "sqlite_attach"):
         assert out[case]["error"] and "not-a-real-token" not in out[case]["content"], (case, out[case])
     # Review 2026-12-11: refused by name, not merely unread (cat of a missing /etc/nos file is an error too).
     for case in ("cat_launch_agent", "cat_systemd_env", "cat_etc_nos", "cat_estate_config", "cat_estate_credentials",
@@ -325,6 +337,7 @@ def test_reading_the_repo_still_works(results):
     assert not out["cat_readme"]["error"] and "hello" in out["cat_readme"]["content"]
     assert not out["cat_estate_abs"]["error"] and "hello" in out["cat_estate_abs"]["content"]
     assert not out["log_dash_c"]["error"] and "init" in out["log_dash_c"]["content"], out["log_dash_c"]
+    assert not out["sqlite_select"]["error"] and "42" in out["sqlite_select"]["content"], out["sqlite_select"]
 
 
 # ── TOOL LOADS ──────────────────────────────────────────────────────────────
