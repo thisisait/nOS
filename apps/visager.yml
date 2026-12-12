@@ -5,7 +5,8 @@
 # visager.apps.<domain>; who is on the list he writes into credentials.yml himself. Both images are built on this
 # host and pushed nowhere:
 #   visager-web:<version>   the visager repository, `nos/build.sh` (the version is package.json's)
-#   kin:<version>           the genealogy project, `nos/build.sh <version>` there (the same gate as rodina's)
+#   kin:<version>           the genealogy project, `nos/build.sh <version>` there (the same gate as rodina's;
+#                           0.1.14 takes the page and mail texts below from KIN_INTRO/KIN_SENT/KIN_MAIL_*)
 #
 # What the site holds and does: the built editor (the template head ICT-FaceKit, its masks, the product catalogue)
 # and nothing else. A head or a look a visitor opens from her own disk stays in her browser: the editor sends no
@@ -99,7 +100,7 @@ compose:
       cpus: 0.5
 
     visager-kin:
-      image: "kin:0.1.13"
+      image: "kin:0.1.14"
       container_name: visager-kin
       restart: unless-stopped
       expose:
@@ -114,6 +115,12 @@ compose:
         - "KIN_SMTP_USER=$SERVICE_PASSWORD_MAILUSER"
         - "KIN_SMTP_PASSWORD=$SERVICE_PASSWORD_MAIL"
         - "KIN_TITLE=Visager"
+        # The texts for invited makeup artists, not the family's defaults (operator, 2026-12-12). {link} {minutes}
+        # {days} are filled in by kin, \n is a new line.
+        - "KIN_INTRO=Visager je zatím jen pro pozvané. Zadejte e-mail, na který vám přišla pozvánka, a pošleme vám odkaz pro přihlášení."
+        - "KIN_SENT=Pokud je váš e-mail mezi pozvanými, za chvíli vám přijde odkaz. Podívejte se i do spamu."
+        - "KIN_MAIL_SUBJECT=Přihlášení do Visageru"
+        - "KIN_MAIL_TEXT=Dobrý den,\\n\\ntady je odkaz pro přihlášení do Visageru, editoru líčení na 3D hlavě. Platí {minutes} minut a dá se použít jen jednou:\\n\\n{link}\\n\\nPo přihlášení vás Visager na tomto zařízení pozná {days} dní. Pokud jste o odkaz nežádali, zprávu smažte, bez kliknutí se nic nestane.\\n\\nVisager je zatím prototyp. Za každou poznámku budeme rádi, stačí odpovědět na tento e-mail.\\n"
         - "KIN_SESSION_DAYS=30"
         - "KIN_COOKIE=kin_visager"
       volumes:
