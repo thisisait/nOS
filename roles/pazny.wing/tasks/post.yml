@@ -405,6 +405,43 @@
     or 'Updated' in (_wing_proposer_token.stdout | default(''))
   no_log: true
 
+# jeff-cloud (the caddy's cloud mode) and inspektor (pentest, on demand) run through tools/run-agent.sh,
+# which refuses an agent with a Wing tool and no row (operator ruling 2026-12-11 R3). Wing scopes only:
+# jeff-cloud holds no cortex axes (exec stays with the local jeff, above).
+- name: "[pazny.wing] Reconverge API token — jeff-cloud (the cloud caddy)"
+  ansible.builtin.command:
+    argv:
+      - "{{ wing_php_cli }}"
+      - "{{ wing_app_dir }}/bin/provision-token.php"
+      - --db={{ wing_data_dir }}/wing.db
+      - --token={{ jeff_cloud_wing_api_token }}
+      - --name=jeff-cloud
+      - --scopes={{ (lookup('file', playbook_dir ~ '/files/anatomy/agents/jeff-cloud/agent.yml') | from_yaml).audit.capability_scopes | select('match', '^wing[.]') | sort | join(',') }}
+      - --principal=agent:jeff-cloud
+    chdir: "{{ wing_app_dir }}"
+  register: _wing_jeff_cloud_token
+  changed_when: >
+    'Created' in (_wing_jeff_cloud_token.stdout | default(''))
+    or 'Updated' in (_wing_jeff_cloud_token.stdout | default(''))
+  no_log: true
+
+- name: "[pazny.wing] Reconverge API token — inspektor (pentest, on demand)"
+  ansible.builtin.command:
+    argv:
+      - "{{ wing_php_cli }}"
+      - "{{ wing_app_dir }}/bin/provision-token.php"
+      - --db={{ wing_data_dir }}/wing.db
+      - --token={{ inspektor_wing_api_token }}
+      - --name=inspektor
+      - --scopes={{ (lookup('file', playbook_dir ~ '/files/anatomy/agents/inspektor/agent.yml') | from_yaml).audit.capability_scopes | select('match', '^wing[.]') | sort | join(',') }}
+      - --principal=agent:inspektor
+    chdir: "{{ wing_app_dir }}"
+  register: _wing_inspektor_token
+  changed_when: >
+    'Created' in (_wing_inspektor_token.stdout | default(''))
+    or 'Updated' in (_wing_inspektor_token.stdout | default(''))
+  no_log: true
+
 # The face BFF speaks for end users with this row and no other: Wing believes
 # X-Nos-User-* only on a bearer named face-bff, and only on the session actions
 # (files/anatomy/contracts/face-wing.yml, wire). wing.write: it opens sessions.
