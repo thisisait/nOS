@@ -1645,23 +1645,6 @@
         _nos_secret_map: "consumed — see nos_derived_secrets/nos_secret_scheme facts"
       tags: ['always']
 
-    # B2 (files/anatomy/contracts/delegation.yml): the public half of Bone's delegation key, for the
-    # verifiers. Bone's own code derives it from the leaf Bone is given; the leaf rides stdin, never argv.
-    - name: "[Secrets] Derive the delegation JWKS (public half only)"
-      ansible.builtin.command:
-        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/files/anatomy/bone/delegation.py"]
-        stdin: "{{ bone_delegation_seed }}"
-      register: _nos_delegation_jwks
-      changed_when: false
-      check_mode: false
-      no_log: true  # carries a secret (test_a_secret_bearing_task_is_no_log)
-      tags: ['always']
-
-    - name: "[Secrets] Expose nos_delegation_jwks"
-      ansible.builtin.set_fact:
-        nos_delegation_jwks: "{{ _nos_delegation_jwks.stdout | from_json }}"
-      tags: ['always']
-
     # ── nos_extra_identities (the profile builder's People step): refused here,
     # loudly, before a blueprint sees them; then one password per person, a
     # user-scope leaf keyed by name (a dynamic name has no registry row).
@@ -2266,6 +2249,9 @@
         # The audit chain key (A2, ruling 2026-12-11): minted at random, never derived from bone_secret, so
         # the ingest secret cannot re-sign the chain. Written to a file only when audit_chain_key_apart is on.
         audit_chain_key: "{% if '_pw_' in (audit_chain_key | default('')) or (audit_chain_key | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ audit_chain_key }}{% endif %}"
+        # Bone's delegation seed (operator ruling 2026-12-11 R2): minted at random once like the chain key,
+        # never a nos_derived_secrets leaf, so the password prefix cannot compute the signing key.
+        bone_delegation_seed: "{% if '_pw_' in (bone_delegation_seed | default('')) or (bone_delegation_seed | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ bone_delegation_seed }}{% endif %}"
         nos_deploy_hmac_secret: "{% if '_pw_' in (nos_deploy_hmac_secret | default('')) or (nos_deploy_hmac_secret | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ nos_deploy_hmac_secret }}{% endif %}"
         wing_edge_token: "{% if '_pw_' in (wing_edge_token | default('')) or (wing_edge_token | default('') | length) < 32 %}{{ lookup('pipe', 'openssl rand -hex 32') }}{% else %}{{ wing_edge_token }}{% endif %}"
         # REM-144: face_edge_token was the only edge secret NOT in this group, so
@@ -2455,6 +2441,23 @@
       no_log: true  # carries a secret (test_a_secret_bearing_task_is_no_log)
       diff: false
       when: audit_chain_key_apart | bool
+      tags: ['always']
+
+    # B2 (files/anatomy/contracts/delegation.yml): the public half of Bone's delegation key, for the
+    # verifiers. After the mint above (R2); the seed rides stdin, never argv, and a _pw_ one fails here.
+    - name: "[Secrets] Derive the delegation JWKS (public half only)"
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/files/anatomy/bone/delegation.py"]
+        stdin: "{{ bone_delegation_seed }}"
+      register: _nos_delegation_jwks
+      changed_when: false
+      check_mode: false
+      no_log: true  # carries a secret (test_a_secret_bearing_task_is_no_log)
+      tags: ['always']
+
+    - name: "[Secrets] Expose nos_delegation_jwks"
+      ansible.builtin.set_fact:
+        nos_delegation_jwks: "{{ _nos_delegation_jwks.stdout | from_json }}"
       tags: ['always']
 
     # Custody of the scheme + master (row secrets-at-rest, ruled 2026-11-23): copied from the store

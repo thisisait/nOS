@@ -35,10 +35,16 @@ def jwks(leaf: str) -> dict:
     return {"keys": [_key(leaf)[1]]}
 
 
+def usable(leaf: str) -> bool:
+    """A seed minted at random (operator ruling 2026-12-11 R2): never empty, never a _pw_ derivation,
+    which anyone who knows the password prefix can compute."""
+    return bool(leaf) and "_pw_" not in leaf
+
+
 if __name__ == "__main__":
     _leaf = sys.stdin.read().strip()
-    if not _leaf:
-        sys.exit("delegation.py: empty leaf on stdin, no JWKS")  # exit 1: never publish sha256("")
+    if not usable(_leaf):
+        sys.exit("delegation.py: an empty or _pw_-shaped seed on stdin, no JWKS")  # exit 1: never publish it
     print(json.dumps(jwks(_leaf)))
     sys.exit(0)
 
@@ -82,8 +88,8 @@ class TokenIn(BaseModel):
 def _config() -> tuple[str, str, frozenset[str]]:
     leaf, td = os.getenv("BONE_DELEGATION_SEED", "").strip(), os.getenv("NOS_TRUST_DOMAIN", "")
     groups = frozenset(g for g in os.getenv("BONE_DELEGATION_GROUPS", "").split(",") if g)
-    if not (leaf and td and groups):
-        raise HTTPException(503, "delegation not configured (seed, trust domain or groups unset)")
+    if not (usable(leaf) and td and groups):
+        raise HTTPException(503, "delegation not configured (seed unset or _pw_-shaped, trust domain or groups unset)")
     return leaf, td, groups
 
 

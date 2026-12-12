@@ -67,18 +67,21 @@ mint:
     - "a client outside the door table, whatever its scopes -> 403"
     - "a scope beyond the door's -> 403"
     - "sub not canonical, a group outside the declared groups, a scope not <aud>.*, a malformed txn -> 400"
-    - "seed, trust domain or groups unset -> 503"
+    - "seed unset or _pw_-shaped, trust domain or groups unset -> 503"
   reply: '{"token": "<compact JWS>", "token_type": "txntoken+jwt", "expires_in": 300}'
 jwks: "GET /api/v1/delegation/jwks -> {keys: [{kty: OKP, crv: Ed25519, x, kid, alg: EdDSA, use: sig}]}"
 
 # ── 3. The key ───────────────────────────────────────────────────────────────
 key:
-  leaf: "nos_derived_secrets.delegation_signing (files/anatomy/secrets/registry.yml) -> bone_delegation_seed"
+  leaf: >-
+    bone_delegation_seed: openssl rand -hex 32, minted once in main.yml and kept in ~/.nos/secrets.yml
+    (0600), as audit_chain_key is; never a nos_derived_secrets leaf (operator ruling 2026-12-11 R2).
+    A _pw_-shaped or empty leaf is refused: Bone answers 503 and the converge renders no JWKS.
   seed: "sha256(the leaf's UTF-8 bytes) = the 32-byte Ed25519 private seed"
-  custody: "Bone's env only (bone.plist 0600, the systemd env); never argv, never a log"
+  custody: "~/.nos/secrets.yml and Bone's env only (bone.plist 0600, the systemd env); never argv, never a log"
   public: >-
-    The converge runs delegation.py with the leaf on stdin and exposes the result as the
-    nos_delegation_jwks fact on every run (tags: always), for the verifiers to render.
+    The converge runs delegation.py with the leaf on stdin, after the mint, and exposes the result
+    as the nos_delegation_jwks fact on every run (tags: always), for the verifiers to render.
 
 # ── 4. The fixture ───────────────────────────────────────────────────────────
 fixture_notes: >-
@@ -90,8 +93,8 @@ fixture_notes: >-
 
 open:
   - >-
-    Under secret scheme v1 the leaf is <global_password_prefix>_pw_delegation_signing, so
-    whoever knows the prefix can derive the key (ruling 2026-12-11 #12: separation is real
-    under v2). Wing and the medulla believe the token beside the headers; that adds no reach, since
-    a token holds only on its door's bearer, which can send X-Nos-User-* anyway.
-    wing_delegation_required must not be flipped on a v1 estate without an operator decision.
+    The leaf is random (ruling 2026-12-11 R2), so the password prefix no longer computes the key,
+    under scheme v1 or v2. Verification switches on only with that minted seed and B2-DOORS (a door
+    that sends Txn-Token); wing_delegation_required stays false until both are live. Wing and the
+    medulla believe the token beside the headers; that adds no reach, since a token holds only on
+    its door's bearer, which can send X-Nos-User-* anyway.
