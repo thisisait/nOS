@@ -20,10 +20,10 @@ _Standalone step: export the three `GDPR_*` env vars and re-run `tools/gdpr-dpa-
 
 ## Summary
 
-- **Processing activities:** 127 (100 core services, 5 manifest apps)
-- **Legal basis (Art. 6(1)):** contract (11), legal_obligation (1), legitimate_interests (114), public_task (1)
-- **Transfers outside the EU:** 14 activities
-- **Activities engaging a third-party processor:** 19
+- **Processing activities:** 128 (100 core services, 6 manifest apps)
+- **Legal basis (Art. 6(1)):** contract (11), legal_obligation (1), legitimate_interests (115), public_task (1)
+- **Transfers outside the EU:** 15 activities
+- **Activities engaging a third-party processor:** 20
 
 ## Transfers & processors (audit-sensitive subset)
 
@@ -31,6 +31,7 @@ _Standalone step: export the three `GDPR_*` env vars and re-run `tools/gdpr-dpa-
 |---|---|---|
 | Chronos (`app_chronos`) | **Yes** | — |
 | Rodina (`app_rodina`) | **Yes** | `Google (Gmail SMTP): sends the login links` |
+| Visager (`app_visager`) | **Yes** | `Google (Gmail SMTP): sends the login links` |
 | conductor (`agent_conductor`) | **Yes** | **MiniMax** (unverified — international endpoint api.minimax.io; entity and seat not established) — LLM inference via the Anthropic-compatible endpoint (SDK adapter, tool loop driven by AgentKit). The bound backend for this ceremony. · safeguard: None established. Recorded as UNVERIFIED rather than asserted; the binding gate refuses a backend this record does not name, so this entry is what permits the routing and must not be written as a claim it cannot support.; **Anthropic, PBC** (US) — LLM inference when this ceremony is driven on the claude-CLI path rather than the bound backend (--print) · safeguard: None claimed. Assess SCCs / Art. 46 before this is relied on.; **on-device (operator's own hardware)** (CZ — this host) — FALLBACK LLM inference on this host via ollama's OpenAI-compatible surface on loopback (model.fallback_backend), served only when the primary fails. No third party sees the prompt. · safeguard: Not applicable. No transfer occurs. |
 | curator (`agent_curator`) | **Yes** | **MiniMax** (unverified — international endpoint api.minimax.io; entity and seat not established) — LLM inference via the Anthropic-compatible endpoint (SDK adapter, tool loop driven by AgentKit). The bound backend for this ceremony. · safeguard: None established. Recorded as UNVERIFIED rather than asserted; the binding gate refuses a backend this record does not name, so this entry is what permits the routing and must not be written as a claim it cannot support.; **Anthropic, PBC** (US) — LLM inference when this ceremony is driven on the claude-CLI path rather than the bound backend (--print) · safeguard: None claimed. Assess SCCs / Art. 46 before this is relied on.; **on-device (operator's own hardware)** (CZ — this host) — FALLBACK LLM inference on this host via ollama's OpenAI-compatible surface on loopback (model.fallback_backend), served only when the primary fails. No third party sees the prompt. · safeguard: Not applicable. No transfer occurs. |
 | invoice-extract (`agent_invoice-extract`) | No | **on-device (operator's own hardware)** (CZ — this host) — LLM inference on this host via ollama's OpenAI-compatible surface on loopback, constrained to the ISDOC record schema. No third party. · safeguard: Not applicable. No transfer occurs. |
@@ -796,6 +797,28 @@ third-party user data — the operator is the only data subject.
 - **Recipients / processors:** —
 - **Transfers outside EU:** No
 - **Retention:** indefinite (lifecycle-managed; deletion via DSAR)
+- **Storage:** 'apps' compose stack on host (Docker volumes)
+- **Security measures:** platform baseline (see above)
+
+#### Visager — `app_visager`
+- **Purpose:** A prototype of a makeup editor shared with people the operator invites (makeup artists who try it). It shows
+a template head and ten demo heads drawn by code (no real person), and two heads of real people from the research
+dataset Ava-256 (Meta, CC BY-NC 4.0: fitted and colour-corrected, credited on the page), makeup from a catalogue of products with the makers' declared colours, and
+a shopping list. A head or a look a visitor opens from her own disk stays in her browser; the site takes no
+upload. Access is limited to a list of invited e-mail addresses: a listed person asks for a one-time login
+link, mailed through the operator's Gmail account (Google, USA), and then holds a signed session for 30 days.
+The gate stores only link ids and a mail counter (rows older than a day are deleted at the next link request);
+its log keeps a short unsalted hash of the address (pseudonymous), never the address or a token, and the
+site's nginx keeps no access log. The estate's edge (Traefik) logs every request to Loki for 31 days: the
+visitor's IP address and the path with its query, and the query of a login link holds a signed token that
+carries the e-mail address in readable base64. It is a declared exception to the estate's SSO rule: the
+invited people are not estate users.
+- **Legal basis (Art. 6):** `legitimate_interests`
+- **Data subjects:** `end_users`
+- **Data categories:** `email`; `ip_address`
+- **Recipients / processors:** `Google (Gmail SMTP): sends the login links`
+- **Transfers outside EU:** **Yes**
+- **Retention:** 31 days
 - **Storage:** 'apps' compose stack on host (Docker volumes)
 - **Security measures:** platform baseline (see above)
 
