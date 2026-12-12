@@ -267,6 +267,18 @@ lifts only from nOS.app (Resume… in its menu) or Wing's `/admin` page. A conve
 removes the halt, so the lift itself still needs one of those two doors. Ceiling: same-uid code can still `rm` the file, or
 POST Wing's `/api/v1/admin/resume` with the `wing_halt_token` from `~/.nos/secrets.yml`.
 
+**On Linux and over SSH the lift door is Wing's `/admin` page, behind SSO** (operator ruling 2026-12-11 R4).
+Linux has no nOS.app and both decider lists are empty there, and an SSH session cannot reach the Mac's GUI.
+Ceiling: while Wing or Authentik is down on such a host, nothing lifts the halt; it stands until `/admin`
+answers, and removing the file by hand is the same-uid ceiling above, not a procedure.
+
+**The loops pause goes the same way** (ruling R4). `nos loops pause [--reason "…"]` asks
+`medulla loops pause` first (serve pauses at any listed decider, the safe direction, as for the halt) and
+writes `~/.nos/loops-paused` itself when the medulla does not. `nos loops resume` exits 65 while a pause
+stands; `medulla loops resume` from a terminal is refused (not a GUI); the pause lifts only from nOS.app
+(Resume loops… in its menu). Ceiling: Wing's `/admin` page has no loops switch yet, so on Linux or over
+SSH a loops pause has no lift door.
+
 **The medulla sets it first** (row medulla-settings, increment 2): `nos` runs
 `~/thalamus/bin/medulla halt` (`NOS_MEDULLA`), which asks the thalamus over
 its socket. Serve sets the file only for a tier-1 person at a listed decider

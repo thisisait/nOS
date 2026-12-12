@@ -2002,12 +2002,13 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
         send(out, &ToShell::State(EstateState { act: Some(act), ..crate::state::read() }));
     }
 
-    /// Who sets a set-point over the socket (ruling 2026-11-11): a tier-1 person; `halt` at any listed
-    /// decider (CLI or GUI), lift_halt, setting and answer at a GUI decider only. An empty list admits
-    /// nobody (no record-only mode), and Linux none (decider_refusal).
+    /// Who sets a set-point over the socket (ruling 2026-11-11): a tier-1 person; `halt` and a loops pause
+    /// (the safe direction, ruling 2026-12-11 R4) at any listed decider (CLI or GUI), lift_halt, every other
+    /// setting and answer at a GUI decider only. An empty list admits nobody (no record-only mode), and
+    /// Linux none (decider_refusal).
     fn setter_refusal(&self, who: &Person, peer: &Value, verb: &str, what: &str) -> Option<String> {
         let any = self.any_decider();
-        let gui = verb != "halt";
+        let gui = !matches!(verb, "halt" | "loops_pause");
         if !self.is_tier1(who) {
             Some(format!("{} is not tier 1, so {what} is not theirs to set", who.username))
         } else if (if gui { &self.deciders } else { &any }).is_empty() {
@@ -2027,7 +2028,8 @@ mark your pick as suggested; never for yes or no on a write: that is propose_row
     /// setting (row medulla-settings, increment 3): as the halt — the decider check, the store written
     /// (settings.rs, the genome's key only), then Wing sent the change; the answer is the new state.
     fn set_setting(&self, who: &Person, out: &mut dyn Write, peer: &Value, key: &str, change: &Value) {
-        let set = match self.setter_refusal(who, peer, "setting", key) {
+        let verb = if key == "loops.paused" && !change.is_null() { "loops_pause" } else { "setting" };
+        let set = match self.setter_refusal(who, peer, verb, key) {
             Some(why) => Err(why),
             None => crate::settings::set(&self.repo, key, change, &who.username),
         };

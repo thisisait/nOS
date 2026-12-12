@@ -5,7 +5,7 @@
 #   nos [-y] [--remove=none|data|deep|all] [--confirm] [--leave]
 #       [--print-cmd] [-h|--help] [--version] [ansible-args...]
 #   nos dtt <capture|seed|status|update|verify|extract|export|import> [args]   (DataTables ops)
-#   nos loops <pause|resume|status> [--reason "..."]   (live SERE-loop pause)
+#   nos loops <pause|status> [--reason "..."]   (live SERE-loop pause; it lifts only from nOS.app)
 #   nos halt [--status]   (emergency halt of every Pulse job; it lifts only from nOS.app)
 #   nos push [git push args]   (tools/nos-push: mirror sync + pre-push score)
 #   nos stacks|cc|ci|smoke [args]   (tools/nos-stacks.sh, nos-cc.sh, ci-local.sh, nos-smoke.py)
@@ -297,8 +297,10 @@ _nos_sp_reach() {  # <var> <who> — refuse when the rule would pick a dir we ca
 # ── `nos loops <pause|resume|status>` — live SERE-loop pause switch ───────────
 # Pause the AGENT RUNTIME at its single chokepoint (agent-run-lock.sh) so the
 # operator can hold the loops before a converge — instead of hand-unloading the
-# resident model — and resume after. The sentinel is a RUNTIME file (set-points
-# above), so this toggles LIVE with no converge.
+# resident model. The sentinel is a RUNTIME file (set-points above), so this
+# toggles LIVE with no converge. Like `nos halt` (operator ruling 2026-12-11 R4):
+# the medulla pauses first, the shell writes the file when it does not, and no
+# terminal verb lifts it — only nOS.app (Resume loops… in its menu) does.
 _loops_audit() {   # <event_type> <reason> — best-effort Bone audit event, never blocks
   local etype="$1" reason="${2:-}"
   local t; for t in jq openssl curl; do command -v "$t" >/dev/null 2>&1 || return 0; done
@@ -363,7 +365,7 @@ if [ "${1:-}" = "loops" ]; then
   shift
   _lp="${NOS_LOOPS_PAUSED_FILE:-$_nos_sp/loops-paused}"
   sub="${1:-status}"; [ $# -gt 0 ] && shift
-  case "$sub" in pause|resume|status) _nos_sp_reach NOS_LOOPS_PAUSED_FILE "nos loops $sub" ;; esac
+  case "$sub" in resume|status) _nos_sp_reach NOS_LOOPS_PAUSED_FILE "nos loops $sub" ;; esac
   case "$sub" in
     pause)
       reason=""
@@ -374,20 +376,32 @@ if [ "${1:-}" = "loops" ]; then
           *) echo "nos loops pause: unknown arg '$1' (only --reason)" >&2; exit 64 ;;
         esac
       done
+      _med="${NOS_MEDULLA:-$HOME/thalamus/bin/medulla}"
+      if [ -x "$_med" ]; then
+        rc=0; "$_med" loops pause ${reason:+--reason "$reason"} || rc=$?
+        case "$rc" in
+          0) echo "nos loops pause: set by the medulla; Wing recorded the act"; exit 0 ;;
+          3) echo "nos loops pause: set by the medulla; the act is NOT recorded" >&2; exit 0 ;;
+          *) echo "nos loops pause: the medulla did not set it (exit $rc) — the shell writes the file itself" >&2 ;;
+        esac
+      else
+        echo "nos loops pause: no medulla at $_med — the shell writes the file itself" >&2
+      fi
+      _nos_sp_reach NOS_LOOPS_PAUSED_FILE "nos loops pause"
       mkdir -p "$(dirname "$_lp")"
       { printf 'since: %s\n' "$(date -u +%FT%TZ)"
         [ -n "$reason" ] && printf 'reason: %s\n' "$reason"; } > "$_lp"
       echo "loops PAUSED for maintenance — agent runs (Pulse agents + vuln scan) will skip."
       echo "  sentinel: $_lp"
       [ -n "$reason" ] && echo "  reason:   $reason"
-      echo "  resume with: nos loops resume"
+      echo "  it lifts only from nOS.app (Resume loops… in its menu)"
       _loops_audit "loops_paused" "$reason" || true
       exit 0 ;;
     resume)
       if [ -f "$_lp" ]; then
-        rm -f "$_lp"
-        echo "loops RESUMED — agent runs fire on schedule again."
-        _loops_audit "loops_resumed" "" || true
+        echo "nos loops resume: refused — a loops pause lifts only from nOS.app (Resume loops… in its menu)." >&2
+        echo "  Wing's /admin page has no loops switch yet; on Linux or over SSH see docs/nos-cli.md (ceiling)." >&2
+        exit 65
       else
         echo "loops were not paused (no sentinel at $_lp)."
       fi
@@ -402,9 +416,9 @@ if [ "${1:-}" = "loops" ]; then
       exit 0 ;;
     -h|--help)
       cat >&2 <<'LOOPS'
-nos loops <pause|resume|status> — pause/resume the SERE agent loops (live, no converge)
-  pause [--reason "..."]  write the runtime sentinel; agent runs skip as an intentional hold
-  resume                  remove the sentinel; runs fire again
+nos loops <pause|status> — pause the SERE agent loops (live, no converge)
+  pause [--reason "..."]  the medulla sets the sentinel (else the shell writes it); agent runs skip as a hold
+  resume                  refused (exit 65): the pause lifts only from nOS.app (Resume loops…)
   status                  paused/running + reason + since (default)
 LOOPS
       exit 0 ;;

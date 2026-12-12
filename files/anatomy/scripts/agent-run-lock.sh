@@ -117,7 +117,7 @@ nos_agent_lock_acquire() {
     # runtime file, so pause/resume needs no converge.
     if [[ -f "$NOS_LOOPS_PAUSED_FILE" ]]; then
         echo "PAUSED: SERE loops are paused for maintenance ($NOS_LOOPS_PAUSED_FILE) —" \
-             "${kind}:${label} skipped. Resume with: nos loops resume" >&2
+             "${kind}:${label} skipped. It lifts from nOS.app (Resume loops…)" >&2
         return 3
     fi
 

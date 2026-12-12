@@ -37,6 +37,7 @@ fn main() -> ExitCode {
         (_, Some("resume")) => halt(&args[1..], false),
         (_, Some("pause")) => pause(&args[1..], true),
         (_, Some("unpause")) => pause(&args[1..], false),
+        (_, Some("loops")) => loops(&args[1..]),
         (_, Some("questions")) => questions(&args[1..]),
         (_, Some("answer")) => answer(&args[1..]),
         (_, Some("intents")) => intents::cli(&args[1..]),
@@ -49,7 +50,7 @@ fn main() -> ExitCode {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: medulla thalamus [serve --data-dir <dir>] | medulla wing serve --db <wing.db> --port <n> | medulla wing ingest pentest --db <wing.db> --json <pentest-journal.json> | medulla pulse plan --db <wing.db> | medulla state [--json] | medulla halt [--reason <text>] | medulla resume | medulla pause <job> [--reason <text>] | medulla unpause <job> | medulla questions [--agent <name>] | medulla answer <uuid> <answer> | medulla intents tick | medulla --version");
+    eprintln!("usage: medulla thalamus [serve --data-dir <dir>] | medulla wing serve --db <wing.db> --port <n> | medulla wing ingest pentest --db <wing.db> --json <pentest-journal.json> | medulla pulse plan --db <wing.db> | medulla state [--json] | medulla halt [--reason <text>] | medulla resume | medulla pause <job> [--reason <text>] | medulla unpause <job> | medulla loops pause [--reason <text>] | medulla loops resume | medulla questions [--agent <name>] | medulla answer <uuid> <answer> | medulla intents tick | medulla --version");
     ExitCode::from(2)
 }
 
@@ -105,6 +106,19 @@ fn pause(args: &[String], on: bool) -> ExitCode {
     };
     let value = serde_json::json!({ args[0].as_str(): entry });
     ask(if on { "pause" } else { "unpause" }, &nos_contract::wire::ToThalamus::Setting { key: "pulse.paused".into(), value })
+}
+
+/// `medulla loops pause [--reason …]` / `medulla loops resume`: the socket's setting loops.paused. Serve
+/// pauses at any listed decider, the safe direction as the halt, and lifts only at a GUI decider (ruling
+/// 2026-12-11 R4). Exits as halt's do.
+fn loops(args: &[String]) -> ExitCode {
+    let value = match args {
+        [v] if v == "pause" => serde_json::json!({}),
+        [v, f, r] if v == "pause" && f == "--reason" => serde_json::json!({"reason": r}),
+        [v] if v == "resume" => serde_json::Value::Null,
+        _ => return usage(),
+    };
+    ask(&format!("loops {}", args[0]), &nos_contract::wire::ToThalamus::Setting { key: "loops.paused".into(), value })
 }
 
 /// `medulla questions [--agent …]`: the socket's questions, tier 1 only; nothing written.

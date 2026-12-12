@@ -154,3 +154,39 @@ fn a_decider_pauses_the_loops_and_nos_reads_it_as_paused() {
     }
     assert_eq!(seen.lock().unwrap().len(), 3);
 }
+
+/// Ruling 2026-12-11 R4: the loops pause goes through the medulla like the halt. A CLI decider (the medulla
+/// from a terminal) pauses, the safe direction; its resume is refused as not a GUI, the file kept, unseen by Wing.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_cli_pauses_the_loops_but_does_not_resume_them() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let port = wing(seen.clone());
+    let cli = std::fs::canonicalize(env!("CARGO_BIN_EXE_medulla")).unwrap();
+    let home = PathBuf::from(format!("/tmp/md-lp-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join(".nos")).unwrap();
+    let me = thalamus::serve::login(unsafe { libc::getuid() }).unwrap();
+    std::fs::write(home.join(".nos/identity-map.yml"),
+        serde_json::json!({"logins": {&me: {"username": "alice", "groups": ["nos-admins"]}}}).to_string()).unwrap();
+    std::fs::write(home.join(".nos/secrets.yml"), format!("wing_halt_token: \"{}\"\n", "h".repeat(64))).unwrap();
+    let _served = Served(env(&mut Command::new(&cli), &home, port)
+        .args(["thalamus", "serve", "--data-dir"]).arg(home.join("data"))
+        .env("KEAP_PROXY_SHARED_SECRET", "s").env("NOS_TIER1_GROUPS", "nos-admins")
+        .env("NOS_DECIDER_EXES", "/Applications/nOS.app/Contents/MacOS/nOS").env("NOS_DECIDER_CLI_EXES", &cli)
+        .env("NOS_DECIDER_GUI_ID", "eu.thisisait.nos.app")
+        .stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap(), home.clone());
+    for _ in 0..200 {
+        if home.join(".nos/thalamus.sock").exists() { break }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let run = |args: &[&str]| env(&mut Command::new(&cli), &home, port).args(args).output().unwrap();
+    let o = run(&["loops", "pause", "--reason", "drill"]);
+    assert!(o.status.success(), "the CLI did not pause: {}", said(&o));
+    let text = std::fs::read_to_string(home.join("loops-paused")).unwrap();
+    assert!(text.ends_with("reason: drill\n"), "{text}");
+    let o = run(&["loops", "resume"]);
+    assert!(o.status.code() == Some(1) && said(&o).contains("not a GUI"), "the CLI resumed: {}", said(&o));
+    assert_eq!(std::fs::read_to_string(home.join("loops-paused")).unwrap(), text, "a refused resume touched the pause");
+    assert_eq!(seen.lock().unwrap().len(), 1, "only the pause reaches Wing: {:?}", seen.lock().unwrap());
+}
