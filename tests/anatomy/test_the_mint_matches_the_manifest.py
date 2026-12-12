@@ -98,7 +98,9 @@ def test_the_token_axis_is_declared_exactly_once() -> None:
 def test_the_live_row_matches_what_the_task_mints() -> None:
     conn = sqlite3.connect(f"file:{WING_DB}?mode=ro&immutable=1", uri=True)
     try:
-        rows = dict(conn.execute("SELECT name, COALESCE(scopes,\'\') FROM api_tokens").fetchall())
+        # The converge's rows only: a session row (created_by 'session:<uuid>') is never wider, often narrower.
+        rows = dict(conn.execute(
+            "SELECT name, COALESCE(scopes,'') FROM api_tokens WHERE created_by = 'ansible'").fetchall())
     finally:
         conn.close()
     m = minted()
