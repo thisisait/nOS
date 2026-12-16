@@ -63,7 +63,10 @@
     version: "{{ nvm_git_version | default('v0.41.0') }}"
     depth: 1
     # update: false kept a clone at its first tag forever; fetch only when it is not the pin.
+    # force on that move only: a tracked nvm file changed in place (the CI runner's preinstalled ~/.nvm)
+    # refused the v0.42.0 checkout; installed Node versions and aliases are untracked and stay.
     update: "{{ ('v' ~ (_nvm_have.stdout | default('') | trim)) != (nvm_git_version | default('v0.41.0')) }}"
+    force: "{{ ('v' ~ (_nvm_have.stdout | default('') | trim)) != (nvm_git_version | default('v0.41.0')) }}"
   register: _nvm_clone
   # A GitHub 429 is a cooldown, not a blip (roles/pazny.hermes/tasks/main.yml).
   until: _nvm_clone is succeeded
