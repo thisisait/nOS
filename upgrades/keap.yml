@@ -5,10 +5,12 @@ docs_url: "https://github.com/thisisait/nos-keap"
 maintainers: ["pazny"]
 notes: |
   KEAP is built from source (roles/pazny.keap: clone at keap_repo_ref, image
-  nos/keap:<version>-<sha8>), so no step pulls an image: the build step checks
-  the tag out in ~/keap/src, builds under the tag the role computes and points
-  the override at it. The converge that follows computes the same tag and
-  rebuilds nothing.
+  nos/keap:<version>-<sha8>), so no step pulls an image: the hop builds the tag
+  from a git archive while the old KEAP still runs, then checks it out in
+  ~/keap/src and points the override at the tag the role computes. The converge
+  that follows computes the same tag and rebuilds nothing.
+  The engine rolls back only on a POST failure, so apply holds local file edits
+  only; every start and the VACUUM sit in post.
   RUN THE HOP BEFORE THE CONVERGE THAT CARRIES THE NEW PIN:
     nos --tags upgrade -e upgrade_service=keap
   A converge first bumps without the backup and the VACUUM, and the hop no
@@ -35,11 +37,21 @@ recipes:
       estimated_sec: 900
       affected_services: [keap]
       reason: >-
-        KEAP is stopped from the cold backup until the new build is healthy
-        (build, VACUUM, vector index rebuild on boot). Its readers (face, Iris,
+        KEAP is stopped from the cold backup until the new build is healthy,
+        and again for the VACUUM (vector index rebuild on boot). Its readers (face, Iris,
         Pulse jobs, agents) get connection errors meanwhile; no other container
         restarts.
     pre:
+      # Network work first, while the old KEAP still serves: a failed fetch or build stops nothing.
+      - id: fetch_and_build
+        type: exec.shell
+        allow_shell: true
+        command: |
+          set -eu
+          src="$HOME/keap/src"
+          git -C "$src" fetch --depth 1 origin tag "v{{ recipe.to }}"
+          tag="{{ recipe.to }}-$(git -C "$src" rev-parse --short=8 "v{{ recipe.to }}^{commit}")"
+          git -C "$src" archive "v{{ recipe.to }}" | docker build -q -t "nos/keap:$tag" -
       - id: stop_for_cold_copy
         type: compose.restart_service
         stack: iiab
@@ -50,23 +62,40 @@ recipes:
         src: "{{ keap_data_dir }}"
         label: "pre-{{ upgrade_id }}"
     apply:
-      - id: build_from_tag
+      - id: point_at_tag
         type: exec.shell
         allow_shell: true
         command: |
           set -eu
           src="$HOME/keap/src"; ov="$HOME/stacks/iiab/overrides/keap.yml"
-          git -C "$src" fetch --depth 1 origin tag "v{{ recipe.to }}"
           git -C "$src" checkout -q "v{{ recipe.to }}"
           tag="{{ recipe.to }}-$(git -C "$src" rev-parse --short=8 HEAD)"
-          docker build -q -t "nos/keap:$tag" "$src"
           sed -i.bak -E "s#^([[:space:]]*image:[[:space:]]*nos/keap):.*#\1:$tag#" "$ov" && rm -f "$ov.bak"
           grep -q "nos/keap:$tag" "$ov"
+    post:
+      - id: start_new
+        type: compose.restart_service
+        stack: iiab
+        service: keap
+        action: up
+        wait: true
+      - id: wait_health
+        type: http.wait
+        url: "http://127.0.0.1:{{ keap_port | default(8091) }}/api/health"
+        expect_status: 200
+        timeout_sec: 600
+        interval_sec: 5
+      - id: stop_for_vacuum
+        type: compose.restart_service
+        stack: iiab
+        service: keap
+        action: stop
       - id: vacuum
         type: exec.shell
         allow_shell: true
         command: |
           set -eu
+          test -s "{{ keap_data_dir }}/keap.db"
           tag="{{ recipe.to }}-$(git -C "$HOME/keap/src" rev-parse --short=8 HEAD)"
           docker run --rm --entrypoint node -w /app -v "{{ keap_data_dir }}:/data" "nos/keap:$tag" -e '
             const D = require("libsql"); const d = new D("/data/keap.db");
@@ -78,14 +107,13 @@ recipes:
             const free = one("freelist_count"); const ok = d.prepare("PRAGMA integrity_check").get().integrity_check;
             console.log("keap.db VACUUM: pages " + before + " -> " + one("page_count") + ", freelist " + free + ", integrity " + ok);
             d.close(); process.exit(free === 0 && ok === "ok" ? 0 : 1);'
-      - id: start_keap
+      - id: start_after_vacuum
         type: compose.restart_service
         stack: iiab
         service: keap
         action: up
         wait: true
-    post:
-      - id: wait_health
+      - id: wait_health_after_vacuum
         type: http.wait
         url: "http://127.0.0.1:{{ keap_port | default(8091) }}/api/health"
         expect_status: 200
@@ -110,7 +138,7 @@ recipes:
           set -eu
           src="$HOME/keap/src"; ov="$HOME/stacks/iiab/overrides/keap.yml"
           ver="{{ recipe.from_version_resolved }}"
-          git -C "$src" fetch --depth 1 origin tag "v${ver%%-*}"
+          git -C "$src" fetch --depth 1 origin tag "v${ver%%-*}" || true   # the old tag is usually still local
           git -C "$src" checkout -q "v${ver%%-*}"
           sed -i.bak -E "s#^([[:space:]]*image:[[:space:]]*nos/keap):.*#\1:$ver#" "$ov" && rm -f "$ov.bak"
       - id: rollback_start
