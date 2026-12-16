@@ -1,0 +1,121 @@
+---
+service: keap
+allow_shell: true   # checkout + build from source and the VACUUM run as exec.shell
+docs_url: "https://github.com/thisisait/nos-keap"
+maintainers: ["pazny"]
+notes: |
+  KEAP is built from source (roles/pazny.keap: clone at keap_repo_ref, image
+  nos/keap:<version>-<sha8>), so no step pulls an image: the build step checks
+  the tag out in ~/keap/src, builds under the tag the role computes and points
+  the override at it. The converge that follows computes the same tag and
+  rebuilds nothing.
+  RUN THE HOP BEFORE THE CONVERGE THAT CARRIES THE NEW PIN:
+    nos --tags upgrade -e upgrade_service=keap
+  A converge first bumps without the backup and the VACUUM, and the hop no
+  longer matches (from_regex reads the running version).
+
+recipes:
+  - id: "keap-2.1-to-2.2"
+    from_regex: "^2\\.1\\."
+    to: "2.2.0"            # == keap_version
+    severity: security
+    notes: |
+      v2.2.0: erase on delete reaches row history, secure_delete on every write,
+      a table reconcile refuses on any stored row the schema fails. Ruling
+      2026-12-11 (row keap-revision-1211): a one-time VACUUM after the backup, so
+      bytes an UPDATE or delete freed before secure_delete leave keap.db. The
+      backup tarball keeps exactly those bytes; its retention is the operator's.
+      The VACUUM drops embeddings_vec_idx first: libsql 0.5.29 VACUUM copies the
+      vector meta row twice (integrity_check fails, measured 2026-12-16); KEAP's
+      boot recreates the index (CREATE INDEX IF NOT EXISTS).
+    coexistence_supported: false
+    requires: { min_disk_free_gb: 3, service_healthy: true }
+    reset:
+      scope: container
+      estimated_sec: 900
+      affected_services: [keap]
+      reason: >-
+        KEAP is stopped from the cold backup until the new build is healthy
+        (build, VACUUM, vector index rebuild on boot). Its readers (face, Iris,
+        Pulse jobs, agents) get connection errors meanwhile; no other container
+        restarts.
+    pre:
+      - id: stop_for_cold_copy
+        type: compose.restart_service
+        stack: iiab
+        service: keap
+        action: stop
+      - id: backup_data
+        type: backup.volume
+        src: "{{ keap_data_dir }}"
+        label: "pre-{{ upgrade_id }}"
+    apply:
+      - id: build_from_tag
+        type: exec.shell
+        allow_shell: true
+        command: |
+          set -eu
+          src="$HOME/keap/src"; ov="$HOME/stacks/iiab/overrides/keap.yml"
+          git -C "$src" fetch --depth 1 origin tag "v{{ recipe.to }}"
+          git -C "$src" checkout -q "v{{ recipe.to }}"
+          tag="{{ recipe.to }}-$(git -C "$src" rev-parse --short=8 HEAD)"
+          docker build -q -t "nos/keap:$tag" "$src"
+          sed -i.bak -E "s#^([[:space:]]*image:[[:space:]]*nos/keap):.*#\1:$tag#" "$ov" && rm -f "$ov.bak"
+          grep -q "nos/keap:$tag" "$ov"
+      - id: vacuum
+        type: exec.shell
+        allow_shell: true
+        command: |
+          set -eu
+          tag="{{ recipe.to }}-$(git -C "$HOME/keap/src" rev-parse --short=8 HEAD)"
+          docker run --rm --entrypoint node -w /app -v "{{ keap_data_dir }}:/data" "nos/keap:$tag" -e '
+            const D = require("libsql"); const d = new D("/data/keap.db");
+            d.pragma("busy_timeout = 60000");
+            const one = (p) => d.prepare("PRAGMA " + p).get()[p];
+            const before = one("page_count");
+            d.exec("DROP INDEX IF EXISTS embeddings_vec_idx");
+            d.exec("VACUUM"); d.pragma("wal_checkpoint(TRUNCATE)");
+            const free = one("freelist_count"); const ok = d.prepare("PRAGMA integrity_check").get().integrity_check;
+            console.log("keap.db VACUUM: pages " + before + " -> " + one("page_count") + ", freelist " + free + ", integrity " + ok);
+            d.close(); process.exit(free === 0 && ok === "ok" ? 0 : 1);'
+      - id: start_keap
+        type: compose.restart_service
+        stack: iiab
+        service: keap
+        action: up
+        wait: true
+    post:
+      - id: wait_health
+        type: http.wait
+        url: "http://127.0.0.1:{{ keap_port | default(8091) }}/api/health"
+        expect_status: 200
+        timeout_sec: 600
+        interval_sec: 5
+    # The old image (nos/keap:<installed>) is still local; the restored data
+    # never met the 2.2.0 build.
+    rollback:
+      - id: rollback_stop
+        type: compose.restart_service
+        stack: iiab
+        service: keap
+        action: stop
+      - id: restore_data
+        type: backup.restore
+        dst: "{{ keap_data_dir }}"
+        label: "pre-{{ upgrade_id }}"
+      - id: revert_source
+        type: exec.shell
+        allow_shell: true
+        command: |
+          set -eu
+          src="$HOME/keap/src"; ov="$HOME/stacks/iiab/overrides/keap.yml"
+          ver="{{ recipe.from_version_resolved }}"
+          git -C "$src" fetch --depth 1 origin tag "v${ver%%-*}"
+          git -C "$src" checkout -q "v${ver%%-*}"
+          sed -i.bak -E "s#^([[:space:]]*image:[[:space:]]*nos/keap):.*#\1:$ver#" "$ov" && rm -f "$ov.bak"
+      - id: rollback_start
+        type: compose.restart_service
+        stack: iiab
+        service: keap
+        action: up
+        wait: true
