@@ -46,12 +46,14 @@ def _broken_live() -> set[str]:
     # reproduce. A correctness gate must assert on FRESH findings, not on a queue
     # that can be stale-until-swept — reading the stale queue is exactly what
     # once turned a resolved anchor into a phantom "broken" verdict (2026-09-09).
+    # runLint is synchronous in KEAP (150-215 s, 12-2026): abandon it at 30 s and every
+    # later probe meets a frozen KEAP (thalamus row-edit failed 20 runs this way). Wait it out.
     if rw:
         try:
             urllib.request.urlopen(urllib.request.Request(
                 f"{KEAP}/agent/v1/lint/run", method="POST", data=b"{}",
                 headers={"Authorization": f"Bearer {rw}",
-                         "content-type": "application/json"}), timeout=30)
+                         "content-type": "application/json"}), timeout=265)
         except (urllib.error.URLError, OSError):
             pass  # best-effort refresh; the GET below still reports what's there
     req = urllib.request.Request(f"{KEAP}/agent/v1/lint",

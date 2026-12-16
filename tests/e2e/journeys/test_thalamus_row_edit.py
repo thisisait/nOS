@@ -68,8 +68,8 @@ def _get(url: str) -> dict:
         if not isinstance(getattr(e, "reason", e), TimeoutError):
             raise
         # The whole roadmap pages in 0.12 s (1270 rows, 12-10); a 30 s silence is KEAP blocked, not the probe.
-        raise TimeoutError("KEAP did not answer a roadmap read in 30 s; the known cause is an fs-sync pass "
-                           "blocking KEAP's event loop (row keap-fs-sync-blocks-the-api)") from e
+        raise TimeoutError("KEAP did not answer a roadmap read in 30 s; the known cause is a synchronous "
+                           "POST /agent/v1/lint/run (150-215 s) still blocking KEAP's event loop") from e
 
 
 def _rows() -> list[dict]:
