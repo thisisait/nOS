@@ -16,8 +16,9 @@ The cost was not academic. That false red sat in the report while a real
 CVSS 9.2 went unnoticed, and it taught its reader that "scan stale" is
 background noise — the exact way a reader stops being read.
 
-Both facts are kept: a promotion 16 days behind is real (it is what a fresh
-checkout believes), it is simply a different red from a scanner that stopped.
+The promotion lag was kept as its own red line until 2026-12-16, when the
+operator ruled the notebook private: the git copy is frozen at cycle 125 and
+never promoted again, so its lag is permanent and no longer a finding.
 """
 import importlib.util
 from pathlib import Path
@@ -39,22 +40,11 @@ def test_the_scan_state_read_is_the_writers_target_not_the_git_copy():
     assert ".nos/security" in live or "NOS_SECURITY_DIR" in live
 
 
-def test_the_promoted_copy_is_still_read_as_its_own_fact():
-    """Fixing the source must not silently drop the promotion lag."""
-    assert "docs/llm/security" in str(red.SCAN_STATE_PROMOTED)
-    src = (ROOT / "tools" / "red-status.py").read_text(encoding="utf-8")
-    assert "promotion_behind" in src, (
-        "the promotion lag stopped being reported at all — a fresh checkout "
-        "reading a 9-cycle-old notebook is a real fact, not noise"
-    )
-
-
-def test_a_behind_promotion_renders_its_own_line():
-    line = red.reds({"security_scan": {
-        "stale": False, "age": "13 h ago", "cycle": 64, "scan_failed": [],
-        "promoted_cycle": 55, "promoted_age": "16 d ago", "promotion_behind": True,
+def test_a_live_cycle_past_the_frozen_copy_is_not_red():
+    """Ruling 2026-12-16: the notebook is private, the git copy frozen at 125."""
+    lines = red.reds({"security_scan": {
+        "stale": False, "age": "13 h ago", "cycle": 130, "scan_failed": [],
+        "promoted_cycle": 125, "promoted_age": "11 d ago", "promotion_behind": True,
     }})
-    assert any("not promoted" in x for x in line), line
-    assert not any("scan stale" in x for x in line), (
-        "a current scanner with a lagging promotion must NOT read as a stale scan"
-    )
+    assert not any("not promoted" in x for x in lines), lines
+    assert not hasattr(red, "SCAN_STATE_PROMOTED"), "red-status reads the frozen git copy again"
