@@ -12,7 +12,7 @@
     "organism": 0,
     "habitat": 9,
     "sense": 96,
-    "limb": 142,
+    "limb": 144,
     "memory": 55,
     "law": 57,
     "reflex": 56,
@@ -806,6 +806,14 @@
       "kind": "effector"
     },
     "effector:geo-project-sites": {
+      "level": "limb",
+      "kind": "effector"
+    },
+    "effector:handoff": {
+      "level": "limb",
+      "kind": "effector"
+    },
+    "effector:hq-sync": {
       "level": "limb",
       "kind": "effector"
     },
