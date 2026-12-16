@@ -43,7 +43,7 @@ def test_the_rules_come_from_the_sources(data):
     for c, u in [({"flag": "install_woodpecker"}, ("install_gitea",)), ({"flag": "install_nextcloud"}, ("install_onlyoffice",)),
                  ({"flag": "install_gitea"}, ("install_authentik",)), ({"people": True}, ("install_authentik",)),
                  ({"field": "nos_test_users_enabled"}, ("install_authentik",)),
-                 ({"knob": "wing_audit_chain_enabled", "profile": "gov-local"}, ("install_bone", "install_wing")),
+                 ({"knob": "wing_audit_chain_enabled", "profile": "gov-local"}, ("install_bone", "install_thalamus", "install_wing")),
                  ({"knob": "backup_encryption_enabled", "profile": "gov-local"}, ("install_backup",))]:
         assert (json.dumps(c, sort_keys=True), u) in silent, f"lost a derived rule: {c} needs {u}"
     refused = {name: r for r in _by(data, "refused") for name in re.findall(r"(?:^| \+ )[^:]+: ([^+]+?)(?= \+ |$)", r["source"])}
