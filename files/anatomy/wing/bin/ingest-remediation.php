@@ -63,6 +63,24 @@ if (!is_array($items)) {
 	exit(1);
 }
 
+// The live notebook (~/.nos/security) keeps dispositions in a sidecar the scanner
+// never writes (tools/nos_security.py apply_dispositions): overlay it, or every
+// re-sync flips a disposed row back to the scanner's status. Absent = no overlay.
+$dispPath = dirname($jsonPath) . '/dispositions.json';
+$disp = is_file($dispPath) ? json_decode((string) file_get_contents($dispPath), true) : null;
+if (is_array($disp)) {
+	$rows = isset($disp['items']) && is_array($disp['items'])
+		? array_column(array_filter($disp['items'], fn($r) => is_array($r) && !empty($r['id'])), null, 'id')
+		: array_filter($disp, 'is_array');
+	foreach ($items as $i => $item) {
+		foreach ((array) ($rows[$item['id'] ?? ''] ?? []) as $k => $v) {
+			if ($v !== null && in_array($k, ['status', 'resolved_by', 'resolved_at', 'resolution', 'resolved_detail', 'blocked_reason', 'decision'], true)) {
+				$items[$i][$k] = $v;
+			}
+		}
+	}
+}
+
 // remediation_items.status has a CHECK constraint: IN ('pending','resolved',
 // 'wontfix'). The queue JSON also carries 'vendor-blocked' (REM-014/046 — the
 // abandoned tiredofit FreePBX image, CVEs UNFIXABLE; operators accept the risk
@@ -187,5 +205,5 @@ try {
 $after = (int) $db->querySingle('SELECT COUNT(*) FROM remediation_items');
 $db->close();
 
-echo "remediation_items: {$before} -> {$after} (scanned {$upserted}, changed={$changed}) from " . basename($jsonPath) . "\n";
+echo "remediation_items: {$before} -> {$after} (scanned {$upserted}, changed={$changed}) from {$jsonPath}\n";
 exit(0);
