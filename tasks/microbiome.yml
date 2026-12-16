@@ -1,0 +1,25 @@
+---
+# The microbiome: the operator's own apps, each declared in config.yml as
+# {name, repo, ref} and read from <repo>@<ref>:nos/<name>.yml, never its working tree.
+# Snapshotted here so the runner, the preflight, the plugin loader and tofu read a dir;
+# refuses (every problem at once) before anything renders. Empty list: no git runs.
+- name: "[Microbiome] Resolve the members at their refs (config.yml: microbiome)"
+  nos_microbiome:
+    members: "{{ microbiome | default([]) }}"
+    public_apps_dir: "{{ playbook_dir }}/apps"
+    dest: "{{ nos_microbiome_dir }}"
+  register: nos_microbiome
+  check_mode: false
+
+# Outside the public tree: state/tofu-authentik-services.yml never names a member.
+- name: "[Microbiome] The members' rows for OpenTofu (outside the public tree)"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python | default('python3') }}"
+      - "{{ playbook_dir }}/tools/tofu-authentik-gen-registry.py"
+      - "--apps-dir"
+      - "{{ nos_microbiome.apps_dir }}"
+      - "--out"
+      - "{{ nos_microbiome_dir }}/tofu-authentik-services.yml"
+  changed_when: false
+  check_mode: false

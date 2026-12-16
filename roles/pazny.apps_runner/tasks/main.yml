@@ -43,7 +43,8 @@
     # ── Skip cleanly if there are no manifests ───────────────────────────────
     - name: "[pazny.apps_runner] Discover apps/*.yml manifests"
       ansible.builtin.find:
-        paths: "{{ apps_dir }}"
+        # the microbiome snapshot (tasks/microbiome.yml) is the second dir; the Kuma prune reads this list
+        paths: "{{ [apps_dir] + ([nos_microbiome.apps_dir] if (nos_microbiome | default({'apps_dir': ''})).apps_dir else []) }}"
         patterns: ["*.yml", "*.yaml"]
         # apps_skip: manifest ids an estate declines without editing the
         # committed manifest (default.config.yml; the cloud profile skips
@@ -97,6 +98,7 @@
         - name: "[pazny.apps_runner] Run nos_apps_render"
           nos_apps_render:
             apps_dir: "{{ apps_dir }}"
+            extra_apps_dir: "{{ (nos_microbiome | default({'apps_dir': ''})).apps_dir }}"
             tenant_domain: "{{ tenant_domain | default('dev.local') }}"
             host_alias: "{{ host_alias | default('') }}"
             apps_subdomain: "{{ apps_subdomain | default('apps') }}"

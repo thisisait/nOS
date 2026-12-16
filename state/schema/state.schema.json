@@ -82,6 +82,11 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "App ids (apps/<id>.yml) the runner renders: minus apps_skip, minus openhuman unless install_openhuman. Empty when the runner is off."
+        },
+        "members": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Microbiome member ids (config.yml microbiome, snapshotted by tasks/microbiome.yml) the runner renders, minus the same skips. Absent on a state.yml written before it was recorded."
         }
       }
     },

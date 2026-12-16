@@ -82,6 +82,7 @@
     hook: post_blank
     plugins_root: "{{ playbook_dir }}/files/anatomy/plugins"
     apps_root: "{{ playbook_dir }}/apps"
+    extra_apps_root: "{{ (nos_microbiome | default({'apps_dir': ''})).apps_dir }}"
     agent_profiles_root: "{{ playbook_dir }}/files/anatomy/agents"
     template_vars: "{{ nos_plugin_ctx }}"
   tags: ['blank', 'reset', 'anatomy.plugins']

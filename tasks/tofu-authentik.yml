@@ -79,7 +79,9 @@
       # lookup renders the FILE first (full var scope), then from_yaml parses
       # resolved values.
       vars:
-        tofu_authentik_services: "{{ (lookup('template', playbook_dir + '/state/tofu-authentik-services.yml') | from_yaml).tofu_authentik_services }}"
+        # + the microbiome's rows (tasks/microbiome.yml), last: both consumers key by slug, last wins
+        tofu_authentik_services: "{{ (lookup('template', playbook_dir + '/state/tofu-authentik-services.yml') | from_yaml).tofu_authentik_services
+          + (lookup('template', nos_microbiome_dir + '/tofu-authentik-services.yml') | from_yaml).tofu_authentik_services }}"
 
     - name: "[tofu-authentik] State dir under ~/.nos (0700)"
       ansible.builtin.file:
@@ -330,7 +332,9 @@
       # and no `| default()` belongs here now: an unloadable registry must be a
       # loud failure, never a silent unanimous refusal.
       vars:
-        tofu_authentik_services: "{{ (lookup('template', playbook_dir + '/state/tofu-authentik-services.yml') | from_yaml).tofu_authentik_services }}"
+        # + the microbiome's rows (tasks/microbiome.yml), last: both consumers key by slug, last wins
+        tofu_authentik_services: "{{ (lookup('template', playbook_dir + '/state/tofu-authentik-services.yml') | from_yaml).tofu_authentik_services
+          + (lookup('template', nos_microbiome_dir + '/tofu-authentik-services.yml') | from_yaml).tofu_authentik_services }}"
 
     - name: "[tofu-authentik] Diagnose — list resources the plan would destroy"
       ansible.builtin.debug:

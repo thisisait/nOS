@@ -9,8 +9,8 @@ Row host-evacuation (operator 2026-12-06). Two parts, one destination:
   <dest>/home/   everything else, copied in the open: tasks/removal-set.yml `_uninstall_source`
                  rendered against the layers and this $HOME (a path on another volume is only named),
                  ~/agents, ~/.cache/nos-roadmap-loop, ~/nos-exit-audit, the seed repo (NOS_SEED_DIR),
-                 every non-git entry directly under ~/projects, and the source of every
-                 installed apps/*.yml whose image has no registry.
+                 every non-git entry directly under ~/projects, the source of every
+                 installed apps/*.yml whose image has no registry, and every microbiome member's repo.
 
   nos evacuate <dest>             dry run: the spore's inventory and unmet preconditions, each open source
   nos evacuate <dest> --confirm   backup.sh (once per dest; --backup reruns it), seal the spore (again only
@@ -37,7 +37,9 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(REPO / "files/anatomy"))
 import nos_identity as ni  # noqa: E402
+from module_utils import nos_microbiome as nm  # noqa: E402
 from nos_sso import mkcert_root_ca  # noqa: E402
 
 SPORE = REPO / "tools" / "spore" / "nos-spore.sh"
@@ -125,6 +127,26 @@ def app_sources(c: dict, home: Path, given: dict[str, str]) -> list[tuple[str, s
         else:
             build = f"build {', '.join(images)} from {src} as that project says (no single root Dockerfile)"
         out.append((name, ", ".join(images), src, build))
+    # A microbiome member's manifest is not in apps/; its repo is the source (one may have no remote).
+    for mem in c.get("microbiome") or []:
+        label = str(mem.get("name") if isinstance(mem, dict) else mem)
+        try:
+            m = nm.members([mem])[0]
+            text = nm.show(m, nm.resolve(m), f"{m['name']}.yml")
+            if text is None:
+                raise nm.MemberError(label, f"nos/{label}.yml is not in {m['ref']}")
+            doc = yaml.safe_load(text) or {}
+        except (nm.MemberError, yaml.YAMLError) as exc:
+            out.append((label, "?", None, f"UNKNOWN source: microbiome member unreadable: {exc}"))
+            continue
+        images = [str(v["image"]) for v in ((doc.get("compose") or {}).get("services") or {}).values()
+                  if isinstance(v, dict) and v.get("image")]
+        src = Path(m["repo"])
+        if (src / "Dockerfile").is_file() and len(images) == 1:
+            build = f"cd {src} && docker build -t {images[0]} ."
+        else:
+            build = f"build {', '.join(images)} from {src} as that project says (no single root Dockerfile)"
+        out.append((m["name"], ", ".join(images), src, build))
     return out
 
 

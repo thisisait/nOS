@@ -43,6 +43,7 @@
     hook: pre_render
     plugins_root: "{{ playbook_dir }}/files/anatomy/plugins"
     apps_root: "{{ playbook_dir }}/apps"
+    extra_apps_root: "{{ (nos_microbiome | default({'apps_dir': ''})).apps_dir }}"
     agent_profiles_root: "{{ playbook_dir }}/files/anatomy/agents"
     template_vars: "{{ nos_plugin_ctx }}"
   tags: ['anatomy', 'anatomy.plugins', 'authentik']  # the loader chain --tags authentik needs
@@ -425,6 +426,7 @@
     hook: pre_compose
     plugins_root: "{{ playbook_dir }}/files/anatomy/plugins"
     apps_root: "{{ playbook_dir }}/apps"
+    extra_apps_root: "{{ (nos_microbiome | default({'apps_dir': ''})).apps_dir }}"
     agent_profiles_root: "{{ playbook_dir }}/files/anatomy/agents"
     template_vars: "{{ nos_plugin_ctx }}"
   # `authentik`: its blueprints are plugin renders (authentik-base); without it `--tags authentik`
@@ -795,6 +797,7 @@
     hook: post_compose
     plugins_root: "{{ playbook_dir }}/files/anatomy/plugins"
     apps_root: "{{ playbook_dir }}/apps"
+    extra_apps_root: "{{ (nos_microbiome | default({'apps_dir': ''})).apps_dir }}"
     agent_profiles_root: "{{ playbook_dir }}/files/anatomy/agents"
     template_vars: "{{ nos_plugin_ctx }}"
     stack_filter:
