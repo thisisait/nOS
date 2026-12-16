@@ -23,3 +23,16 @@
       - "{{ nos_microbiome_dir }}/tofu-authentik-services.yml"
   changed_when: false
   check_mode: false
+
+# The estate's full Art. 30 register (public + members); state/dpa-register.md stays nOS's own.
+- name: "[Microbiome] The estate's GDPR register, members included (outside the public tree)"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python | default('python3') }}"
+      - "{{ playbook_dir }}/tools/gdpr-dpa-register.py"
+      - "--apps-dir"
+      - "{{ nos_microbiome.apps_dir }}"
+      - "--out"
+      - "{{ ansible_facts['env']['HOME'] }}/.nos/gdpr/dpa-register.md"
+  changed_when: false
+  check_mode: false

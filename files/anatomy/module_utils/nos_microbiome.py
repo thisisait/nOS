@@ -135,6 +135,21 @@ def _gated_net(manifest):
     return out
 
 
+def _gdpr_steps(manifest):
+    """A member with personal data names its erasure and export (the public maps cannot see it)."""
+    g = manifest.get("gdpr")
+    if not isinstance(g, dict) or not g.get("data_categories"):
+        return []
+    out = []
+    for key in ("erasure", "export"):
+        b = g.get(key)
+        if not isinstance(b, dict) or b.get("method") != "manual" or not str(b.get("note") or "").strip():
+            # ponytail: manual only; container_exec would let an app repo name a command nOS runs
+            out.append("gdpr.%s must be {method: manual, note: <the operator's step>} when "
+                       "gdpr.data_categories is not empty" % key)
+    return out
+
+
 def load(cfg, public_apps_dir=None):
     """([{name, repo, ref, sha, manifest, text}], violations). Never raises for a member's content."""
     try:
@@ -175,7 +190,7 @@ def load(cfg, public_apps_dir=None):
                 validate(doc, app_name=name)
             except AppParseError as exc:
                 bad.extend(exc.violations)
-            bad += _authentik_violations(doc) + _gated_net(doc)
+            bad += _authentik_violations(doc) + _gated_net(doc) + _gdpr_steps(doc)
             loaded.append(dict(m, sha=sha, manifest=doc, text=text))
         violations.extend("[%s] %s" % (name, b) for b in bad)
     return loaded, violations
