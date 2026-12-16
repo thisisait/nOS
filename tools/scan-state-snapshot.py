@@ -34,15 +34,14 @@ THE BRANCH IS AN ORPHAN. `scan-data` shares no history with `dev` and its tree
 holds only these files, so `git log scan-data` is pure scan history — one entry
 per night, each carrying the delta in its subject. That is the overview the
 branch exists to give. It is a RECORD, not a source of truth: the working-tree
-file stays authoritative for reading, and promoting a state into `dev` stays a
-human decision, because status changes carry rationale that deserves review.
+file stays authoritative for reading, and nothing is promoted into `dev` any more
+(private since 2026-12-16).
 
     git log --oneline scan-data                    what changed, per night
     git show scan-data:docs/llm/security/remediation-queue.json
     git diff dev scan-data -- docs/llm/security/   what dev is missing
-    tools/scan-state-snapshot.py --promote         copy branch state into the
-                                                   working tree, then review
-                                                   and commit it yourself
+    (--promote is retired: the notebook is private since 2026-12-16 and the
+     git copy stays frozen at cycle 125 — nothing is promoted into dev again)
 
 WHEN `git pull` REFUSES. That the working tree stays dirty is the design, not a
 fault: it holds scan output `dev` has not been given yet, and giving it is a
@@ -240,7 +239,7 @@ def status(branch: str, base: str) -> int:
     discarded on the assumption that it is noise again.
 
     Exit 0 = safe to discard the working copy. Exit 3 = it carries rows the
-    base does not; promote or commit them first. Never 0 on doubt.
+    base does not; keep them on scan-data, never commit them. Never 0 on doubt.
     """
     base = resolve_base(base)
 
@@ -295,8 +294,8 @@ def status(branch: str, base: str) -> int:
             at_risk = True
             if recorded:
                 verdicts.append(f"  {rel}: {len(only_live)} row(s) {base} lacks. This exact "
-                                f"copy IS recorded on {branch}, so nothing is lost — but "
-                                f"promote them before the working copy goes")
+                                f"copy IS recorded on {branch}, so nothing is lost — and "
+                                f"it stays there: the notebook is private since 2026-12-16")
             else:
                 verdicts.append(f"  {rel}: {len(only_live)} row(s) exist ONLY in the working "
                                 f"tree and are recorded NOWHERE — DO NOT discard")
@@ -321,8 +320,8 @@ def status(branch: str, base: str) -> int:
         print(f"\nThe working tree holds scan output {base} has never seen. Record it, so "
               f"the copy survives whatever you do next:\n"
               f"  tools/scan-state-snapshot.py --repo {REPO}   # onto {branch}, no tree touched\n"
-              f"then promote what belongs in {base} — a status change carries a rationale, "
-              f"which is why that stays your call and not this tool's.")
+              f"Never commit it into {base}: the notebook is private since 2026-12-16 "
+              f"(operator ruling), and the git copy stays frozen at cycle 125.")
         return 3
 
     print(f"\nSafe to discard and pull:\n"
@@ -331,22 +330,13 @@ def status(branch: str, base: str) -> int:
 
 
 def promote(branch: str) -> int:
-    """Copy the branch's state into the working tree for review.
-
-    Deliberately does NOT stage or commit. The operator reads the diff and
-    decides — a status flipped to `resolved` carries a rationale that a machine
-    is not in a position to approve.
-    """
-    for rel in TRACKED:
-        try:
-            content = git("show", f"{branch}:{rel}")
-        except RuntimeError:
-            print(f"[-] {rel} is not on {branch}", file=sys.stderr)
-            return 2
-        (REPO / rel).write_text(content + "\n", encoding="utf-8")
-        print(f"[+] {rel} <- {branch}")
-    print("\nNothing was staged. Review with `git diff` and commit if you agree.")
-    return 0
+    """Refused: the notebook is private since 2026-12-16 (operator ruling — a pending
+    finding would have gone public on the next promotion). The git copy stays frozen
+    at cycle 125; tests/anatomy/test_the_security_notebook_stays_frozen.py pins it."""
+    print(f"[-] --promote is retired: the security notebook is private since 2026-12-16. "
+          f"{branch} and {security_dir()} hold it; docs/llm/security stays frozen at cycle 125.",
+          file=sys.stderr)
+    return 2
 
 
 def main() -> int:
@@ -357,14 +347,14 @@ def main() -> int:
                     help="record this checkout's files instead of the tool's own "
                          "(worktrees share the ref, so the branch is the same)")
     ap.add_argument("--promote", action="store_true",
-                    help="copy the branch's state into the working tree (no staging)")
+                    help="retired 2026-12-16: the notebook is private; refuses")
     ap.add_argument("--status", nargs="?", const="dev", metavar="BASE",
                     help="does the runtime notebook carry anything BASE (default dev) "
                          "lacks? exit 0 base holds every row, 3 it does not")
     ap.add_argument("--dry-run", action="store_true",
                     help="report what would be recorded; move no ref")
     ap.add_argument("--push", metavar="REMOTE",
-                    help="push the branch after recording (opt-in: this leaves the machine)")
+                    help="retired 2026-12-16: the notebook is private and never leaves the machine; refuses")
     args = ap.parse_args()
 
     if args.repo:
@@ -378,6 +368,10 @@ def main() -> int:
 
     if args.promote:
         return promote(args.branch)
+    if args.push:
+        print("[-] --push refused: the security notebook is private since 2026-12-16 (operator ruling); "
+              f"{args.branch} stays on this machine", file=sys.stderr)
+        return 2
 
     where = branch_is_checked_out(args.branch)
     if where:
@@ -442,9 +436,6 @@ def main() -> int:
     git("update-ref", ref, sha)
     print(f"{args.branch} {sha[:9]}  {msg}")
 
-    if args.push:
-        git("push", args.push, f"{ref}:{ref}")
-        print(f"pushed to {args.push}")
     return 0
 
 

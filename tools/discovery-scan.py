@@ -709,11 +709,11 @@ def probe_artefact_vs_repo(res: ScanResult) -> None:
             refs=f"{rel} · git show {SCAN_DATA_REF}:{rel}",
             body=(
                 f"A nightly job writes {rel}; it is committed to the {SCAN_DATA_REF} "
-                f"branch and resolutions are reviewed onto HEAD. This working "
+                f"branch (HEAD holds a copy frozen at cycle 125). This "
                 f"tree's copy{detail} matches NEITHER — so this scan output exists "
-                f"only here, is invisible on every branch, never reaches CI, and "
-                f"is one `git checkout` from gone. Commit it to {SCAN_DATA_REF} "
-                f"(fresh scan) or review the resolutions onto HEAD."
+                f"only here and is one `git checkout` from gone. Record it on "
+                f"{SCAN_DATA_REF} (tools/scan-state-snapshot.py), never onto HEAD: "
+                f"the notebook is private since 2026-12-16."
             ),
         ))
 
