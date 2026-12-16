@@ -1,0 +1,115 @@
+{
+  "scanner_version": "2.0.0",
+  "scan_cycle": 0,
+  "last_full_scan": null,
+  "config": {
+    "batch_size": 5,
+    "schedule": "hourly",
+    "strategy": "oldest_first",
+    "cve_refresh_interval_hours": 24,
+    "pentest_area_cooldown_hours": 12,
+    "attack_probe_rotation_size": 8,
+    "loki_push": "http://localhost:3100/loki/api/v1/push",
+    "bone_events": "http://127.0.0.1:8099/api/events"
+  },
+  "attack_probe_schedule": [
+    {
+      "cycle_mod": 0,
+      "name": "unauthenticated_endpoint_scan",
+      "description": "Scan for endpoints accessible without authentication"
+    },
+    {
+      "cycle_mod": 1,
+      "name": "version_header_leakage",
+      "description": "Check HTTP response headers for version disclosure"
+    },
+    {
+      "cycle_mod": 2,
+      "name": "default_credentials_test",
+      "description": "Test admin panels for default/weak credentials"
+    },
+    {
+      "cycle_mod": 3,
+      "name": "ssrf_vector_analysis",
+      "description": "Analyze internal network paths for SSRF potential"
+    },
+    {
+      "cycle_mod": 4,
+      "name": "docker_escape_paths",
+      "description": "Check socket-mounted services for container escape vectors"
+    },
+    {
+      "cycle_mod": 5,
+      "name": "tls_crypto_weakness",
+      "description": "Verify TLS configuration and inter-service encryption"
+    },
+    {
+      "cycle_mod": 6,
+      "name": "resource_exhaustion_vectors",
+      "description": "Identify services without resource limits vulnerable to DoS"
+    },
+    {
+      "cycle_mod": 7,
+      "name": "supply_chain_freshness",
+      "description": "Check image age, CVE delta, and registry trust"
+    }
+  ],
+  "rotation": {
+    "strategy": "oldest_first",
+    "next_batch": []
+  },
+  "components": {
+    "alloy": {},
+    "authentik": {},
+    "bluesky_pds": {},
+    "bone": {},
+    "bookstack": {},
+    "calibreweb": {},
+    "dnsmasq": {},
+    "erpnext": {},
+    "firefly": {},
+    "freepbx": {},
+    "freescout": {},
+    "gitea": {},
+    "gitlab": {},
+    "grafana": {},
+    "hedgedoc": {},
+    "homeassistant": {},
+    "infisical": {},
+    "jellyfin": {},
+    "kiwix": {},
+    "loki": {},
+    "mailpit": {},
+    "mariadb": {},
+    "mcp_gateway": {},
+    "metabase": {},
+    "miniflux": {},
+    "n8n": {},
+    "nextcloud": {},
+    "nginx": {},
+    "nodered": {},
+    "ntfy": {},
+    "ollama": {},
+    "onlyoffice": {},
+    "openwebui": {},
+    "outline": {},
+    "paperclip": {},
+    "portainer": {},
+    "postgres": {},
+    "postgresql": {},
+    "pulse": {},
+    "qgis_server": {},
+    "redis": {},
+    "rustfs": {},
+    "spacetimedb": {},
+    "superset": {},
+    "tempo": {},
+    "tileserver": {},
+    "traefik": {},
+    "uptime_kuma": {},
+    "vaultwarden": {},
+    "wing": {},
+    "woodpecker": {},
+    "wordpress": {}
+  }
+}
