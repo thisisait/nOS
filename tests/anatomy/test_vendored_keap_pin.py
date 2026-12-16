@@ -26,15 +26,8 @@ CORTEX_COPY = REPO / "files/anatomy/cortex/shared/contracts/field-concepts.ts"
 TAG = re.compile(r"vendored from thisisait/nos-keap (?:at|@) (v\d+\.\d+\.\d+\S*)", re.I)
 
 #: repo path -> (the tag it may lag at, why, what closes it). Empty is the goal.
-_FORK = (
-    "v1.45.0",
-    "one snapshot; nOS hand-added rowRef to table.ts FACETABLE (ac5768d2), KEAP v2.0.1 "
-    "lacks it, so a re-vendor makes schema-pin refuse account/invoice facets (2026-10-07)",
-    "land the rowRef facet in KEAP, bump keap_repo_ref, re-vendor",
-)
+# The v1.45.0 rowRef-facet fork closed at v2.2.0 (KEAP 11a5c85), re-vendored 2026-12-16.
 LAG: dict[str, tuple[str, str, str]] = {
-    **{f"files/anatomy/contracts/keap/{n}": _FORK for n in FILES},
-    **{f"files/anatomy/face/src/lib/keap-contracts/{n}": _FORK for n in FILES},
     "files/anatomy/cortex/shared/contracts/field-concepts.ts": (
         "v1.39.0", "the cortex organ's own copy", "I-7 (cortex re-vendor)"),
 }
