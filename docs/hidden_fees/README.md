@@ -27,7 +27,7 @@ something else — because there is no signal that finds them on purpose.
 |---|---|
 | [`active-work.md`](../active-work.md) | what to do **now** |
 | the `nOS Roadmap` table | the prioritized forward plan — ask it with `tools/roadmap-status.py`; [`roadmap.md`](../roadmap.md) is the pointer and the v1.0 exit criteria |
-| [`docs/llm/security/remediation-queue.json`](../llm/security/remediation-queue.json) | security findings, with severities |
+| `~/.nos/security/remediation-queue.json` (`tools/rem-status.py`) | security findings, with severities — private since 2026-12-16; the git copy is frozen at cycle 125 |
 | [`docs/doctrine/`](../doctrine/) | decisions already made and binding |
 
 If a thing is failing, it is a bug — fix it or queue it. If it is planned work,

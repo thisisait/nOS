@@ -77,7 +77,7 @@ flowchart TD
 
   SRC -->|"evidence committed"| PICK
   SRC -->|"scan wrote, nobody committed —<br/>refusal names the unblocking commit"| WH
-  WH -.->|"OPERATOR commits docs/llm/security —<br/>no cadence owns this edge"| PICK
+  WH -.->|"closed 2026-12-16: docs/llm/security is frozen<br/>(notebook private), never committed again"| PICK
   PICK -->|"fee:/vendor-blocked refused, exit 3<br/>= news, not a crash"| MODEL
   MODEL -->|"POST /proposals · 201"| FILED
   MODEL -->|"409 budget/fingerprint/size —<br/>quote the engine, stop"| DEAD
@@ -117,7 +117,7 @@ sequenceDiagram
 
   PU->>PR: 01:30 — entry half (unpaused 2026-08-20)
   Note over PR: picks worst weakness, spawns ONE model run<br/>BEFORE the scan dirties the queue (43a6dd08)<br/>exit 11 = refusal, recorded as findings, not a crash
-  PU->>SC: 02:00 vulnerability-scan (LLM) → writes docs/llm/security/* UNCOMMITTED
+  PU->>SC: 02:00 vulnerability-scan (LLM) → writes ~/.nos/security/* (private; git copy frozen at cycle 125)
   Note over SC: 03:00 gitleaks · 03:30 scan-state-record<br/>(snapshots queue onto refs/heads/scan-data — local only)
   PU->>KC: 04:15 consolidate → 04:30 fs-sync → 04:45 embed → 05:00 features → 05:15 lint → 05:30 corpus-diff
   Note over KC: the ONE pulse chain with declared, measured<br/>temporal margins (anatomy-graph temporal edges)
@@ -303,6 +303,10 @@ flowchart LR
    names the fix. Surfaced everywhere, owned nowhere — the deadlock recurs on
    the scan's own cadence. (The 03:30 `scan-data` snapshot commits to an
    orphan branch the ledger does not read — nearby, but not this edge.)
+   **Since 2026-12-16 the edge is closed, not owned:** the notebook is private
+   by operator ruling (a pending finding would have gone public on the next
+   promotion), so `docs/llm/security/` stays frozen at cycle 125 and is never
+   committed again (gate `test_the_security_notebook_stays_frozen.py`).
    **WEAK**: cost = the entry half starves on any day the operator forgets.
 6. **The security producer is an LLM writing an ungated artifact.** Everything
    downstream — weakness reader, drift watch, rem-status, the loop's own
