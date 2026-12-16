@@ -98,6 +98,8 @@ def main() -> int:
             print(f"FAIL: member slug(s) {clash} are live rows of {OUT.relative_to(REPO)}", file=sys.stderr)
             return 2
         target = out
+    else:
+        live = set()
 
     services = []
     seen_slugs: set[str] = set()
@@ -146,7 +148,8 @@ def main() -> int:
     # ponytail: tombstones accumulate; prune once every estate has applied.
     prior = (yaml.safe_load(target.read_text()) or {}).get("tofu_authentik_services", []) if target.is_file() else []
     for old in prior:
-        if old.get("slug") not in seen_slugs:
+        # a member's tombstone never disables a live public row (the supplement is read last, last wins)
+        if old.get("slug") not in seen_slugs and old.get("slug") not in live:
             old = {k: v for k, v in old.items() if k != "tier"}  # left the registry 2026-11-15: blueprint 20 owns the tier
             services.append({**old, "enabled": False, "retired": True})
 

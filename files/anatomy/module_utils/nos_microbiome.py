@@ -83,8 +83,9 @@ def resolve(member):
         raise MemberError(name, "repo %s is not a directory" % repo)
     if _git(repo, "rev-parse", "--git-dir").returncode != 0:
         raise MemberError(name, "repo %s is not a git repository" % repo)
+    # check-ref-format first: rev syntax (v1^, v1~1, ../heads/x) would otherwise resolve
     r = _git(repo, "rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % ref)
-    if r.returncode == 0:
+    if _git(repo, "check-ref-format", "refs/tags/" + ref).returncode == 0 and r.returncode == 0:
         return r.stdout.strip()
     if _SHA_RE.match(ref):
         r = _git(repo, "cat-file", "-t", ref)
