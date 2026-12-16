@@ -11,7 +11,7 @@ Evidence (the only ways an entry closes):
                            (refs as they are, no fetch; a missing ref is UNKNOWN)
   deployed:<sha>[@<rt>]    the deployed stamp of runtime <rt> (tools/nos_deployed.py; without
                            @<rt>, the `all` converge stamp) contains <sha>
-  tag:<repo>@<tag>         the tag exists in <repo> (a path, or a sibling of this checkout)
+  tag:<repo>@<tag>         the tag exists in <repo> (`nOS`, a path, or a sibling of this checkout)
   manual                   only the operator closes it: `handoff.py done <id>`
 
 Usage:
@@ -89,6 +89,8 @@ def parse_evidence(spec: str) -> tuple[str, str]:
 
 
 def _repo_of(name: str) -> pathlib.Path | None:
+    if name == "nOS":
+        return REPO
     for cand in (pathlib.Path(name).expanduser(), REPO.parent / name):
         if (cand / ".git").exists() or (cand / "HEAD").exists():
             return cand
@@ -104,13 +106,15 @@ def check(entry: dict, done: set[str], deployed=None) -> tuple[str, str]:
     if kind == "manual":
         return (HOLDS, "closed by the operator") if entry["id"] in done else (OPEN, "waits for `handoff.py done`")
     if kind == "landed":
+        # The tip at add (survives a pruned branch) OR the tip now (survives a rebase before the land).
         dev = _rev(REPO, "refs/remotes/origin/dev")
-        tip = entry.get("sha") or _rev(REPO, f"refs/remotes/origin/{arg}")
-        if not dev or not tip:
+        tips = [t for t in dict.fromkeys([entry.get("sha"), _rev(REPO, f"refs/remotes/origin/{arg}")]) if t]
+        if not dev or not tips:
             return UNKNOWN, f"{'origin/dev' if not dev else 'origin/' + arg} not in this checkout"
-        got = _is_ancestor(tip, dev)
-        return ({True: HOLDS, False: OPEN}.get(got, UNKNOWN),
-                f"{tip[:9]} {'in' if got else 'not yet in' if got is False else '? vs'} origin/dev")
+        got = [_is_ancestor(t, dev) for t in tips]
+        if True in got:
+            return HOLDS, f"{tips[got.index(True)][:9]} in origin/dev"
+        return (OPEN if False in got else UNKNOWN), f"{tips[-1][:9]} not yet in origin/dev"
     if kind == "deployed":
         sha, _, rt = arg.partition("@")
         try:

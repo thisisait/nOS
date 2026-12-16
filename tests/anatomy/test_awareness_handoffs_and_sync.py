@@ -29,6 +29,12 @@ def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
+def _commit(repo: Path, parent: str, msg: str) -> str:
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    return subprocess.run(["git", "-C", str(repo), "commit-tree", f"{parent}^{{tree}}", "-p", parent, "-m", msg],
+                          check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+
 def _add(h, **kw) -> int:
     return h.add(argparse.Namespace(**({"why": None, "cmd": None, "part": None} | kw)))
 
@@ -42,27 +48,35 @@ def test_a_handoff_closes_on_evidence_never_on_a_word(tmp_path, monkeypatch):
     base, tip = _git(repo, "rev-parse", "HEAD~1"), _git(repo, "rev-parse", "HEAD")
     _git(repo, "update-ref", "refs/remotes/origin/dev", base)
     _git(repo, "update-ref", "refs/remotes/origin/feat/x", tip)
+    _git(repo, "update-ref", "refs/remotes/origin/feat/y", _commit(repo, base, "y"))
     h = _load("_handoff", "handoff.py")
     monkeypatch.setattr(h, "REPO", repo)
     monkeypatch.setenv("NOS_HANDOFFS", str(tmp_path / "handoffs.jsonl"))
 
-    assert _add(h, kind="land", title="Nalanduj feat/x", evidence="landed:feat/x") == 0
+    assert _add(h, kind="land", title="x", evidence="landed:feat/x") == 0
+    assert _add(h, kind="land", title="y", evidence="landed:feat/y") == 0
     assert _add(h, kind="decide", title="Rozhodni", evidence="manual") == 0
-    assert _add(h, kind="land", title="x", cmd="export PASSWORD=hunter2hunter2", evidence="manual") == 2
-    assert _add(h, kind="land", title="x", evidence="landed:-rf") == 2
-    state = lambda: {r["kind"]: r["state"] for r in h.status()[0]}  # noqa: E731
-    assert state() == {"land": "open", "decide": "open"}
+    assert _add(h, kind="land", title="z", cmd="export PASSWORD=hunter2hunter2", evidence="manual") == 2
+    assert _add(h, kind="land", title="z", evidence="landed:-rf") == 2
+    state = lambda: {r["title"]: r["state"] for r in h.status()[0]}  # noqa: E731
+    assert state() == {"x": "open", "y": "open", "Rozhodni": "open"}
+    ident = {r["title"]: r["id"] for r in h.status()[0]}
+    assert h.mark_done(ident["x"]) == 2, "an evidence entry must not close on a word"
 
-    land = next(r["id"] for r in h.status()[0] if r["kind"] == "land")
-    assert h.mark_done(land) == 2, "an evidence entry must not close on a word"
-    _git(repo, "update-ref", "refs/remotes/origin/dev", tip)               # the land happened
-    _git(repo, "update-ref", "-d", "refs/remotes/origin/feat/x")           # and the branch was pruned
-    assert state()["land"] == "holds"
-    assert h.mark_done(next(r["id"] for r in h.status()[0] if r["kind"] == "decide")) == 0
-    assert state() == {"land": "holds", "decide": "holds"}
+    _git(repo, "update-ref", "refs/remotes/origin/dev", tip)               # x landed
+    _git(repo, "update-ref", "-d", "refs/remotes/origin/feat/x")           # and was pruned: the tip at add holds
+    assert state()["x"] == "holds"
+    assert state()["y"] == "open"
+    rebased = _commit(repo, tip, "y")                                       # y rebased onto dev, force-pushed
+    _git(repo, "update-ref", "refs/remotes/origin/feat/y", rebased)
+    assert state()["y"] == "open"
+    _git(repo, "update-ref", "refs/remotes/origin/dev", rebased)           # y landed: the tip now holds
+    assert state()["y"] == "holds"
+    assert h.mark_done(ident["Rozhodni"]) == 0
+    assert state()["Rozhodni"] == "holds"
 
     _git(repo, "update-ref", "-d", "refs/remotes/origin/dev")
-    assert state()["land"] == "unknown", "a missing origin/dev is UNKNOWN, not landed"
+    assert state()["x"] == "unknown", "a missing origin/dev is UNKNOWN, not landed"
 
 
 def test_expired_iris_cards_are_testers_or_long_closed_sessions():
