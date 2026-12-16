@@ -5,7 +5,7 @@ row: immune-system
 gates:
   - tests/anatomy/test_a_silent_cell_is_red.py
   - tests/anatomy/test_every_indicator_is_registered.py
-last_reviewed: 2026-11-08
+last_reviewed: 2026-12-16
 review_every_days: 31
 ---
 # The immune system — indicators as senses
@@ -53,10 +53,12 @@ A detector that cannot fill one in is not an indicator yet.
 
 ## 3. Indicator kinds
 
-- **Sentinel** — fixed place, always on, read by red-status: undeclared-status,
-  workload-digest-status, santa-status, identity-status.
+- **Sentinel** — fixed place, read by red-status or on demand: undeclared-status,
+  workload-digest-status, santa-status, identity-status, session-trace-status,
+  crypto-status; the full list is the registry (§5).
 - **Patrol** — Pulse sweeps on a schedule: discovery contradiction-scan,
-  gitleaks nightly, npm IOC scan, tofu drift plan, security drift watch.
+  gitleaks nightly, npm IOC scan, tofu drift plan, security drift watch,
+  the advisory patrols.
 - **Checkpoint** — at a border, on crossing: `tools/prepush-score.py` before
   every push; CodeRabbit + the checklist at the dev→master PR.
 - **Crawler** — stateful: holds a cursor, Pulse nudges it one step further each
@@ -95,17 +97,18 @@ A detector that cannot fill one in is not an indicator yet.
 
 The population is `state/immune/indicators.yml`, the contract as schema
 (gate `test_every_indicator_is_registered.py`); red-status names a patrol
-silent past its heartbeat. Reviewed 2026-11-08: 19 indicators, 10 sentinel,
-7 patrol, 1 checkpoint, 1 verdicts; none regulated.
+silent past its heartbeat. Reviewed 2026-12-16: 28 indicators, 17 sentinel,
+8 patrol, 1 crawler, 1 checkpoint, 1 verdicts; none regulated.
 
 | Kind | State |
 |---|---|
-| crawler | **none exists** |
-| apoptosis, regulator | **none exists** |
+| crawler | one: `immune-crawler:git-history`, 50 commits per hourly tick, retires itself after 20 000 (exit 12) (26efa8d1f) |
+| apoptosis | report only, not a registered cell: red-status names prepush-score runs whose checker or prompt matches no committed version; it retires nothing (89f31e5ba) |
+| regulator | **none exists**. Its input does: the KEAP `immune-verdicts` table, the operator's face edit at Tier 1 (e2c58aa99, c79255275); KEAP's own RW agent door can still write it (row `immune-verdicts-door-gaps`) |
 
-The gaps are the roadmap children of `immune-system`: the first crawler,
-apoptosis, and the regulator. The regulator's first patient is prepush-score:
-see [session-threat-model.md](session-threat-model.md) §6.
+The gaps are the roadmap row `immune-apoptosis-regulator`: apoptosis as a
+cell that retires, and the regulator. The regulator's first patient is
+prepush-score: see [session-threat-model.md](session-threat-model.md) §6.
 
 ## 6. Ceilings
 
