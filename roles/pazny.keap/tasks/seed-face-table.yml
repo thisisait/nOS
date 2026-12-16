@@ -59,6 +59,9 @@
       sharedWith: "{{ _face_tbl.def.sharedWith | default(omit) }}"
       anchors: "{{ _face_tbl.def.anchors | default([]) }}"
       columns: "{{ _face_tbl.def.schema.columns }}"
+      # history.onDelete (keap v2.2.0). `omit` when absent: KEAP then keeps the stored
+      # block, so a def without one never switches an erasure policy off.
+      history: "{{ _face_tbl.def.schema.history | default(omit) }}"
       # Render metadata (style / facets / highlights / offer). `omit` rather than
       # `{}`: KEAP preserves a card's prior view block when the key is absent, so
       # a table that never declared one must send nothing rather than an empty
@@ -112,6 +115,7 @@
       sharedWith: "{{ _face_tbl.def.sharedWith | default(omit) }}"
       anchors: "{{ _face_tbl.def.anchors | default([]) }}"
       columns: "{{ _face_tbl.def.schema.columns }}"
+      history: "{{ _face_tbl.def.schema.history | default(omit) }}"
       graph: "{{ _face_tbl.def.graph | default(omit) }}"
     status_code: [200, 201, 404, 409]
   register: _face_tbl_retry

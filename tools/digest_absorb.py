@@ -187,6 +187,8 @@ def ensure_table(table: str, hdr: dict) -> None:
         body["view"] = d["view"]
     if d.get("graph") is not None:      # row projection (keap v1.47.0) — same forward law as view
         body["graph"] = d["graph"]
+    if d["schema"].get("history") is not None:   # erase on delete (keap v2.2.0) — same law
+        body["history"] = d["schema"]["history"]
     req = urllib.request.Request(AGENT, method="POST",
                                  headers={**hdr, "content-type": "application/json"},
                                  data=json.dumps(body).encode("utf-8"))

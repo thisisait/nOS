@@ -9,6 +9,8 @@ visibility: private
 client_scope: personal
 sharedWith: []
 schema:
+  # A delete takes the row's history copies too, one tombstone stays (KEAP v2.2.0, ruling 2026-12-11).
+  history: {onDelete: erase}
   columns:
     - {key: agent, label: "Agent", kind: text, role: dimension, required: true, concept: access.owner}
     - {key: scope, label: "Scope", kind: text, role: dimension, required: true, concept: class.group}

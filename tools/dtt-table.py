@@ -96,7 +96,8 @@ def cmd_create(a) -> int:
         "description": a.description or d.get("description") or f"{a.title} — a {a.template}-shaped table, created with nos dtt create-table",
         "driver": d.get("driver", "libsql"),
         "visibility": a.visibility,
-        "schema": {"columns": d["schema"]["columns"]},
+        # history: a party-contact-shaped table erases like its template (keap v2.2.0)
+        "schema": {k: v for k, v in d["schema"].items() if k in ("columns", "history")},
         "anchors": [],
     }
     if "view" in d:
