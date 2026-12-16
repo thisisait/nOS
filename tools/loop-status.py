@@ -998,8 +998,8 @@ def main() -> int:
         if commit_held:
             print(f"\n  {len(commit_held)} of these are WITHHELD from proposing — their "
                   f"evidence file does not match HEAD.")
-            print("  Commit it (the nightly scan writes docs/llm/security/ and "
-                  "nobody commits it) to unblock.")
+            print("  Commit it to unblock — except docs/llm/security/: that notebook is private since "
+                  "2026-12-16, so discard it (`git checkout -- docs/llm/security/`), never commit it.")
         if live_held:
             print(f"\n  {len(live_held)} carry evidence that lives outside the repo "
                   f"(a firing alert, a failed pulse run) —")

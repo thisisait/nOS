@@ -51,7 +51,8 @@ from datetime import datetime, timezone
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 WING_DB = pathlib.Path.home() / "wing" / "app" / "data" / "wing.db"
-QUEUE = REPO / "docs/llm/security/remediation-queue.json"
+sys.path.insert(0, str(REPO / "tools"))
+from nos_security import FROZEN_NOTE, load_queue_items, queue_path  # noqa: E402
 FEES = REPO / "docs/hidden_fees"
 
 #: Days after which a pending row stops being "in progress" and starts being
@@ -87,13 +88,13 @@ def _age_days(raw: str | None) -> float | None:
     return None
 
 
-def queue_rows() -> list[dict]:
-    if not QUEUE.is_file():
-        return []
-    data = json.loads(QUEUE.read_text(encoding="utf-8"))
-    rows = data.get("items") if isinstance(data, dict) else data
+def queue_rows() -> list[dict] | None:
+    """The LIVE notebook (~/.nos/security). None = UNKNOWN: the git copy is frozen, never aged."""
+    rows = load_queue_items()
+    if rows is None:
+        return None
     out = []
-    for row in rows or []:
+    for row in rows:
         if row.get("status") != "pending":
             continue
         sev = str(row.get("severity", "LOW")).upper()
@@ -204,7 +205,7 @@ def collect() -> dict:
     report = {"queue": queue_rows(), "fees": fee_rows()}
     report.update(loop_and_agents())
     report["stuck_count"] = (
-        sum(1 for r in report["queue"] if r["stale"])
+        sum(1 for r in report["queue"] or [] if r["stale"])
         + len(report["fees"])
         + len(report["silent_detectors"])
         + len(report["agents_mostly_cut_off"])
@@ -219,8 +220,10 @@ def render(report: dict, plain: bool) -> None:
         if note:
             print(_c("  " + note, "grey", plain=plain))
 
-    stale = [r for r in report["queue"] if r["stale"]]
-    head("security queue", f"{len(stale)} of {len(report['queue'])} pending rows past their severity's window")
+    queue = report["queue"]
+    stale = [r for r in queue or [] if r["stale"]]
+    head("security queue", f"UNKNOWN — no live notebook at {queue_path()}; {FROZEN_NOTE}" if queue is None
+         else f"{len(stale)} of {len(queue)} pending rows past their severity's window")
     for row in stale[:8]:
         sev = row["severity"]
         colour = "red" if sev in ("CRITICAL", "HIGH") else "yellow"

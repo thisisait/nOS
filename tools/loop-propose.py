@@ -227,8 +227,8 @@ def pick(status_mod, wanted: str | None) -> dict:
         if commit_held:
             parts.append(
                 f"{len(commit_held)} weakness(es) are WITHHELD — their evidence "
-                f"file does not match HEAD. Commit it (`git status "
-                f"docs/llm/security/` is the usual culprit) to unblock")
+                f"file does not match HEAD. Commit it to unblock — except "
+                f"docs/llm/security/, private since 2026-12-16: discard that, never commit it")
         if live_held:
             parts.append(
                 f"{len(live_held)} carry live evidence no commit can satisfy "

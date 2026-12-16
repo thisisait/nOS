@@ -692,6 +692,9 @@ def _corroborate(claim: str | None, observed: str | None) -> tuple[bool | None, 
 # ── Source 2: the security remediation queue ────────────────────────────────
 
 REMEDIATION_REL = "docs/llm/security/remediation-queue.json"
+#: Both notebook sources read the git copy, frozen at cycle 125 since the notebook
+#: went private (operator 2026-12-16); the live one is ~/.nos/security. Said, not hidden.
+FROZEN_NOTE = "frozen git copy (cycle 125, notebook private since 2026-12-16) — UNKNOWN for anything newer"
 
 
 def _source_remediation_queue(dirty: set[str]) -> SourceReport:
@@ -801,7 +804,7 @@ def _source_remediation_queue(dirty: set[str]) -> SourceReport:
         status=STATUS_OK,
         path=str(path),
         evidence_committed=committed,
-        detail=f"{len(items)} items, {len([w for w in weaknesses if w.weakness_id.startswith('rem:REM-')])} pending",
+        detail=f"{len(items)} items, {len([w for w in weaknesses if w.weakness_id.startswith('rem:REM-')])} pending; {FROZEN_NOTE}",
         freshness=Freshness(
             basis=BASIS_SELF_REPORTED,
             value=str(claim) if claim else None,
@@ -943,7 +946,7 @@ def _source_scan_state(dirty: set[str]) -> SourceReport:
         status=STATUS_OK,
         path=str(path),
         evidence_committed=committed,
-        detail=f"cycle {data.get('scan_cycle')}, {len(components)} components",
+        detail=f"cycle {data.get('scan_cycle')}, {len(components)} components; {FROZEN_NOTE}",
         freshness=Freshness(
             basis=BASIS_SELF_REPORTED,
             value=str(claim) if claim else None,
