@@ -145,6 +145,8 @@ def repo(tmp_path, monkeypatch, state, weaknesses):  # noqa: ARG001
 
     monkeypatch.setenv("NOS_LOOP_REPO_ROOT", str(repo))
     monkeypatch.setenv("NOS_LOOP_STATE_DIR", str(state))
+    # The live notebook is read before the repo copy; never the host's (env outranks state).
+    monkeypatch.setenv("NOS_SECURITY_DIR", str(state / "security"))
     monkeypatch.setenv("BONE_LOOP_PROPOSE_TOKEN", PROPOSE_TOKEN)
     monkeypatch.setenv("BONE_LOOP_JUDGE_TOKEN", JUDGE_TOKEN)
     return repo
