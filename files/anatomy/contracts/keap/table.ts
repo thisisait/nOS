@@ -1,5 +1,5 @@
 /**
- * VENDORED from thisisait/nos-keap at v1.45.0 — DO NOT EDIT. A pinned snapshot of
+ * VENDORED from thisisait/nos-keap at v2.2.0 — DO NOT EDIT. A pinned snapshot of
  * KEAP's DataTable schema: the authority the schema-pin gate (schema-pin.test.ts)
  * validates every state/keap-tables/*.table.yml against, so "a definition runs
  * ahead of the pin" is structurally impossible rather than release discipline
@@ -142,9 +142,27 @@ export function validateColumnConcepts(
 }
 
 
+/**
+ * What a row delete does to the row's history. ABSENT = 'keep' (today: every
+ * insert/update copy stays) — an accounting journal must keep its lineage.
+ * 'erase' is for personal data: the delete removes the earlier copies and the
+ * row's derived copies and leaves ONE tombstone (op, actor, time, no data).
+ * libsql only. Reach and limits: docs/specs/table-graph-metadata-spec.md §8.
+ * Strict and required: a typo (`{}`, `onDelte`) must 400, not parse to 'keep'
+ * and quietly switch an erasure policy off.
+ */
+export const tableHistorySchema = z
+  .object({
+    onDelete: z.enum(['keep', 'erase']),
+  })
+  .strict();
+export type TableHistory = z.infer<typeof tableHistorySchema>;
+
 export const tableSchemaSchema = z
   .object({
     columns: z.array(columnDefSchema).min(1).max(120),
+    /** Optional so every stored schema_json stays valid byte-for-byte. */
+    history: tableHistorySchema.optional(),
   })
   .superRefine((val, ctx) => {
 
@@ -267,6 +285,14 @@ export type RowFilter = z.infer<typeof rowFilterSchema>;
 export const listRowsQuerySchema = z.object({
   filter: z.array(rowFilterSchema).max(16).default([]),
   sort: z.object({ column: z.string(), dir: z.enum(['asc', 'desc']) }).optional(),
+  /**
+   * Absent = newest first (the UI), a walk that is at least once. 'stable' =
+   * the walk for tools: an order no write moves (libsql: oldest first by
+   * creation, tie-broken by row id; rustfs: by row id), so a
+   * row present for the whole walk is read exactly once and one inserted
+   * mid-walk at most once. Not with `sort`; the cursor belongs to its order.
+   */
+  order: z.enum(['stable']).optional(),
   cursor: z.string().optional(),
   limit: z.number().int().positive().max(500).default(50),
   /**
@@ -277,8 +303,24 @@ export const listRowsQuerySchema = z.object({
    * it is the expansion that must be bounded, not the schema.
    */
   expand: z.array(z.string()).max(4).default([]),
-});
+}).refine((q) => !(q.order && q.sort), { message: 'order=stable cannot be combined with sort' });
 export type ListRowsQuery = z.infer<typeof listRowsQuerySchema>;
+
+/**
+ * Conditional row write. Both absent = the plain upsert. mode 'update' refuses
+ * to create (404 when the row is absent); ifMatch refuses (409, first
+ * mismatching column) unless every named cell still holds the expected value,
+ * null meaning "absent". Human door: top-level beside id/values. Agent door:
+ * `__mode` / `__if_match`, peeled like `__id` so no column is shadowed.
+ */
+export const rowWriteConditionSchema = z.object({
+  mode: z.enum(['upsert', 'update']).optional(),
+  ifMatch: z
+    .record(z.string(), z.unknown())
+    .refine((m) => Object.keys(m).length <= 64, 'ifMatch: at most 64 columns')
+    .optional(),
+});
+export type RowWriteCondition = z.infer<typeof rowWriteConditionSchema>;
 
 export const aggregateFnSchema = z.enum(['count', 'sum', 'avg', 'min', 'max']);
 
@@ -516,10 +558,7 @@ export function validateViewMeta(
   // of every distinct value in the table. The kinds below are the ones that
   // hold a bounded vocabulary; `text` is permitted because the roadmap's
   // `track` is one and a `select` was not available when it was authored.
-  // `rowRef` joined 2026-09 (D5 client-filter-view): a rowRef facet (e.g.
-  // invoice.book_owner -> party) is bounded by the number of referenced rows,
-  // same low-cardinality shape as a select — the client picker is exactly
-  // the use case this list exists for.
+  // `rowRef` is bounded by the referenced rows (invoice.book_owner -> party).
   const FACETABLE = ['select', 'text', 'boolean', 'user', 'taxonomyRef', 'rowRef'];
   (view.facets ?? []).forEach((c, i) => {
     const k = byKey.get(c)?.kind;
@@ -548,6 +587,14 @@ export function validateViewMeta(
   return errors;
 }
 
+/** Only libsql can erase: a rustfs bucket is versioned, so its delete is a
+ *  marker and every prior version stays readable. Refused, never pretended. */
+export function historyDriverError(driver: string, history?: { onDelete?: string }): string | null {
+  return history?.onDelete === 'erase' && driver !== 'libsql'
+    ? `history.onDelete 'erase' needs the libsql driver; ${driver} keeps prior versions`
+    : null;
+}
+
 export const createTableRequestSchema = z
   .object({
     id: z.string().uuid().optional(),
@@ -567,6 +614,10 @@ export const createTableRequestSchema = z
     view: viewMetaSchema.optional(),
   })
   .superRefine((val, ctx) => {
+    const historyError = historyDriverError(val.driver, val.schema.history);
+    if (historyError) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: historyError, path: ['schema', 'history'] });
+    }
     if (val.view) {
       for (const message of validateViewMeta(val.view, val.schema.columns)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['view'] });
@@ -673,4 +724,7 @@ export interface TableRow {
   updatedBy: string;
   /** Row-level sharing triple; absent = governed entirely by the table. */
   sharing?: RowSharing;
+  /** Upsert response only: the table projects rows and is past
+   *  ROW_OBJECT_CAP, so not every row is in the corpus. */
+  projectionCapped?: true;
 }

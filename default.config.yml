@@ -1611,7 +1611,7 @@ apex_version: "1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86
 # /agent/v1 on the loopback port for AgentKit (scope-split bearer tokens).
 # ==============================================================================
 
-keap_version: "2.1.0"                      # nos/keap image tag
+keap_version: "2.2.0"                      # nos/keap image tag
 # Cortex consolidator ("dream" sweep) inputs. Colon-separated filesystem roots
 # the keap-consolidate Pulse job walks for new/changed datapoints (e.g.
 # "{{ ansible_facts['env']['HOME'] }}/keap/inbox:{{ ansible_facts['env']['HOME'] }}/nextcloud-data");

@@ -1,5 +1,5 @@
 /**
- * VENDORED from thisisait/nos-keap at v1.45.0 — DO NOT EDIT. A pinned snapshot of
+ * VENDORED from thisisait/nos-keap at v2.2.0 — DO NOT EDIT. A pinned snapshot of
  * KEAP's DataTable schema: the authority the schema-pin gate (schema-pin.test.ts)
  * validates every state/keap-tables/*.table.yml against, so "a definition runs
  * ahead of the pin" is structurally impossible rather than release discipline
@@ -139,8 +139,10 @@ export type TableVisibilityContract = z.infer<typeof tableVisibilitySchema>;
 
 // ── Principals ───────────────────────────────────────────────────────────────
 
-/** One slug grammar for both namespaces: canonicalUid output for users
- *  (server/uid.ts slugifyUid), the AgentKit client-id roster for agents. */
+/** One slug grammar for every namespace: canonicalUid output for users
+ *  (server/uid.ts slugifyUid), the AgentKit client-id roster for agents, an
+ *  Authentik group name for groups. A group principal matches a HUMAN caller
+ *  whose X-Authentik-Groups holds the name; agent callers carry no groups. */
 const PRINCIPAL_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 
 export const principalSchema = z
@@ -149,9 +151,9 @@ export const principalSchema = z
   .refine(
     (p) => {
       const [ns, name, ...rest] = p.split(':');
-      return rest.length === 0 && (ns === 'user' || ns === 'agent') && !!name && PRINCIPAL_NAME.test(name);
+      return rest.length === 0 && (ns === 'user' || ns === 'agent' || ns === 'group') && !!name && PRINCIPAL_NAME.test(name);
     },
-    { message: "principal must be user:<canonical-uid> or agent:<name> (slug, max 64)" },
+    { message: "principal must be user:<canonical-uid>, agent:<name> or group:<authentik-group> (slug, max 64)" },
   );
 export type Principal = z.infer<typeof principalSchema>;
 
