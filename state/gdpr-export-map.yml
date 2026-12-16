@@ -281,12 +281,6 @@ services:
     note: "What the site shows about a person comes from the genealogy project's data/ (built
            into rodina-web); the kin gate holds no address (hashed counters only). The operator
            exports the person's entries from data/. Unverified live — method:manual."
-  - id: app_visager
-    flag: apps_runner_enabled
-    method: manual
-    note: "The site keeps nothing about a visitor (no upload; a head or look stays in her browser).
-           What exists: her address in app_secrets.visager.PASSWORD_ALLOW, a hashed mail counter in
-           the kin gate, and Loki edge lines (31 days, IP + login-link token). Unverified live — method:manual."
   - id: app_twofauth
     flag: apps_runner_enabled
     method: manual

@@ -208,13 +208,6 @@ services:
            project (data/) and rebuilds the image, and drops their email from
            app_secrets.rodina.PASSWORD_ALLOW + nos --tags apps. The kin gate keeps no address,
            only spent link ids and a mail counter keyed by a hash. Unverified live — method:manual."
-  - id: app_visager
-    flag: apps_runner_enabled
-    method: manual
-    note: "An invited person asks to be removed: the operator drops their address from
-           app_secrets.visager.PASSWORD_ALLOW + nos --tags apps (out at the next page load). The kin gate
-           keeps no address (link ids, a hashed mail counter); the edge's Loki lines (31 days) hold the
-           address inside login-link tokens and age out. Unverified live — method:manual."
   - id: app_twofauth
     flag: apps_runner_enabled
     method: manual
