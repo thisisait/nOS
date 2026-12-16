@@ -218,6 +218,7 @@
   ansible.builtin.include_tasks: seed-chronos-tables.yml
   when:
     - install_keap | default(false) | bool
+    - install_chronos | default(false) | bool
 
 # ── Maps & GIS: party-site (projected nightly into PostGIS by geo-base) ──────
 - name: "[pazny.keap] Seed geo DataTables (party-site)"

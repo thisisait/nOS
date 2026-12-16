@@ -119,7 +119,7 @@ authentik:
   client_secret: "{{ nos_derived_secrets.oidc_chronos }}"
   slug: chronos
   name: 'Chronos Timeline'
-  enabled: true
+  enabled: '{{ (install_chronos | default(false) | bool) and (apps_runner_enabled | default(true) | bool) and "chronos" not in (apps_skip | default([])) }}'
   launch_url: "https://chronos.apps.{{ tenant_domain | default('dev.local') }}"
   tier: 3   # user-tier: read access for nos-users (operator decision 2026-11-17)
 
