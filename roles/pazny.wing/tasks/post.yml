@@ -79,28 +79,40 @@
 # 83 — the 2 vendor-blocked FreePBX rows were dropped because migrate.php's
 # INSERT OR IGNORE swallowed the status CHECK rejection). These two scripts are
 # the ONGOING re-sync — they UPSERT on every run keyed on the stable id, so the
-# pages always match the committed JSON. Gated ONLY on the JSON input existing
+# pages always match the JSON. Gated ONLY on the JSON input existing
 # (NOT the components_db one-shot gate, NOT the *.md-presence heuristic that
 # gates migrate.php). The DB path is taken from WING_DB_PATH (unset here → the
 # script's ~/wing/app/data/wing.db default, same dir as wing_data_dir), and the
 # JSON is passed explicitly so the chdir into wing_app_dir doesn't break the
 # script's repo-relative default.
+# The queue is the LIVE notebook ~/.nos/security first (operator 2026-12-16; the
+# script overlays its dispositions.json); the frozen git copy only when absent.
 
-- name: "[pazny.wing] Stat remediation-queue.json (re-sync source)"
+- name: "[pazny.wing] Stat the live remediation queue (~/.nos/security)"
+  ansible.builtin.stat:
+    path: "{{ ansible_facts['env']['HOME'] }}/.nos/security/remediation-queue.json"
+  register: _wing_rem_live
+  changed_when: false
+
+- name: "[pazny.wing] Stat remediation-queue.json (frozen git copy, cycle 125 — the fallback)"
   ansible.builtin.stat:
     path: "{{ wing_json_source }}/remediation-queue.json"
   register: _wing_rem_json
   changed_when: false
 
 - name: "[pazny.wing] Re-sync remediation-queue.json → remediation_items (idempotent upsert)"
+  vars:
+    _wing_rem_src: >-
+      {{ _wing_rem_live.stat.path if (_wing_rem_live.stat.exists | default(false))
+         else wing_json_source ~ '/remediation-queue.json' }}
   ansible.builtin.command:
-    cmd: "{{ wing_php_cli }} bin/ingest-remediation.php --json={{ wing_json_source }}/remediation-queue.json"
+    cmd: "{{ wing_php_cli }} bin/ingest-remediation.php --json={{ _wing_rem_src }}"
     chdir: "{{ wing_app_dir }}"
   register: _wing_rem_ingest
   # Idempotent: the script prints "changed=N" (real inserts/updates via the
   # UPSERT WHERE-guard). A steady-state re-sync is changed=0 → reported ok.
   changed_when: "'changed=0' not in (_wing_rem_ingest.stdout | default('changed=0'))"
-  when: _wing_rem_json.stat.exists | default(false)
+  when: (_wing_rem_live.stat.exists | default(false)) or (_wing_rem_json.stat.exists | default(false))
 
 - name: "[pazny.wing] Stat pentest-journal.json (re-sync source)"
   ansible.builtin.stat:

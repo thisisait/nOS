@@ -26,7 +26,7 @@ tofu_authentik_services:
 - slug: chronos
   name: Chronos Timeline
   mode: forward_auth
-  enabled: '{{ (apps_runner_enabled | default(true) | bool) and "chronos" not in (apps_skip | default([])) }}'
+  enabled: '{{ (install_chronos | default(false) | bool) and (apps_runner_enabled | default(true) | bool) and "chronos" not in (apps_skip | default([])) }}'
   external_host: https://chronos.apps.{{ tenant_domain | default('dev.local') }}
 - slug: code-server
   name: code-server

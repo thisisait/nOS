@@ -23,7 +23,9 @@ type:
   - scheduled-job
 
 requires:
-  feature_flag: install_keap
+  feature_flag: install_chronos
+  plugin:
+    - keap-base
   variables:
     - playbook_dir
 
@@ -98,7 +100,7 @@ gdpr:
   transfers_outside_eu: false
 
 e2e:
-  enabled: "{{ (install_wing | default(false)) and (install_keap | default(false)) }}"
+  enabled: "{{ (install_wing | default(false)) and (install_keap | default(false)) and (install_chronos | default(false)) }}"
   probes:
     - name: chronos-mirror-registered-in-wing
       url: http://127.0.0.1:{{ wing_port }}/api/v1/pulse_jobs

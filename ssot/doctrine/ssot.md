@@ -73,3 +73,6 @@ the same front matter. Bytes live in the symbiont's repo, not this tree.
 It SHALL cite `nos-sot:` for estate rules it reuses. It MUST NOT copy nOS
 articles. Its shape check runs in its own test suite; nOS does not reach in.
 Adopters: `visager-sot`, `genealogy-sot`, `chronos-sot` (ruled 2026-12-11).
+A symbiont the operator owns is a microbiome member: config.yml names its
+repo and a tag or full commit id, and its manifest is that commit's
+`nos/<name>.yml`, never `apps/` (ruled 2026-12-16).

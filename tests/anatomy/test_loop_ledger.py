@@ -128,6 +128,8 @@ def db(tmp_path, monkeypatch):
     # happens to export PLAYBOOK_DIR must not flip these tests' verdicts.
     monkeypatch.delenv("NOS_LOOP_REPO_ROOT", raising=False)
     monkeypatch.delenv("PLAYBOOK_DIR", raising=False)
+    # The reader reads the host's live ~/.nos/security first; pin the frozen copy.
+    monkeypatch.setenv("NOS_SECURITY_DIR", str(tmp_path / "no-live-notebook"))
     return path
 
 

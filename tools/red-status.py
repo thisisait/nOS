@@ -106,15 +106,11 @@ PAUSED_EXIT = 3
 #: (backend, claude CLI, tier model) and did not run. Mirrors its HOLD_EXIT.
 HOLD_EXIT = 78
 #: The scanner's LIVE notebook — scan-runner.sh's own target, and the only file
-#: that answers "did the scan run". The git copy below is the last PROMOTION of
-#: it. On 2026-09-23 they were 16 days and 9 cycles apart, and reading the git
-#: one made red-status report a stopped scanner that was running that morning.
+#: that answers "did the scan run". The git copy is frozen at cycle 125 (private
+#: since 2026-12-16), so its lag is no longer a fact worth a red line.
 SCAN_STATE = pathlib.Path(
     os.environ.get("NOS_SECURITY_DIR", str(pathlib.Path.home() / ".nos" / "security"))
 ) / "scan-state.json"
-#: What a fresh checkout would believe. Its lag is a real fact and a DIFFERENT
-#: one — reported separately, never as the scanner's age.
-SCAN_STATE_PROMOTED = REPO / "docs/llm/security/scan-state.json"
 BACKUP_STATUS = pathlib.Path.home() / ".nos" / "backup-status.json"
 #: Written by backup-run.sh when copy #1 is off (restic takes the dumps directly).
 BACKUP_RESTIC_STATUS = pathlib.Path.home() / ".nos" / "backup-restic-status.json"
@@ -848,17 +844,6 @@ def security_scan(flags: dict | None | bool = True) -> dict | None:
         "scan_failed": failed,
         "cycle": data.get("scan_cycle"),
     }
-    # The promotion lag, as its own fact. Absent file = never promoted, which is
-    # reported rather than skipped.
-    if SCAN_STATE_PROMOTED.is_file():
-        promoted = json.loads(SCAN_STATE_PROMOTED.read_text(encoding="utf-8"))
-        pub = _parse_iso(promoted.get("last_full_scan"))
-        out["promoted_cycle"] = promoted.get("scan_cycle")
-        out["promoted_age"] = _age(pub)
-        out["promotion_behind"] = (
-            out["cycle"] is not None and out["promoted_cycle"] is not None
-            and out["promoted_cycle"] < out["cycle"]
-        )
     return out
 
 
@@ -1465,12 +1450,6 @@ def reds(report: dict, ids: list[str] | None = None) -> list[str]:
         )
     elif scan and scan.get("stale"):
         add("security-scan-stale", f"security scan stale — last full scan {scan['age']}")
-    if scan and scan.get("promotion_behind"):
-        add("security-notebook-unpromoted",
-            f"security notebook not promoted — the scanner is at cycle {scan['cycle']} "
-            f"({scan['age']}), the committed copy at {scan['promoted_cycle']} "
-            f"({scan['promoted_age']}); a fresh checkout reads the older one"
-        )
     ad = report.get("advisories")
     if ad and ad["unjudged"]:
         shown = "; ".join(f"{u['subject']} {u['id']} (fixed {u['fixed'] or 'none'})" for u in ad["unjudged"][:6])

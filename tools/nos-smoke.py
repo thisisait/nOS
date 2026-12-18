@@ -129,6 +129,7 @@ def apply_runtime_estate(
         deployed = set(apps.get("deployed") or [])
         vars_dict["apps_skip"] = sorted(p.stem for p in (REPO / "apps").glob("*.yml")
                                         if not p.name.startswith("_") and p.stem not in deployed)
+        vars_dict["apps_members"] = list(apps.get("members") or [])  # the microbiome: not in apps/
     # The run's install_* answers (state_manager): -e install_loops=false included.
     vars_dict.update({k: bool(v) for k, v in (state.get("flags") or {}).items()})
     services = state.get("services") or {}
@@ -325,7 +326,7 @@ def derive_from_apps(vars_dict: dict) -> list[dict]:
         "expect": [200, 301, 302, 308, 401, 502],
         "tier": 2,
         "note": "Tier-2 app onboarded via apps_runner",
-    } for name in installed_apps(vars_dict)]
+    } for name in installed_apps(vars_dict) + list(vars_dict.get("apps_members") or [])]
 
 
 def merge_catalog(manifest_entries: list[dict], extra_entries: list[dict],

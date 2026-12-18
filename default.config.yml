@@ -922,10 +922,19 @@ apps_runner_enabled: true
 # app manifest ids to leave out of this estate (apps/<id>.yml stays
 # committed; the runner just does not discover it). Default: none.
 apps_skip: []
+# The microbiome: the operator's own apps, each hosted from its own repo, never from apps/.
+# A member is {name, repo, ref}, e.g. {name: demo, repo: ~/projects/demo, ref: v1.0.0}; its
+# manifest is <repo>@<ref>:nos/<name>.yml, read at the ref (a tag or a full commit id), never
+# the working tree. The converge snapshots it into nos_microbiome_dir (tasks/microbiome.yml).
+microbiome: []
+nos_microbiome_dir: "{{ ansible_facts['env']['HOME'] }}/.nos/microbiome"
 # OpenHuman on this host: the desktop app (roles/pazny.openhuman, `--tags openhuman`).
 # The headless draft (apps/openhuman.yml.draft) reads it too and is declined while
 # false; promoting the draft must split it off (install_openhuman_core), not share it.
 install_openhuman: false
+# chronos (apps/chronos.yml) runs here: gates its sign-on provider and its KEAP mirror (tables, Pulse jobs).
+# Built on its operator's host, so off by default; leaves with row microbiome-chronos (operator 2026-12-16).
+install_chronos: false
 # Secretive (macOS): signing keys in the Secure Enclave, Touch ID for every signature; a Linux host such as the
 # DGX signs through the Mac's agent forwarded over ssh -A. Installed once when absent (symbiont). Reader: tools/signing-keys-status.py
 install_secretive: false

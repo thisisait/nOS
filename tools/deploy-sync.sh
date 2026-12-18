@@ -4,7 +4,8 @@
 #
 # THE ANNOYANCE THIS REMOVES. The nightly scan used to write
 # remediation-queue.json + scan-state.json into the DEPLOY working tree.
-# The live notebook is now ~/.nos/security/; git copies are the last promotion.
+# The live notebook is now ~/.nos/security/; the git copies are frozen at cycle
+# 125 (notebook private since 2026-12-16, operator ruling) and never promoted.
 # This tool still snapshots the runtime notebook onto scan-data, and still
 # discards leftover git dirt on those two promotion paths (they are never
 # precious once the runtime notebook is recorded).
@@ -27,7 +28,7 @@
 # touches nothing. Run it from the checkout you converge from.
 #
 # Exit: 0 synced (or already clean+current); 2 refused (real dirt/divergence you
-# must resolve); 3 refused (scan output upstream lacks — promote it first).
+# must resolve). (3 is unused: nothing is promoted since 2026-12-16.)
 set -euo pipefail
 
 SCAN_PATHS=(

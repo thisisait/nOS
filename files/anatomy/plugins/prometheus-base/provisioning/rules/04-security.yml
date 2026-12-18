@@ -37,7 +37,7 @@ groups:
         annotations:
           summary: "{{ $value }} HIGH-severity remediation item(s) pending"
           description: |
-            docs/llm/security/remediation-queue.json holds {{ $value }} pending
+            ~/.nos/security/remediation-queue.json holds {{ $value }} pending
             HIGH item(s). Identity is in the queue; this gauge is the count.
             Emitted by hooks/playbook-end.d/20-cve-drift-check.sh, refreshed at
             end of every playbook run and by conductor:security-drift-watch.
@@ -51,7 +51,7 @@ groups:
         annotations:
           summary: "{{ $value }} CRITICAL remediation item(s) pending"
           description: |
-            docs/llm/security/remediation-queue.json holds {{ $value }} pending
+            ~/.nos/security/remediation-queue.json holds {{ $value }} pending
             CRITICAL item(s). Patch immediately — consider taking the affected
             service offline until remediated. Identity is in the queue.
 

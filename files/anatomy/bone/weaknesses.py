@@ -246,6 +246,9 @@ class SourceReport:
     #: derived AFTER the source ran (`_freshness_weakness` reads the report's
     #: self-reported claim, which came out of the same file).
     evidence_committed: bool = True
+    #: False for a live-notebook read: collect() marks every row of it, the
+    #: freshness row included, uncommittable (observable, not proposable).
+    evidence_committable: bool = True
 
     def to_dict(self) -> dict:
         return {
@@ -370,6 +373,7 @@ def _unavailable(
     status: str,
     detail: str,
     evidence_committed: bool = True,
+    evidence_committable: bool = True,
 ) -> SourceReport:
     """A source that could not be read reports a WEAKNESS, never silence.
 
@@ -394,6 +398,7 @@ def _unavailable(
         path=str(path) if path else None,
         detail=detail,
         evidence_committed=evidence_committed,
+        evidence_committable=evidence_committable,
         freshness=Freshness(
             basis=BASIS_NONE,
             note="source did not report; no freshness signal available",
@@ -692,12 +697,47 @@ def _corroborate(claim: str | None, observed: str | None) -> tuple[bool | None, 
 # ── Source 2: the security remediation queue ────────────────────────────────
 
 REMEDIATION_REL = "docs/llm/security/remediation-queue.json"
+#: Both notebook sources read the live ~/.nos/security first (operator 2026-12-16);
+#: the git copy, frozen at cycle 125, only when the live file is absent. Said, not hidden.
+FROZEN_NOTE = "frozen git copy (cycle 125, notebook private since 2026-12-16) — UNKNOWN for anything newer"
+LIVE_NOTE = "live notebook — observable, not proposable: no commit can satisfy it (loop-contract §4)"
+#: tools/nos_security.py owns these keys; the scanner regenerates the queue without them.
+_DISPOSITION_KEYS = ("status", "resolved_by", "resolved_at", "resolution",
+                     "resolved_detail", "blocked_reason", "decision")
+
+
+def security_dir() -> Path:
+    """The live notebook. Same env names as tools/nos_security.py (Bone does not import tools/)."""
+    raw = os.environ.get("NOS_SECURITY_DIR") or os.environ.get("VULNSCAN_SECURITY_DIR")
+    return Path(raw).expanduser() if raw else state_dir() / "security"
+
+
+def _notebook(rel: str, dirty: set[str]) -> tuple[Path, bool, bool, str, str]:
+    """(path, live, committed, file label, git state). Frozen only when the live file is ABSENT:
+    a live file that does not parse reports malformed, never the frozen copy in its place."""
+    live = security_dir() / Path(rel).name
+    if live.exists():
+        return live, True, False, str(live), "live-notebook (not in git)"
+    return repo_root() / rel, False, rel not in dirty, rel, _git_state(rel, dirty)
+
+
+def _with_dispositions(items: list) -> list:
+    """The sidecar overlay (tools/nos_security.apply_dispositions); unreadable = scanner's statuses."""
+    status, raw, _ = _read_json(security_dir() / "dispositions.json")
+    if status != STATUS_OK or not isinstance(raw, dict):
+        return items
+    rows = raw.get("items") if "items" in raw else [dict(v, id=k) for k, v in raw.items() if isinstance(v, dict)]
+    disp = {r["id"]: r for r in rows or [] if isinstance(r, dict) and r.get("id")}
+    out = []
+    for item in items:
+        over = disp.get(str(item.get("id") or "")) if isinstance(item, dict) else None
+        out.append({**item, **{k: over[k] for k in _DISPOSITION_KEYS if over.get(k) is not None}} if over else item)
+    return out
 
 
 def _source_remediation_queue(dirty: set[str]) -> SourceReport:
     name = "remediation-queue"
-    path = repo_root() / REMEDIATION_REL
-    committed = REMEDIATION_REL not in dirty
+    path, live, committed, file_label, git_state = _notebook(REMEDIATION_REL, dirty)
     status, data, detail = _read_json(path)
     if status != STATUS_OK or not isinstance(data, dict):
         return _unavailable(
@@ -707,6 +747,7 @@ def _source_remediation_queue(dirty: set[str]) -> SourceReport:
             status=status if status != STATUS_OK else STATUS_MALFORMED,
             detail=detail or "top level is not an object",
             evidence_committed=committed,
+            evidence_committable=not live,
         )
 
     items = data.get("items")
@@ -715,14 +756,14 @@ def _source_remediation_queue(dirty: set[str]) -> SourceReport:
             name, required=True, path=path, status=STATUS_MALFORMED,
             detail="items[] missing or not a list",
             evidence_committed=committed,
+            evidence_committable=not live,
         )
 
-    git_state = _git_state(REMEDIATION_REL, dirty)
     weaknesses: list[Weakness] = []
 
     # ── pending items. Severity is gated on status: 37 CRITICAL exist in this
     # file and ZERO of them are pending, so severity alone is the wrong key.
-    for item in items:
+    for item in _with_dispositions(items) if live else items:
         if not isinstance(item, dict) or item.get("status") != "pending":
             continue
         rid = str(item.get("id") or "REM-?")
@@ -746,7 +787,7 @@ def _source_remediation_queue(dirty: set[str]) -> SourceReport:
                     "scan_source": item.get("source"),
                     "confidence": item.get("confidence"),
                     "remediation_detail": _clip(item.get("remediation_detail")),
-                    "file": REMEDIATION_REL,
+                    "file": file_label,
                 },
                 observed={"file_git_state": git_state},
                 evidence_committed=committed,
@@ -780,7 +821,7 @@ def _source_remediation_queue(dirty: set[str]) -> SourceReport:
                     "items[] — a hand-maintained count nobody recomputes"
                 ),
                 evidence={
-                    "file": REMEDIATION_REL,
+                    "file": file_label,
                     "claimed_by_status": {k: int(v) for k, v in sorted(claimed.items())},
                     "recomputed_by_status": dict(sorted(recomputed.items())),
                     "deltas": deltas,
@@ -801,7 +842,8 @@ def _source_remediation_queue(dirty: set[str]) -> SourceReport:
         status=STATUS_OK,
         path=str(path),
         evidence_committed=committed,
-        detail=f"{len(items)} items, {len([w for w in weaknesses if w.weakness_id.startswith('rem:REM-')])} pending",
+        evidence_committable=not live,
+        detail=f"{len(items)} items, {len([w for w in weaknesses if w.weakness_id.startswith('rem:REM-')])} pending; {LIVE_NOTE if live else FROZEN_NOTE}",
         freshness=Freshness(
             basis=BASIS_SELF_REPORTED,
             value=str(claim) if claim else None,
@@ -833,8 +875,7 @@ def _source_scan_state(dirty: set[str]) -> SourceReport:
     it presents them next to `scan.jsonl`, which is written per finished batch.
     """
     name = "scan-state"
-    path = repo_root() / SCAN_STATE_REL
-    committed = SCAN_STATE_REL not in dirty
+    path, live, committed, file_label, git_state = _notebook(SCAN_STATE_REL, dirty)
     status, data, detail = _read_json(path)
     if status != STATUS_OK or not isinstance(data, dict):
         return _unavailable(
@@ -844,9 +885,9 @@ def _source_scan_state(dirty: set[str]) -> SourceReport:
             status=status if status != STATUS_OK else STATUS_MALFORMED,
             detail=detail or "top level is not an object",
             evidence_committed=committed,
+            evidence_committable=not live,
         )
 
-    git_state = _git_state(SCAN_STATE_REL, dirty)
     claim = data.get("last_full_scan")
     claim_dt = parse_iso(claim)
     corroborator_value, corroborator_note = _last_scan_event()
@@ -862,7 +903,7 @@ def _source_scan_state(dirty: set[str]) -> SourceReport:
                 source=name,
                 severity="high",
                 title="scan-state.last_full_scan is missing or unparseable",
-                evidence={"file": SCAN_STATE_REL, "raw_value": _clip(claim, 80)},
+                evidence={"file": file_label, "raw_value": _clip(claim, 80)},
                 observed={
                     "file_git_state": git_state,
                     "note": (
@@ -887,7 +928,7 @@ def _source_scan_state(dirty: set[str]) -> SourceReport:
                 # scan wrote about itself. Marked, and shipped with its corroborator.
                 derived_from_self_report=True,
                 evidence={
-                    "file": SCAN_STATE_REL,
+                    "file": file_label,
                     "last_full_scan": str(claim),
                     "scan_cycle": data.get("scan_cycle"),
                     "threshold_days": SCAN_STALE_DAYS,
@@ -928,7 +969,7 @@ def _source_scan_state(dirty: set[str]) -> SourceReport:
                 severity="info",
                 title=f"{len(never)} component(s) have no last_checked timestamp",
                 evidence={
-                    "file": SCAN_STATE_REL,
+                    "file": file_label,
                     "count": len(never),
                     "components": never[:_MAX_LIST],
                     "truncated": len(never) > _MAX_LIST,
@@ -943,7 +984,8 @@ def _source_scan_state(dirty: set[str]) -> SourceReport:
         status=STATUS_OK,
         path=str(path),
         evidence_committed=committed,
-        detail=f"cycle {data.get('scan_cycle')}, {len(components)} components",
+        evidence_committable=not live,
+        detail=f"cycle {data.get('scan_cycle')}, {len(components)} components; {LIVE_NOTE if live else FROZEN_NOTE}",
         freshness=Freshness(
             basis=BASIS_SELF_REPORTED,
             value=str(claim) if claim else None,
@@ -1609,6 +1651,9 @@ def collect() -> list[SourceReport]:
         extra = _freshness_weakness(report)
         if extra is not None:
             report.weaknesses.append(extra)
+        if not report.evidence_committable:
+            for w in report.weaknesses:
+                w.evidence_committed = w.evidence_committable = False
     return reports
 
 

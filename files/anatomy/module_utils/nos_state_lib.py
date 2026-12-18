@@ -499,30 +499,41 @@ def _truthy(value: Any) -> bool:
     return str(value).strip().lower() in ("1", "true", "yes", "y", "on")
 
 
-def introspect_apps(apps_dir: str, role_vars: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def introspect_apps(apps_dir: str, role_vars: Optional[Dict[str, Any]] = None,
+                    extra_apps_dir: Optional[str] = None) -> Dict[str, Any]:
     """The manifest apps pazny.apps_runner deploys, as THIS run resolved it.
 
     The runner's own rule (roles/pazny.apps_runner/tasks/main.yml): off unless
     apps_runner_enabled (default true); apps_dir/*.yml|*.yaml minus `_*`, minus
     apps_skip, minus openhuman unless install_openhuman. Only the bool and the
-    ids leave role_vars — `vars` carries secrets.
+    ids leave role_vars — `vars` carries secrets. With extra_apps_dir (the
+    microbiome snapshot) its ids are `members`; `deployed` stays the public apps.
     """
     role_vars = role_vars or {}
     runner = _truthy(role_vars.get("apps_runner_enabled", True))
+    out: Dict[str, Any] = {"runner_enabled": runner, "deployed": []}
+    if extra_apps_dir is not None:
+        out["members"] = []
     if not runner:
-        return {"runner_enabled": False, "deployed": []}
+        return out
     skip = {str(s) for s in (role_vars.get("apps_skip") or [])}
     # the runner's own skip (local-built image absent); its apps_skip append loses to an -e apps_skip
     skip |= {str(s) for s in (role_vars.get("_apps_local_skipped") or [])}
     if not _truthy(role_vars.get("install_openhuman", False)):
         skip.add("openhuman")
-    try:
-        names = os.listdir(expand_path(apps_dir))
-    except OSError:
-        names = []
-    ids = {os.path.splitext(n)[0] for n in names
-           if n.endswith((".yml", ".yaml")) and not n.startswith("_")}
-    return {"runner_enabled": True, "deployed": sorted(ids - skip)}
+
+    def ids(d: str) -> set:
+        try:
+            names = os.listdir(expand_path(d))
+        except OSError:
+            names = []
+        return {os.path.splitext(n)[0] for n in names
+                if n.endswith((".yml", ".yaml")) and not n.startswith("_")}
+
+    out["deployed"] = sorted(ids(apps_dir) - skip)
+    if extra_apps_dir is not None:
+        out["members"] = sorted(ids(extra_apps_dir) - skip)
+    return out
 
 
 _BOOLS = {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}

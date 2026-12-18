@@ -54,8 +54,8 @@ pulse:
       runner: subprocess
       command: "{{ playbook_dir }}/tools/loop-propose.py"
       args: ["--invoke"]
-      # 01:30, BEFORE the nightly security scan at 02:00. The scan rewrites
-      # docs/llm/security/* and leaves them uncommitted; `default_weakness_index`
+      # 01:30, BEFORE the nightly security scan at 02:00. The scan used to rewrite
+      # docs/llm/security/* (now frozen at cycle 125, private since 2026-12-16); `default_weakness_index`
       # filters on `evidence_committed`, so a proposer running after it finds
       # all 50 `rem:` weaknesses WITHHELD and refuses — every night, for ever.
       # Measured 2026-08-20: the deadlock is real and recurs on the scan's

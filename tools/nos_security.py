@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The live security notebook is ~/.nos/security/, not the checkout.
 
-The nightly scan writes here. tools/rem-status.py reads here. Git copies
-under docs/llm/security/ are the last PROMOTION, reviewed onto a branch —
-not the live notebook.
+The nightly scan writes here. tools/rem-status.py reads here. The git copy
+under docs/llm/security/ is FROZEN at cycle 125: the notebook is private since
+2026-12-16 (operator ruling: a pending finding would have gone public on the
+next promotion). Gate: tests/anatomy/test_the_security_notebook_stays_frozen.py.
 
 Disposition fields (resolved_by, status, …) overlay from dispositions.json.
 The scanner regenerates the queue and must not own those keys
@@ -20,6 +21,12 @@ GIT_REL = (
     "docs/llm/security/remediation-queue.json",
     "docs/llm/security/scan-state.json",
 )
+
+#: The last cycle ever promoted into git. Anything newer exists only in
+#: security_dir(); a reader without it says UNKNOWN, never this copy's age.
+FROZEN_CYCLE = 125
+FROZEN_NOTE = (f"the committed docs/llm/security copy is frozen at cycle {FROZEN_CYCLE} "
+               "(notebook private since 2026-12-16) — UNKNOWN for anything newer")
 
 DISPOSITION_KEYS = (
     "status",

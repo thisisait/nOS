@@ -65,6 +65,13 @@ DOCUMENTATION = r"""
         description: Directory containing apps/*.yml manifests.
         required: true
         type: path
+      extra_apps_dir:
+        description: |
+          A second manifest dir (the microbiome snapshot, tasks/microbiome.yml).
+          A stem in both dirs is a gate violation. Empty (default) = apps_dir only.
+        required: false
+        type: path
+        default: ""
       tenant_domain:
         description: Primary TLD used in $SERVICE_FQDN_<APP> token expansion.
         required: true
@@ -557,6 +564,7 @@ def main():
     module = AnsibleModule(
         argument_spec=dict(
             apps_dir=dict(type="path", required=True),
+            extra_apps_dir=dict(type="path", default=""),
             tenant_domain=dict(type="str", required=True),
             host_alias=dict(type="str", default=""),
             apps_subdomain=dict(type="str", default="apps"),
@@ -572,40 +580,47 @@ def main():
         supports_check_mode=True,
     )
     p = module.params
-    apps_dir = p["apps_dir"]
-    if not os.path.isdir(apps_dir):
+    dirs = [d for d in (p["apps_dir"], p["extra_apps_dir"]) if d and os.path.isdir(d)]
+    if not dirs:
         module.exit_json(changed=False, apps=[], generated_secrets={},
                          gate_violations=[],
-                         msg="apps_dir {} does not exist — nothing to render".format(apps_dir))
+                         msg="apps_dir {} does not exist — nothing to render".format(p["apps_dir"]))
 
     apps = []
     generated = {}
     violations = []
-    for fname in sorted(os.listdir(apps_dir)):
-        if not fname.endswith((".yml", ".yaml")):
-            continue
-        if fname.startswith("_"):  # skip templates
-            continue
-        if fname.endswith((".draft", ".draft.yml", ".draft.yaml")):
-            continue
-        if os.path.splitext(fname)[0] in set(p["skip"]):
-            continue
-        path = os.path.join(apps_dir, fname)
-        app, secrets, viol = _process_one(
-            path,
-            tenant_domain=p["tenant_domain"],
-            host_alias=p["host_alias"],
-            apps_subdomain=p["apps_subdomain"],
-            secret_seed=p["secret_seed"],
-            extra_eu_registries=p["eu_registries"],
-            strict=p["strict"],
-            traefik_network=p["traefik_network"],
-            origin_pull=p["origin_pull"],
-        )
-        if app is not None:
-            apps.append(app)
-        generated.update(secrets)
-        violations.extend(viol)
+    seen = set()
+    for apps_dir in dirs:
+        for fname in sorted(os.listdir(apps_dir)):
+            if not fname.endswith((".yml", ".yaml")):
+                continue
+            if fname.startswith("_"):  # skip templates
+                continue
+            if fname.endswith((".draft", ".draft.yml", ".draft.yaml")):
+                continue
+            stem = os.path.splitext(fname)[0]
+            if stem in set(p["skip"]):
+                continue
+            if stem in seen and apps_dir == p["extra_apps_dir"]:
+                violations.append("[{}] declared in apps/ and in the microbiome".format(stem))
+                continue
+            seen.add(stem)
+            path = os.path.join(apps_dir, fname)
+            app, secrets, viol = _process_one(
+                path,
+                tenant_domain=p["tenant_domain"],
+                host_alias=p["host_alias"],
+                apps_subdomain=p["apps_subdomain"],
+                secret_seed=p["secret_seed"],
+                extra_eu_registries=p["eu_registries"],
+                strict=p["strict"],
+                traefik_network=p["traefik_network"],
+                origin_pull=p["origin_pull"],
+            )
+            if app is not None:
+                apps.append(app)
+            generated.update(secrets)
+            violations.extend(viol)
 
     module.exit_json(
         changed=False,  # render is pure / cacheable; the role drives changes

@@ -940,8 +940,9 @@ class ReaderLedger:
                     f"read from does not match HEAD, so it cannot key the §4 "
                     f"retry ceiling (an uncommitted edit is a lift key the "
                     f"proposer could write for itself). Commit the evidence "
-                    f"file — `git status docs/llm/security/` is the usual "
-                    f"culprit: the nightly scan writes it and nobody commits it",
+                    f"file — unless it is under docs/llm/security/: that "
+                    f"notebook is private since 2026-12-16, so discard the "
+                    f"dirt (`git checkout -- docs/llm/security/`), never commit it",
                 ) from None
             raise ProposalRefused(
                 "unknown-weakness",

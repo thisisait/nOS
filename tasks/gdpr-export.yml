@@ -57,7 +57,7 @@
 - name: "[GDPR export] Build plan from services enabled for this tenant"
   ansible.builtin.set_fact:
     _export_plan: "{{ _export_plan | default([]) + [item] }}"
-  loop: "{{ _exportmap.services }}"
+  loop: "{{ _exportmap.services + ((nos_microbiome | default({})).export | default([])) }}"  # + the microbiome's own rows
   loop_control:
     label: "{{ item.id }}"
   when: not (_export_party | bool) and (item.flag == 'always' or (lookup('vars', item.flag, default=false) | bool))

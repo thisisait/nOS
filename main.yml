@@ -396,6 +396,11 @@
       when: not (nos_synthetic_identities | default([]))
       tags: ['always']
 
+    # After config.yml (it declares the members). `always` only: gdpr-forget/export run under `never`, and
+    # a skipped snapshot would drop every member from the runner, whose --remove-orphans deletes it.
+    - import_tasks: tasks/microbiome.yml
+      tags: ['always']
+
     # After config.yml so install_apex is the RESOLVED flag. Before Homebrew.
     # The Ansible assert in pazny.apex only sees status: SIGNED; this runs the
     # same build.py gates (unsigned → 4, UNRULED/D4 → 2) with --check so a
@@ -615,13 +620,17 @@
           {#- Tier-2: nos_apps_render walks apps/ itself; mirror ITS file filter
               (main():534-539) — .yml and .yaml, no `_` template, no `.draft`. -#}
           {%- if apps_runner_enabled | default(true) | bool -%}
-          {%- for f in (lookup('fileglob', playbook_dir ~ '/apps/*.yml', playbook_dir ~ '/apps/*.yaml', wantlist=True) | sort) -%}
+          {#- the microbiome snapshot is a second apps dir; absent (no pre-task ran) = public apps only -#}
+          {%- set _mb = (nos_microbiome | default({'apps_dir': ''})).apps_dir -%}
+          {%- for d in [playbook_dir ~ '/apps'] + ([_mb] if _mb else []) -%}
+          {%- for f in (lookup('fileglob', d ~ '/*.yml', d ~ '/*.yaml', wantlist=True) | sort) -%}
           {%- set _b = f | basename -%}
           {%- if not _b.startswith('_') and not _b.startswith('.') and '.draft.' not in _b -%}
           {%- if (((lookup('file', f) | from_yaml).nginx | default({})).auth | default('proxy')) == 'proxy' -%}
           {%- set ns.need = ns.need + ['app:' ~ (_b | splitext | first)] -%}
           {%- endif -%}
           {%- endif -%}
+          {%- endfor -%}
           {%- endfor -%}
           {%- endif -%}
           {{ ns.need | sort }}

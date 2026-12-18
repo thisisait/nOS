@@ -93,6 +93,10 @@ for spec in "${REFSPECS[@]}"; do
 	if git -C "$PUSH_DIR" log --format=%B "$src" --not --remotes="$REMOTE" | grep -qiE '^(co-authored-by|claude-session):'; then
 		echo "→ nos-push refused: a commit in $src carries a Co-Authored-By/Claude-Session trailer — reword it"; exit 2
 	fi
+	# The security notebook is private (operator ruling 2026-12-16): docs/llm/security stays frozen at cycle 125.
+	if [ -n "$(git -C "$PUSH_DIR" log -1 --format=%H "$src" --not --remotes="$REMOTE" -- docs/llm/security/)" ]; then
+		echo "→ nos-push refused: a commit in $src changes docs/llm/security/ — the security notebook is private since 2026-12-16 (operator ruling); never promote it"; exit 2
+	fi
 	if [ "$STRICT" -eq 1 ]; then
 		python3 "$SCRIPT_DIR/prepush-score.py" --repo "$PUSH_DIR" --remote "$REMOTE" --ref "$src" --dst "$dst" --strict \
 			|| { echo "→ push refused by prepush-score --strict"; exit 3; }

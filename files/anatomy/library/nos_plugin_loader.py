@@ -102,6 +102,8 @@ def main() -> None:
             "agent_profiles_root": {"type": "path", "required": False,
                                     "default": ""},
             "apps_root": {"type": "path", "required": False, "default": ""},
+            # the microbiome snapshot (tasks/microbiome.yml): a second apps root
+            "extra_apps_root": {"type": "path", "required": False, "default": ""},
             "template_vars": {"type": "dict", "required": False, "default": {}},
             "stack_filter": {"type": "list", "elements": "str", "required": False,
                              "default": None},
@@ -132,10 +134,12 @@ def main() -> None:
     # `inputs.clients` alongside Tier-1 plugin blocks. Skip files whose
     # name starts with `_` (e.g. _template.yml) or contains `.draft`.
     app_manifests: list[dict] = []
-    apps_root = module.params.get("apps_root") or ""
-    if apps_root and pathlib.Path(apps_root).is_dir():
+    roots = [r for r in (module.params.get("apps_root"), module.params.get("extra_apps_root"))
+             if r and pathlib.Path(r).is_dir()]
+    if roots:
         import yaml
-        for app_yml in sorted(pathlib.Path(apps_root).iterdir()):
+    for root in roots:
+        for app_yml in sorted(pathlib.Path(root).iterdir()):
             name = app_yml.name
             if not name.endswith(".yml") and not name.endswith(".yaml"):
                 continue

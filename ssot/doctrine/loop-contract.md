@@ -808,4 +808,7 @@ runner (`tools/loop-propose.py`) refuses with exit 11 rather than spending a
 model run on a proposal the engine must reject. Auto-committing the scan's
 output was considered and rejected — those files are the operator's, and a loop
 that commits its own evidence is a proposer minting lift keys with extra steps.
-Gate: `tests/anatomy/test_the_loop_has_a_cadence.py`.
+Gate: `tests/anatomy/test_the_loop_has_a_cadence.py`. Since 2026-12-16 the
+notebook is private by operator ruling (a pending finding would have gone public
+on the next promotion): `docs/llm/security/` stays frozen at cycle 125 and is
+never committed again (`tests/anatomy/test_the_security_notebook_stays_frozen.py`).

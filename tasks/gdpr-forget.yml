@@ -42,7 +42,7 @@
 - name: "[GDPR forget] Build plan from services enabled for this tenant"
   ansible.builtin.set_fact:
     _forget_plan: "{{ _forget_plan | default([]) + [item] }}"
-  loop: "{{ _erasure.services }}"
+  loop: "{{ _erasure.services + ((nos_microbiome | default({})).erasure | default([])) }}"  # + the microbiome's own rows
   loop_control:
     label: "{{ item.id }}"
   # No `default=false`: an UNDECLARED flag is an error, not an absent service.

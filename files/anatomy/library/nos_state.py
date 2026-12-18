@@ -66,6 +66,11 @@ options:
       C(apps.runner_enabled) and C(apps.deployed) (ids only, never var values).
     type: str
     required: false
+  extra_apps_dir:
+    description: For action=introspect with apps_dir, the microbiome snapshot dir;
+      its ids (minus the same skip set) are recorded as C(apps.members).
+    type: str
+    required: false
 """
 
 EXAMPLES = r"""
@@ -257,7 +262,8 @@ def _action_introspect(module, params):
     # run stopped deploying leaves the record (readers prefer it over layers).
     apps = None
     if params.get("apps_dir"):
-        apps = introspect_apps(params["apps_dir"], params.get("role_vars") or {})
+        apps = introspect_apps(params["apps_dir"], params.get("role_vars") or {},
+                               extra_apps_dir=params.get("extra_apps_dir") or None)
         state["apps"] = apps
     # The run's install_* answers, replaced whole: an -e profile is otherwise invisible to readers.
     if params.get("role_vars"):
@@ -300,6 +306,7 @@ def main():
             manifest_path=dict(type="str", default=None),
             role_vars=dict(type="dict", default={}),
             apps_dir=dict(type="str", default=None),
+            extra_apps_dir=dict(type="str", default=None),
         ),
         supports_check_mode=True,
     )
