@@ -1112,7 +1112,9 @@ MEASURED_WORK = {
     # RE-DERIVED 2026-12-12 (GATE CHANGE, ruling 2026-12-11) — fired at 9123 collected vs 8663 (agent-identity
     # F1/F2 units). Integration tip without the Wing vendor, lane cut: 8727 passed + 1 failed (this ratchet)
     # = 8728, 394 skipped; a 2nd failure (iris eye, no face node_modules in a fresh tree) not counted.
-    "pytest-anatomy": 8728,
+    # RE-DERIVED 2026-12-18 (same ruling) — fired at 9188 vs 8728 (microbiome + KEAP 2.2.0 units):
+    # 8791 passed + 1 failed (this ratchet) = 8792, 395 skipped, 704 deselected; iris eye again not counted.
+    "pytest-anatomy": 8792,
     "cortex-corpus-diff": 1,
 }
 
