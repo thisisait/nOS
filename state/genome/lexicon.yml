@@ -906,6 +906,16 @@ words:
     names:
       - path: ssot/doctrine/medulla.md
     not: [Thalamus, Wing, Bone]
+  # 2026-12-18: name ruled by the operator (roadmap row thymus); an organ of the immune system.
+  Thymus:
+    level: proper-name
+    means: >-
+      The immune organ that decides who may do what: one pure decide() over the permission
+      genome (state/genome/permissions.yml), with vectors.tsv as the truth table every door shares.
+      The Thalamus asks it for a person's tier; Authentik and Traefik still enforce at the edge.
+    names:
+      - path: files/anatomy/thalamus/thymus/
+    not: [Thalamus, Gatehouse, tolerance]
   # 2026-10-12: Iris's desktop window (name ruled the same day, pupil-definition §5).
   # 2026-11-08: retired (row pupil-retire); nOS.app hosts the face Iris and holds the native verbs.
   Pupil:
