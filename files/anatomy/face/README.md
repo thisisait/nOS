@@ -35,7 +35,7 @@ pins `uid`, and holds the Bone/Wing/KEAP tokens the browser never sees.
 
 ```bash
 npm install
-npm run dev       # local (no edge token → trust implicit)
+FACE_EDGE_TOKEN=dev npm run dev   # local; send X-Face-Edge-Token: dev (no token configured = 403)
 npm run check     # svelte-check
 npm run lint      # prettier + eslint
 npm test          # vitest

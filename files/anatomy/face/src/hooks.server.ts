@@ -31,9 +31,9 @@ function safeEqual(a: string, b: string): boolean {
 
 function edgeTrusted(request: Request): boolean {
 	const expected = env.FACE_EDGE_TOKEN ?? '';
-	// If no edge token is configured (local dev), trust is implicit. In prod the
-	// role always sets it (roles/pazny.face compose env).
-	if (!expected) return true;
+	// No token configured = no edge to trust: refuse, never believe the header
+	// (2026-11-14 an undeclared env read took a "trust implicit" branch here).
+	if (!expected) return false;
 	const headerName = (env.FACE_EDGE_TOKEN_HEADER ?? 'x-face-edge-token').toLowerCase();
 	const provided = request.headers.get(headerName) ?? '';
 	return provided.length > 0 && safeEqual(provided, expected);
@@ -74,7 +74,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const trusted = edgeTrusted(event.request);
-	if (env.FACE_EDGE_TOKEN && !trusted) {
+	if (!trusted) {
 		// A caller reached us without the edge token → cannot be trusted at all.
 		return new Response('forbidden: missing edge trust', { status: 403 });
 	}
