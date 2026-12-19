@@ -30,9 +30,9 @@ export default defineConfig({
     // X-Wing-Edge-Token header that Traefik's wing-edge@file middleware
     // injects. Mirror it here so browser-context navigations pass the
     // gate when hitting Wing directly (e.g. WING_URL=https://127.0.0.1:9000).
-    // No-ops gracefully when WING_EDGE_TOKEN is unset — matching both the
-    // suite's skip-when-unconfigured convention and the presenter's own
-    // empty-token degradation path. API tests use request.newContext (a
+    // Set WING_EDGE_TOKEN (the estate's wing_edge_token): Wing refuses a page
+    // without it, and refuses every page when its own token is unset (operator
+    // ruling 2026-12-19). API tests use request.newContext (a
     // fresh context that does not inherit this) and hit BaseApiPresenter,
     // which is exempt from the edge gate — so they are unaffected.
     extraHTTPHeaders: {

@@ -174,17 +174,13 @@ abstract class BasePresenter extends Presenter
 
 	private function enforceEdgeTrust(): void
 	{
+		// An empty token denies like a bad one: no edge to trust, so the forwarded
+		// headers are not believed. main.yml mints it on the first run (lazy-regen).
 		$expected = (string) (getenv('WING_EDGE_TOKEN') ?: '');
-		if ($expected === '') {
-			// Edge-trust not yet configured — skip (fresh install path).
-			// SEC-3 lazy-regen populates this on first main.yml run; the
-			// next plist render + Restart wing handler will activate it.
-			return;
-		}
 		$got = (string) ($this->getHttpRequest()->getHeader('X-Wing-Edge-Token') ?? '');
 		// Timing-safe compare so a brute-force attempt can't oracle the
 		// match position from response latency.
-		if (!hash_equals($expected, $got)) {
+		if ($expected === '' || !hash_equals($expected, $got)) {
 			$this->error(
 				'Forbidden -- request did not pass through the Traefik edge. '
 				. 'Browser access must come via https://wing.<tld>/, not '

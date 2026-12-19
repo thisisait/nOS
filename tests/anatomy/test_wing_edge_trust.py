@@ -64,19 +64,17 @@ def test_base_presenter_validates_edge_token():
 		"startup() must call parent::startup() for Nette lifecycle"
 
 
-def test_base_presenter_graceful_when_token_unset():
-	"""Fresh install pre-regen: WING_EDGE_TOKEN env may be empty. The
-	validator MUST NOT 403 in that case (else the operator's first run
-	can't reach Wing to set up). Subsequent runs after lazy-regen
-	populates the value will activate the gate."""
+def test_base_presenter_denies_when_token_unset():
+	"""An empty WING_EDGE_TOKEN refuses like a bad one (operator ruling
+	2026-12-19): with no edge to trust, a forged X-Authentik-* is not
+	believed. main.yml lazy-regen mints the token on the first run."""
 	src = (REPO / "files/anatomy/wing/app/Presenters/BasePresenter.php").read_text()
-	# Look for the explicit empty-string short-circuit.
-	# Pattern: `if ($expected === '') { return; }` or similar
-	m = re.search(r"function enforceEdgeTrust.*?\}", src, re.DOTALL)
-	assert m
-	body = m.group(0)
-	assert "=== ''" in body or '== ""' in body or "empty(" in body, \
-		"enforceEdgeTrust must short-circuit when WING_EDGE_TOKEN is empty"
+	m = re.search(r"function enforceEdgeTrust\(\): void\s*\{(.*?)\n\t\}", src, re.DOTALL)
+	assert m, "enforceEdgeTrust() body not found"
+	body = m.group(1)
+	assert "return;" not in body, "enforceEdgeTrust must not return early (an empty token would skip the check)"
+	assert re.search(r"if \(\$expected === '' \|\| !hash_equals\(\$expected, \$got\)\) \{\s*\$this->error\(", body), \
+		"an empty WING_EDGE_TOKEN must reach the same 403 as a bad token"
 
 
 def test_traefik_middleware_injects_edge_token():

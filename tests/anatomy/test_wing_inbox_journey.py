@@ -519,7 +519,7 @@ def test_no_presenter_reads_the_person_around_require_actor():
 
 
 _IDENTITY_HARNESS = _AUTOLOAD_PRELUDE + r"""
-putenv('NOS_WING_TRACING=0'); putenv('WING_EDGE_TOKEN='); putenv('BONE_URL=http://127.0.0.1:9');
+putenv('NOS_WING_TRACING=0'); putenv('WING_EDGE_TOKEN=harness-edge'); putenv('BONE_URL=http://127.0.0.1:9');
 function outcome(callable $f): array {
   try { $v = $f(); return ['code' => 'returned', 'value' => is_string($v) ? $v : null]; }
   catch (Nette\Application\BadRequestException $e) { return ['code' => $e->getHttpCode(), 'msg' => $e->getMessage()]; }
@@ -533,7 +533,7 @@ function presenter(string $name, array $headers): array {
   $cls = 'App\\Presenters\\' . $name . 'Presenter';
   $p = (new ReflectionClass($cls))->newInstanceWithoutConstructor();  // an unset dependency = no record
   $p->autoCanonicalize = false;
-  $req = new Nette\Http\Request(new Nette\Http\UrlScript('http://wing/'), headers: $headers, method: 'POST');
+  $req = new Nette\Http\Request(new Nette\Http\UrlScript('http://wing/'), headers: $headers + ['x-wing-edge-token' => 'harness-edge'], method: 'POST');
   $p->injectPrimary($req, new Nette\Http\Response, user: new Nette\Security\User(new App\Security\ForwardAuthUserStorage($req)));
   return [$p, $cls];
 }

@@ -89,7 +89,6 @@ DOORS = {
 OPEN = {
     "calibre-web": "header login live without an edge secret; row calibre-web-behind-the-edge-only isolates it "
                    "so only the edge reaches it (operator 2026-12-19)",
-    "wing": "GATE CONFLICT: test_wing_edge_trust.py::test_base_presenter_graceful_when_token_unset asserts the skip",
     "twofauth": "upstream reverse-proxy-guard checks no secret; needs a sidecar in front (follow-up)",
     "firefly": "upstream remote_user_guard checks no secret; needs a sidecar in front (follow-up)",
 }
