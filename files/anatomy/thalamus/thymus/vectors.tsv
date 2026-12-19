@@ -1,0 +1,77 @@
+# The shared truth table of the Thymus (roadmap row rbac-decision-core). Rust runs it (tests/vectors.rs);
+# face vitest and Wing PHPUnit are to run the same rows. Source: research "RBAC napříč nOS" §4 (#n below),
+# adapted to what state/genome/permissions.yml holds today. expected follows the genome, never one implementation;
+# `ruling` rows wait for the operator (or for a genome row) and are not run. reason is the Thymus Reason on a deny.
+# subject: user:<name> | agent:<n> | door:<n> | engine:<n> | operator-local | anon. groups: comma list, - for none.
+# channel: local (socket or loopback) | edge (token checked) | edge-unverified | bearer:<scope+scope> | bearer:null | bearer:
+id	subject	groups	channel	resource	cap	expected	reason	why
+1	user:operator	nos-providers,nos-admins	local	iris operator views	iris.operator_views	allow	-	tier 1 (permissions.yml iris.operator_views; thalamus is_tier1)
+2	user:alice	nos-managers	local	iris operator views	iris.operator_views	deny	TierTooLow	tier 2 below tier 1
+3	user:bob	nos-users	local	thalamus approvals list	iris.operator_views	deny	TierTooLow	§4 #57 (serve.rs approvals is tier 1)
+4	user:dave	nos-guests	local	iris operator views	iris.operator_views	deny	TierTooLow	tier 4
+5	user:prov	nos-providers	local	iris operator views	iris.operator_views	allow	-	nos-providers alone is tier 1 (§4 #17)
+6	user:alice	nos-managers	local	app	app.propose	allow	-	§4 #54 (thalamus is_tier2)
+7	user:bob	nos-users	local	app	app.propose	deny	TierTooLow	§4 #55
+8	user:dave	nos-guests	local	app	app.propose	deny	TierTooLow	tier 4
+9	user:operator	nos-admins	local	app	app.propose	allow	-	tier 1 passes a tier-2 check (cumulative)
+10	user:mixed	nos-guests,nos-managers	local	app	app.propose	allow	-	lowest tier wins
+11	user:nobody	-	local	app	app.propose	deny	NoKnownGroup	no group, no access
+12	user:su	authentik Admins	local	iris operator views	iris.operator_views	deny	NoKnownGroup	§4 #31 ruling R4: a superuser with no nos-* group is no tier
+13	user:maint	nos-maintainers	local	iris operator views	iris.operator_views	deny	NoKnownGroup	§4 #59: group absent from the tiers
+14	user:caps	NOS-Admins	local	iris operator views	iris.operator_views	deny	NoKnownGroup	§4 #60 exact match, as the thalamus does today; face lowercases and allows; ruling R2
+15	anon	nos-admins	edge-unverified	wing (UI)	wing.operator	deny	UntrustedChannel	§4 #3 forged X-Authentik-Groups, no edge token; today Wing allows (BasePresenter.php)
+16	user:operator	nos-admins	edge-unverified	face /bff	face.admin	deny	UntrustedChannel	§4 #6 headers never count without the secret
+17	user:operator	nos-providers,nos-admins	edge	face admin	face.admin	allow	-	face ADMIN_GROUPS = tier 1
+18	user:alice	nos-managers	edge	face admin	face.admin	deny	TierTooLow	tier 1 only
+19	user:bob	nos-users	edge	face tables	table.write	deny	TierTooLow	§4 #7 table.write is tier 1-2
+20	user:alice	nos-managers	edge	face tables	table.write	allow	-	§4 #8
+21	user:dave	nos-guests	edge	face tables	table.write	deny	TierTooLow	tier 4
+22	user:operator	nos-admins	edge	authentik	idp.superuser	allow	-	tier 1
+23	user:alice	nos-managers	edge	authentik	idp.superuser	deny	TierTooLow	tier 1 only
+24	user:operator	nos-admins	edge	wing operator verbs	wing.operator	allow	-	EndUser::OPERATOR_GROUPS
+25	user:alice	nos-managers	edge	wing operator verbs	wing.operator	deny	TierTooLow	§4 #44 shape (a person below tier 1)
+26	user:bob	nos-users	edge	twofauth	app.reach:twofauth	deny	TierTooLow	§4 #20
+27	user:operator	nos-admins	edge	twofauth	app.reach:twofauth	allow	-	§4 #21
+28	user:alice	nos-managers	edge	documenso	app.reach:documenso	allow	-	tier 1-2
+29	user:bob	nos-users	edge	documenso	app.reach:documenso	deny	TierTooLow	tier 1-2
+30	user:bob	nos-users	edge	roundcube	app.reach:roundcube	allow	-	tier 1-3 (§4 #14 shape)
+31	user:dave	nos-guests	edge	roundcube	app.reach:roundcube	deny	TierTooLow	§4 #15 shape
+32	user:bob	nos-users	edge	jupyterhub	app.reach:jupyterhub	allow	-	tier 1-3
+33	user:alice	nos-managers	edge	jupyterhub admin	app.admin:jupyterhub	deny	TierTooLow	tier 1 only
+34	user:operator	nos-admins	edge	gitlab admin	app.admin:gitlab	allow	-	tier 1
+35	user:alice	nos-managers	edge	nodered admin	app.admin:nodered	deny	TierTooLow	tier 1 only
+36	anon	-	edge	roundcube	app.reach:roundcube	deny	Unauthenticated	§4 #76 no identity
+37	agent:conductor	-	bearer:null	wing API GET /events	wing.read	deny	Unscoped	§4 #35 NULL scopes = nothing (TokenRepository.php, ruling 2026-12-11)
+38	agent:conductor	-	bearer:	wing API GET /events	wing.read	deny	Unscoped	an empty scope list is NULL
+39	agent:conductor	-	bearer:wing.read	wing API GET /events	wing.read	allow	-	§4 #36
+40	agent:conductor	-	bearer:wing.read	wing API write	wing.write	deny	OutOfScope	a bearer uses only the scopes minted into it
+41	agent:librarian	-	bearer:wing.read+wing.write	wing API write	wing.write	allow	-	librarian holds wing.write
+42	door:wing-answer	-	bearer:wing.answer	wing API Inbox	wing.answer	allow	-	§4 #39
+43	door:wing-answer	-	bearer:wing.answer	wing API Remediation PUT	wing.write	deny	OutOfScope	§4 #40 (report: ScopeConfined)
+44	door:wing-halt	-	bearer:wing.halt	wing API /admin/halt	wing.halt	allow	-	§4 #41
+45	door:wing-halt	-	bearer:wing.halt+wing.write	wing API Scan PUT	wing.write	deny	NotAHolder	§4 #43 (report: ScopeConfined); today Wing allows
+46	door:face-bff	-	local	wing X-Nos-User-*	identity.assert	allow	-	EndUser.php believes face-bff
+47	door:thalamus	-	local	wing X-Nos-User-*	identity.assert	allow	-	EndUser.php believes the thalamus
+48	door:wing-halt	-	local	wing X-Nos-User-*	identity.assert	deny	NotAHolder	only the two doors assert a person
+49	door:thalamus	-	bearer:wing.operator	wing operator verb	wing.operator	deny	NotAHolder	§4 #47 wing.operator: [tier:1, door:face-bff]
+50	door:ansible-provisioned	-	bearer:pulse.write	pulse jobs	pulse.write	allow	-	the converge's own bearer
+51	agent:proposer	-	local	bone loop	loop:propose	allow	-	§4 #61 loopauth
+52	agent:proposer	-	local	bone loop	loop:judge	deny	NotAHolder	§4 #62
+53	engine:evaluator	-	local	bone loop	loop:judge	allow	-	§4 #63
+54	user:operator	nos-admins	edge	bone loop	loop:judge	deny	NotAHolder	§4 #64 the genome says machine-only; the face holds the judge token today (ruling)
+55	operator-local	-	local	bone loop	loop:forget	allow	-	§4 #65
+56	agent:proposer	-	local	bone loop	loop:forget	deny	NotAHolder	operator-local only
+57	agent:conductor	-	bearer:nos:state:read	bone GET /api/state	nos:state:read	allow	-	§4 #66
+58	agent:conductor	-	bearer:nos:run-tag	bone /api/run-tag	nos:run-tag	deny	NotAHolder	§4 #67 genome [] (the client ceiling holds it today)
+59	agent:jeff	-	local	cortex	cortex.exec	allow	-	jeff alone
+60	agent:librarian	-	local	cortex	cortex.exec	deny	NotAHolder	jeff alone
+61	agent:iris	-	local	KEAP	keap.write	allow	-	curator, iris, librarian
+62	user:operator	nos-admins	local	thalamus approval card	approval.decide	deny	UnknownCapability	§4 #48-50: the genome has no decider row yet (R3 follow-up)
+63	user:operator	nos-admins	local	wing API	no.such.cap	deny	UnknownCapability	an unknown capability always denies
+64	user:alice	nos-managers	local	agent	agent.start	ruling	-	§4 #56 expects ask (tier 2 then a card); the genome has no agent.start and marks no approval
+65	door:face-bff	nos-admins	local	wing upgrade apply	wing.operator	ruling	-	§4 #45-46: door speaking for a person (acting_for) and Txn-Token delegation; ruling R6
+66	user:operator	nos-admins	local	KEAP table row	keap.write	ruling	-	§4 #58 expects ask (Iris writes only through asking tools); keap.write is an agent scope in the genome
+67	user:operator	nos-admins	local	thalamus approval card	approval.decide	ruling	-	§4 #51 an empty decider list: today record-only, R3 says deny (thalamus_decider_exes follow-up)
+68	user:operator	nos-admins	local	estate halt	estate.halt.lift	ruling	-	§4 #52-53 GUI decider only; no genome row (R5)
+69	user:operator	nos-admins	edge	grafana	app.reach:grafana	ruling	-	§4 #9-11: app.reach rows exist in plugin tiers, not yet in the genome
+70	user:dave	nos-guests	edge	visager look	visager.look.write	ruling	-	§4 #29 marked a proposal

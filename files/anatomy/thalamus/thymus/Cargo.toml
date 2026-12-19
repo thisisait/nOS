@@ -1,0 +1,10 @@
+[package]
+name = "thymus"
+version.workspace = true
+edition = "2021"
+publish = false
+description = "The immune organ that decides who may do what: one pure decide() over the permission genome."
+
+# No runtime dependencies: the core does no IO. The tests read the genome with serde_yaml_ng.
+[dev-dependencies]
+serde_yaml_ng = "0.10"

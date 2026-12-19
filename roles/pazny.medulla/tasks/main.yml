@@ -10,7 +10,7 @@
     set -o pipefail
     cd {{ (playbook_dir ~ '/files/anatomy/thalamus') | quote }}
     find Cargo.toml Cargo.lock thalamus/src thalamus/Cargo.toml contract/src contract/Cargo.toml \
-      medulla/src medulla/Cargo.toml -type f | LC_ALL=C sort | xargs cat | shasum -a 256 | cut -d' ' -f1
+      medulla/src medulla/Cargo.toml thymus/src thymus/Cargo.toml -type f | LC_ALL=C sort | xargs cat | shasum -a 256 | cut -d' ' -f1
   args:
     executable: /bin/bash
   register: _medulla_src_sha

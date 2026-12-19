@@ -4863,14 +4863,19 @@ impl Server {
         self.red(who).map_err(|why| format!("{why}; the estate's red state is UNKNOWN, not zero"))
     }
 
+    /// The person's best tier, as the Thymus reads NOS_TIER1/2_GROUPS; None (no tier group) is refused.
+    fn tier(&self, who: &Person) -> Option<u8> {
+        thymus::Tiers::new([(1, &self.tier1), (2, &self.tier2)]).ok().and_then(|t| thymus::tier_of(&t, &who.groups))
+    }
+
     /// tier 1 is also KEAP's admin set (authentik_rbac_tiers tier 1 = nos-admins, nos-providers).
     fn is_tier1(&self, who: &Person) -> bool {
-        who.groups.iter().any(|g| self.tier1.contains(g))
+        self.tier(who) == Some(1)
     }
 
     /// tier 2 (authentik_rbac_tiers tier 2: managers and above); tier 1 is always in it.
     fn is_tier2(&self, who: &Person) -> bool {
-        self.is_tier1(who) || who.groups.iter().any(|g| self.tier2.contains(g))
+        self.tier(who).is_some_and(|t| t <= 2)
     }
 
     /// awaiting-operator.py as the operator: the F3 control and Iris's approvals_awaiting read it the same way.

@@ -1259,6 +1259,7 @@ dependencies = [
  "rustls",
  "serde_json",
  "serde_yaml_ng",
+ "thymus",
  "ureq",
 ]
 
@@ -1280,6 +1281,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.8",
+]
+
+[[package]]
+name = "thymus"
+version = "0.1.0"
+dependencies = [
+ "serde_yaml_ng",
 ]
 
 [[package]]
