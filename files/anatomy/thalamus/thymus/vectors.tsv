@@ -3,8 +3,8 @@
 # adapted to what state/genome/permissions.yml holds today. expected follows the genome, never one implementation;
 # `ruling` rows wait for the operator (or for a genome row) and are not run. reason is the Thymus Reason on a deny.
 # subject: user:<name> | agent:<n> | door:<n> | engine:<n> | operator-local | anon. groups: comma list, - for none.
-# channel: local (socket or loopback) | edge (token checked) | edge-unverified | bearer:<scope+scope> | bearer:null | bearer:
-id	subject	groups	channel	resource	cap	expected	reason	why
+# action: the genome capability decided. channel: local (socket or loopback) | edge (token checked) | edge-unverified | bearer:<scope+scope> | bearer:null | bearer:
+id	subject	groups	channel	resource	action	expected	reason	why
 1	user:operator	nos-providers,nos-admins	local	iris operator views	iris.operator_views	allow	-	tier 1 (permissions.yml iris.operator_views; thalamus is_tier1)
 2	user:alice	nos-managers	local	iris operator views	iris.operator_views	deny	TierTooLow	tier 2 below tier 1
 3	user:bob	nos-users	local	thalamus approvals list	iris.operator_views	deny	TierTooLow	§4 #57 (serve.rs approvals is tier 1)
@@ -66,7 +66,7 @@ id	subject	groups	channel	resource	cap	expected	reason	why
 59	agent:jeff	-	local	cortex	cortex.exec	allow	-	jeff alone
 60	agent:librarian	-	local	cortex	cortex.exec	deny	NotAHolder	jeff alone
 61	agent:iris	-	local	KEAP	keap.write	allow	-	curator, iris, librarian
-62	user:operator	nos-admins	local	thalamus approval card	approval.decide	deny	UnknownCapability	§4 #48-50: the genome has no decider row yet (R3 follow-up)
+62	user:operator	nos-admins	local	thalamus approval card	approval.decide	ruling	-	§4 #48-50 expect allow for a GUI or CLI decider; the genome has no approval.decide row yet (R3, R5)
 63	user:operator	nos-admins	local	wing API	no.such.cap	deny	UnknownCapability	an unknown capability always denies
 64	user:alice	nos-managers	local	agent	agent.start	ruling	-	§4 #56 expects ask (tier 2 then a card); the genome has no agent.start and marks no approval
 65	door:face-bff	nos-admins	local	wing upgrade apply	wing.operator	ruling	-	§4 #45-46: door speaking for a person (acting_for) and Txn-Token delegation; ruling R6
