@@ -146,13 +146,8 @@ health_probes:
     port_default: 3004
     hint: "docker compose -p iiab logs openwebui"
 
-  - slug: calibreweb
-    name: "Calibre-Web"
-    toggle: install_calibreweb
-    proto: http
-    port_var: calibreweb_port
-    port_default: 8083
-    hint: "docker compose -p iiab logs calibre-web"
+  # calibreweb: no entry — it publishes no host port (edge-only, operator 2026-12-19);
+  # its compose healthcheck and the strict health-wait own liveness.
 
   - slug: jellyfin
     name: "Jellyfin"

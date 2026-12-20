@@ -16,8 +16,9 @@
     - "'already exists' not in (_shared_net.stderr | default(''))"
   check_mode: false
 
-# SEC-02: Traefik-only "gated" networks for header-trust backends (calibre-web,
-# 2FAuth on gated_net; firefly + its mariadb/redis on gated_b2b_net). Keeping
+# SEC-02: Traefik-only "gated" networks for header-trust backends (2FAuth on
+# gated_net; firefly + its mariadb/redis on gated_b2b_net; calibre-web alone with
+# Traefik on calibre_net, its header login checks no secret: operator 2026-12-19). Keeping
 # these services OFF the flat shared_net stops a peer container from reaching them
 # directly to forge the X-authentik-* identity header. public_net holds the public
 # static nginx (apex, landing) beside Traefik and nothing else: a compromised one
@@ -31,6 +32,7 @@
     - gated_net
     - gated_b2b_net
     - public_net
+    - calibre_net
   register: _gated_nets
   changed_when: _gated_nets.rc == 0
   failed_when:

@@ -77,11 +77,8 @@ compose_extension:
 lifecycle:
   pre_compose:
     - render_compose_extension: compose_extension
-  post_compose:
-    - wait_health:
-        url: "http://127.0.0.1:{{ calibreweb_port }}/"
-        timeout: 60
-        accept_any_2xx_3xx_4xx: true   # forward-auth returns 401/302; that's healthy
+  # No wait_health: no host port (edge-only, operator 2026-12-19); post.yml waits in-container.
+  post_compose: []
 
 # =============================================================================
 # OBSERVABILITY — Loki labels (forward-auth has no /metrics natively)

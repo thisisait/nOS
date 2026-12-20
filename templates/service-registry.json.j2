@@ -41,7 +41,6 @@
   'ollama': {"name": "Ollama", "description": "LLM inference engine",
              "health_url": "http://127.0.0.1:11434/api/version"},
   'uptime_kuma': {"health_url": "http://127.0.0.1:" ~ (uptime_kuma_port | default(3001))},
-  'calibre_web': {"health_url": "http://127.0.0.1:" ~ (calibreweb_port | default(8083))},
   'homeassistant': {"health_url": "http://127.0.0.1:" ~ (homeassistant_port | default(8123))},
   'rustfs': {"health_url": "http://127.0.0.1:" ~ (rustfs_api_port | default(9010)) ~ "/health"},
 } %}

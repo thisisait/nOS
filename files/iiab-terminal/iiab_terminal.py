@@ -193,10 +193,9 @@ class BooksScreen(Screen):
     @work(thread=True)
     def _search(self, query: str) -> None:
         log = self.query_one("#books-results", RichLog)
-        books_url = CFG.get("calibreweb_url", "http://127.0.0.1:8083")
+        books_url = CFG.get("calibreweb_url", "")
         log.write(f"\n[dim]Calibre-Web catalog: {books_url}[/dim]")
-        log.write("[dim]To download, open the URL in a browser or use curl.[/dim]")
-        log.write(f"\n  curl -o book.epub '{books_url}/download/<id>/epub'")
+        log.write("[dim]To download, open the URL in a browser (sign in through Authentik).[/dim]")
 
 
 class ChatScreen(Screen):

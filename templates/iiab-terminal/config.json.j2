@@ -8,7 +8,7 @@
   "kiwix_url": "",
 {% endif %}
 {% if install_calibreweb | default(false) %}
-  "calibreweb_url": "http://127.0.0.1:{{ calibreweb_port | default(8083) }}",
+  "calibreweb_url": "https://{{ calibreweb_domain | default('books' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))) }}",
 {% else %}
   "calibreweb_url": "",
 {% endif %}
@@ -21,7 +21,7 @@
 {% set _ = _svc.append({"name": "Kiwix", "url": "https://" ~ kiwix_domain | default('kiwix' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))), "port": kiwix_port | default(8888), "description": "Offline Wikipedia"}) %}
 {% endif %}
 {% if install_calibreweb | default(false) %}
-{% set _ = _svc.append({"name": "Calibre-Web", "url": "https://" ~ calibreweb_domain | default('books' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))), "port": calibreweb_port | default(8083), "description": "E-book knihovna"}) %}
+{% set _ = _svc.append({"name": "Calibre-Web", "url": "https://" ~ calibreweb_domain | default('books' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))), "description": "E-book knihovna"}) %}
 {% endif %}
 {% if install_jellyfin | default(false) %}
 {% set _ = _svc.append({"name": "Jellyfin", "url": "https://" ~ jellyfin_domain | default('media' ~ (_host_alias_seg | default('')) ~ '.' ~ (tenant_domain | default('dev.local'))), "port": jellyfin_port | default(8096), "description": "Media server"}) %}

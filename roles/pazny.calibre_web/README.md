@@ -46,7 +46,7 @@ Two invocation modes from `tasks/stacks/stack-up.yml`:
 | Variable | Default | Description |
 |---|---|---|
 | `calibreweb_version` | `latest` | `lscr.io/linuxserver/calibre-web` image tag |
-| `calibreweb_port` | `8083` | Host port (bound to `127.0.0.1`) |
+| `calibreweb_port` | `8083` | Port Traefik routes to; NOT published on the host (edge-only, 2026-12-19) |
 | `calibreweb_domain` | `books.dev.local` | Used by the nginx vhost |
 | `calibreweb_config_dir` | `~/calibre-web/config` | Host bind mount for `/config` |
 | `calibreweb_books_dir` | `~/calibre` | Host bind mount for `/books` (Calibre library) |

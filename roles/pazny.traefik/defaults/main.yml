@@ -44,9 +44,11 @@ traefik_networks:
   - infra_net
   - "{{ stacks_shared_network | default('shared_net') }}"
   # SEC-02 gated nets — Traefik must share a network with the header-trust
-  # backends it routes (calibre-web/2FAuth on gated_net; firefly on gated_b2b_net)
+  # backends it routes (2FAuth on gated_net; firefly on gated_b2b_net)
   # so Docker DNS + file-provider routing resolve them once they leave shared_net.
   - gated_net
   - gated_b2b_net
   # The public static nginx (apex, landing): off gated_net, beside Traefik alone.
   - public_net
+  # calibre-web, edge-only: Traefik is its one peer (operator 2026-12-19).
+  - calibre_net

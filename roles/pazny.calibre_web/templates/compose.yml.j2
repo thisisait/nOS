@@ -3,12 +3,10 @@
 # Merged do `docker compose -p iiab up` v tasks/stacks/stack-up.yml pres
 # ansible.builtin.find nad {{ stacks_dir }}/iiab/overrides/*.yml.
 #
-# Does not declare top-level networks: — gated_net is defined (external) in the
-# base templates/stacks/iiab/docker-compose.yml.j2. SEC-02: Calibre-Web joins ONLY
-# the Traefik-only gated_net (NOT iiab_net / shared_net) — it has no DB deps (local
-# library), and its reverse-proxy header-login blindly trusts X-authentik-username,
-# so keeping peers off :8083 is the only mitigation. Traefik (on gated_net) still
-# routes it; the @file router's authentik@file middleware still gates the edge.
+# Edge-only (operator 2026-12-19): its reverse-proxy header login trusts
+# X-authentik-username with no secret, so nothing but Traefik may reach it. No host
+# port, and calibre_net (external, shared-network.yml) holds it and Traefik alone;
+# authentik@file overwrites the header at that hop. Probes exec inside the container.
 #
 # Service name pouziva pomlcku (`calibre-web`), zatimco role name pouziva
 # podtrzitko (`calibre_web`) kvuli Ansible Galaxy naming rules.
@@ -18,8 +16,6 @@ services:
   calibre-web:
     image: {{ calibreweb_image | default('lscr.io/linuxserver/calibre-web') }}:{{ calibreweb_version }}
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:{{ calibreweb_port | default(8083) }}:8083"
     volumes:
       - {{ calibreweb_config_dir | default(ansible_facts['env']['HOME'] + '/calibre-web/config') }}:/config
       - {{ calibreweb_books_dir }}:/books
@@ -39,9 +35,7 @@ services:
       retries: 3
       start_period: 600s
     networks:
-      # SEC-02: Traefik-only gated_net (was iiab_net + shared_net). No DB deps, so
-      # nothing else needs to reach calibre-web — only Traefik (also on gated_net).
-      - gated_net
+      - calibre_net
     logging:
       driver: "json-file"
       options:
@@ -49,3 +43,7 @@ services:
         max-file: "3"
     mem_limit: {{ calibreweb_mem_limit | default(docker_mem_limit_light) }}
     cpus: {{ calibreweb_cpus | default(docker_cpus_light) }}
+
+networks:
+  calibre_net:
+    external: true

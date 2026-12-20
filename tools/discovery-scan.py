@@ -1194,6 +1194,11 @@ def probe_healthy_but_unreachable(images: dict[str, str], res: ScanResult) -> No
         if not port:
             res.skip("healthy service has no loopback port declared")
             continue
+        # An edge-only service (calibre-web, 2026-12-19) publishes nothing: silence is its design.
+        compose = REPO / f"roles/pazny.{sid}/templates/compose.yml.j2"
+        if compose.is_file() and not re.search(r"^\s+ports:", compose.read_text(encoding="utf-8"), re.M):
+            res.skip("edge-only service publishes no loopback port")
+            continue
 
         res.judge(f"{OBS_PREFIX}healthy-unreachable-{sid.replace('_', '-')}")
         try:

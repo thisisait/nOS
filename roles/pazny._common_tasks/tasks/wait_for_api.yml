@@ -19,6 +19,8 @@
 #   wait_timeout       (opt)  default 5   (per-request timeout)
 #   wait_headers       (opt)  default {}  (e.g. a Host: override for vhost routing)
 #   wait_name          (opt)  task-name prefix, e.g. "[pazny.n8n Post]"
+#   wait_exec          (opt)  exec prefix for a service with no host port (calibre-web):
+#                             curl runs inside its container, the alias still has .status
 #   wait_hard_fail     (opt)  default false. false => `failed_when: false`
 #                             (best-effort; never aborts the play). true => the
 #                             loop must FAIL the play if the API never comes up
@@ -33,6 +35,7 @@
     headers: "{{ wait_headers | default({}) }}"
     status_code: "{{ wait_status_codes }}"
   register: _wait_for_api
+  when: wait_exec is not defined
   until: _wait_for_api.status | default(0) in wait_status_codes
   retries: "{{ wait_retries | default(12) }}"
   delay: "{{ wait_delay | default(10) }}"
@@ -42,8 +45,22 @@
     {{ (wait_hard_fail | default(false) | bool)
        and ((_wait_for_api.status | default(0)) not in wait_status_codes) }}
 
+- name: "{{ wait_name | default('[wait_for_api]') }} Wait for API (inside its container)"
+  ansible.builtin.command: "{{ wait_exec }} curl -s -m {{ wait_timeout | default(5) }} -o /dev/null -w '%{http_code}' {{ wait_url }}"
+  register: _wait_for_api_exec
+  when: wait_exec is defined
+  until: (_wait_for_api_exec.stdout | default('0') | int) in wait_status_codes
+  retries: "{{ wait_retries | default(12) }}"
+  delay: "{{ wait_delay | default(10) }}"
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    {{ (wait_hard_fail | default(false) | bool)
+       and ((_wait_for_api_exec.stdout | default('0') | int) not in wait_status_codes) }}
+
 # register: can't be templated, so alias the result under the caller's own var
 # name — every downstream `<name>.status` gate in the role keeps working verbatim.
 - name: "{{ wait_name | default('[wait_for_api]') }} Alias readiness result"
   ansible.builtin.set_fact:
-    "{{ wait_register_as }}": "{{ _wait_for_api }}"
+    "{{ wait_register_as }}": >-
+      {{ {'status': _wait_for_api_exec.stdout | default('0') | int} if wait_exec is defined else _wait_for_api }}
