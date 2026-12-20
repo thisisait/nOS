@@ -29,10 +29,12 @@ def _service_networks(template_text: str) -> list[str]:
     return re.findall(r"^\s*-\s+(\S+)", m.group(1), re.M)
 
 
-def test_calibre_on_gated_net_only():
+def test_calibre_on_its_own_edge_net_only():
+    # Ruling 2026-12-19: calibre-web left gated_net for calibre_net (only it and Traefik), so no
+    # gated_net peer can forge its header login (row calibre-web-behind-the-edge-only).
     items = _service_networks(CALIBRE.read_text())
-    assert items == ["gated_net"], (
-        f"calibre-web must join ONLY gated_net (off iiab_net/shared_net), got {items}"
+    assert items == ["calibre_net"], (
+        f"calibre-web must join ONLY calibre_net (shared with Traefik alone), got {items}"
     )
 
 
@@ -61,7 +63,7 @@ def test_shared_network_task_creates_gated_nets():
 # landing) left gated_net for public_net, so an RCE there cannot forge identity headers
 # into 2FAuth/calibre-web. gated_net holds header-trust backends only; a new member is a
 # decision, not a drift.
-GATED = {"roles/pazny.calibre_web", "roles/pazny.face", "roles/pazny.keap", "apps/twofauth.yml"}
+GATED = {"roles/pazny.face", "roles/pazny.keap", "apps/twofauth.yml"}  # calibre-web: calibre_net, 2026-12-19
 def _joins(path: pathlib.Path) -> bool:
     code = "\n".join(ln for ln in path.read_text().splitlines() if not ln.lstrip().startswith(("#", "{#")))
     return re.search(r"\bgated_net\b", code) is not None
