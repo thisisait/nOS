@@ -1,5 +1,6 @@
 # =============================================================================
 # pazny.landing — compose override fragment (iiab stack)
+# open_net only, no published port: same shape and reason as pazny.apex.
 # =============================================================================
 
 services:
@@ -10,8 +11,6 @@ services:
     tmpfs:
       - /var/cache/nginx
       - /var/run
-    ports:
-      - "127.0.0.1:{{ landing_port }}:80"
     volumes:
       - {{ landing_web_root }}:/usr/share/nginx/html:ro
       - {{ stacks_dir }}/iiab/landing-nginx.conf:/etc/nginx/conf.d/default.conf:ro
@@ -22,7 +21,7 @@ services:
       retries: 3
       start_period: 10s
     networks:
-      - public_net
+      - open_net
     logging:
       driver: "json-file"
       options:
@@ -30,3 +29,8 @@ services:
         max-file: "3"
     mem_limit: {{ docker_mem_limit_light | default('256m') }}
     cpus: {{ docker_cpus_light | default('0.25') }}
+
+networks:
+  # Also here, not only in the base file, so this fragment stands on its own.
+  open_net:
+    external: true

@@ -20,9 +20,9 @@
 # gated_net; firefly + its mariadb/redis on gated_b2b_net; calibre-web alone with
 # Traefik on calibre_net, its header login checks no secret: operator 2026-12-19). Keeping
 # these services OFF the flat shared_net stops a peer container from reaching them
-# directly to forge the X-authentik-* identity header. public_net holds the public
-# static nginx (apex, landing) beside Traefik and nothing else: a compromised one
-# reaches no header-trust backend (ruling 2026-12-05). Created here (external,
+# directly to forge the X-authentik-* identity header. public_net held the public
+# static nginx (apex, landing) until 2026-12-23; they are on open_net now, and it stays
+# only so Traefik still reaches the old containers mid-converge. Created here (external,
 # pre-compose) so every stack that declares them can reference them. NO --subnet
 # pin (Docker auto-assigns; avoids the "Pool overlaps" class that bit a pinned net).
 - name: "[Stacks] Ensure SEC-02 gated Docker networks exist"
@@ -43,7 +43,7 @@
   # alone failed on a missing external public_net (review 2026-12-05).
   tags: ['always']
 
-# open_net holds the manifest apps open to anyone (nginx.auth none), beside Traefik. A plain
+# open_net holds apex, landing and the manifest apps open to anyone, beside Traefik. A plain
 # bridge reached the Mac's loopback (PostgreSQL 5432, Wing 9000) and the internet; --internal
 # closed both and Traefik still got in (measured on scratch networks 2026-12-23).
 - name: "[Stacks] Ensure the internal open_net exists"
@@ -68,7 +68,7 @@
   ansible.builtin.assert:
     that: (_open_net_internal.stdout | trim) == 'true'
     fail_msg: >-
-      The Docker network open_net exists but is not internal, so an app open to anyone would reach
+      The Docker network open_net exists but is not internal, so a page open to anyone would reach
       this host's own services and the internet. Detach its containers, run
       `docker network rm open_net`, then converge again: nOS creates it with --internal.
     quiet: true

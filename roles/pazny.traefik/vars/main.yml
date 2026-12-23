@@ -430,8 +430,8 @@ traefik_forwarded_trusted_ips:
   - "192.168.65.0/24"   # Docker Desktop ingress NAT (macOS)
   - "172.16.0.0/12"     # docker bridge networks (Linux)
 traefik_container_upstreams:
-  apex:          { port: 80 }   # public_net only (ruling 2026-12-05: off gated_net)
-  landing:       { port: 80 }   # public_net only (ruling 2026-12-05: off gated_net)
+  apex:          { port: 80 }   # open_net only, no host port (off gated_net 2026-12-05)
+  landing:       { port: 80 }   # open_net only, no host port (off gated_net 2026-12-05)
   grafana:       { port: 3000 }
   gitea:         { port: 3000 }
   gitlab:        { port: 80 }

@@ -48,9 +48,10 @@ traefik_networks:
   # so Docker DNS + file-provider routing resolve them once they leave shared_net.
   - gated_net
   - gated_b2b_net
-  # The public static nginx (apex, landing): off gated_net, beside Traefik alone.
+  # Migration only: apex/landing moved to open_net 2026-12-23. Traefik stays here so the root
+  # page answers between core-up and the iiab compose-up that moves it. Drop once estates converged.
   - public_net
   # calibre-web, edge-only: Traefik is its one peer (operator 2026-12-19).
   - calibre_net
-  # Manifest apps open to anyone (nginx.auth none). Internal: Traefik in, nothing out.
+  # apex, landing and the manifest apps open to anyone (nginx.auth none). Internal: Traefik in, nothing out.
   - open_net

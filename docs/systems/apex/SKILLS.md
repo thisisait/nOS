@@ -11,8 +11,8 @@
   is no write path a credential could unlock.
 - **Where the credential comes from:** nothing in the repo mints one.
 - **Base URL:** `https://{tenant_domain}` (the ROOT domain, default
-  `https://dev.local`), or `http://127.0.0.1:8061` from the host (loopback
-  publish; peer containers cannot reach it — apex sits on `public_net` beside Traefik and landing only, ruling 2026-12-05).
+  `https://dev.local`). There is no host port: apex sits on the internal
+  `open_net`, reached by Traefik and the apps open to anyone.
 
 ## Endpoints verified against repo source
 

@@ -262,8 +262,8 @@ manually.
 ## A page open to anyone: `open_net`
 
 A static app with no sign-on declares `nginx.auth: "none"` and `networks: [open_net]` on every service, with no
-`ports:` or `extra_hosts:`. `open_net` is a Docker `internal` network: Traefik reaches the app; the app reaches Traefik
-and other `open_net` apps, not the internet, and on Docker Desktop not the Mac's own services. On Linux the network's
+`ports:` or `extra_hosts:`. `open_net` is a Docker `internal` network: Traefik reaches the app; the app reaches Traefik,
+the root page (apex or landing) and other `open_net` apps, not the internet, and on Docker Desktop not the Mac's own services. On Linux the network's
 gateway address is the host itself, so a host service listening on `0.0.0.0` stays reachable (a loopback one does not).
 Traefik gives each such app 500 requests/s, burst 5000 (on Docker Desktop shared by all its visitors), then answers 429.
 

@@ -115,12 +115,12 @@ networks:
     external: true
   gated_b2b_net:
     external: true
-  # apex + landing (public static nginx) live here with Traefik alone.
+  # Migration only: see traefik_networks (roles/pazny.traefik/defaults/main.yml).
   public_net:
     external: true
   # calibre-web's only peer is Traefik (operator 2026-12-19).
   calibre_net:
     external: true
-  # Manifest apps open to anyone, beside Traefik; internal (shared-network.yml).
+  # apex, landing and the manifest apps open to anyone, beside Traefik; internal (shared-network.yml).
   open_net:
     external: true

@@ -1599,11 +1599,11 @@ face_ask_model: ""
 # The ROOT domain itself, not a subdomain: the apex answers https://<tld>/.
 # host_alias deliberately does not apply — an aliased host publishes no apex.
 apex_domain: "{{ tenant_domain | default('dev.local') }}"
-apex_port: 8061                                # loopback publish (container binds 80)
+apex_port: 8061                                # NOT published (open_net is internal); Traefik's route needs the var
 # The front door at the root domain (roles/pazny.landing): a card per routed
 # service plus a short how-to. Same root domain as apex — one or the other.
 landing_domain: "{{ tenant_domain | default('dev.local') }}"
-landing_port: 8062
+landing_port: 8062                             # NOT published, as apex_port
 landing_version: "{{ apex_version }}"   # the same pinned nginx (tag + digest)
 landing_title: "nOS — {{ tenant_domain | default('dev.local') }}"
 landing_host_note: ""                   # one host-specific paragraph (config.yml)

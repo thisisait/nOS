@@ -11,7 +11,7 @@
 | | |
 |---|---|
 | **URL** | `https://{tenant_domain}` — the ROOT domain itself, not a subdomain (default `https://dev.local`; `host_alias` deliberately does not apply) |
-| **Port** | `8061` (`apex_port`; loopback publish `127.0.0.1:8061` → container `80`) |
+| **Port** | none on the host; Traefik reaches container port `80` (`apex_port` stays declared for the route) |
 | **Stack** | `iiab` |
 | **Node id** | `nos.iiab.apex` |
 | **Toggle** | `install_apex: false` — default OFF; flipping it on before the ruling is signed produces a loud converge refusal, not a page |
@@ -21,7 +21,7 @@
 | **Data** | None — stateless. The web root `~/stacks/iiab/apex-www` → `/usr/share/nginx/html:ro` is DERIVED content (`build.py --require-signed --out`), rebuilt at converge; a blank may wipe it freely. |
 | **Config** | `~/stacks/iiab/apex-nginx.conf` (rendered by the role) → `/etc/nginx/conf.d/default.conf:ro` — `server_tokens off` |
 | **Memory limit** | `256m` (`docker_mem_limit_light`) |
-| **Networks** | `public_net` ONLY (ruling 2026-12-05: off gated_net) — shares a network with Traefik and landing, no header-trust backend |
+| **Networks** | `open_net` ONLY (Docker `internal`, 2026-12-23) — Traefik and the apps open to anyone; no internet, no header-trust backend, and on Docker Desktop no host service |
 
 `apex_domain`, `apex_port`, `apex_version` pin in `default.config.yml`. The container runs
 `read_only: true` with tmpfs scratch at `/var/cache/nginx` and `/var/run`; every bind mount

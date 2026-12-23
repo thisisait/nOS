@@ -39,6 +39,6 @@ networks:
   # SEC-02 gated net (external, pre-created) for the header-trust members.
   gated_net:
     external: true
-  # apex + landing: the public static nginx, beside Traefik alone (off gated_net).
-  public_net:
+  # apex + landing: the public static nginx; internal (shared-network.yml).
+  open_net:
     external: true
