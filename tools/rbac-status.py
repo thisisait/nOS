@@ -13,6 +13,7 @@ nothing; exits 0 whatever it finds. Doctrine: ssot/doctrine/permissions.md.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import pathlib
 import re
@@ -561,9 +562,41 @@ def evaluate(root: pathlib.Path) -> dict:
     return {"matrix": caps, "points": points, "drift": drift}
 
 
+BONE_SCOPE = re.compile(r'(?:require_scope\(|required_scopes=\[)\s*f?"([^"]+)"')
+
+
+def bone_scopes(root) -> dict[str, str]:
+    """Bone's scope checks -> file:line: require_scope("x") and required_scopes=[f"x:{aud}"] ({aud} reads as *)."""
+    d, found = root / BONE, {}
+    for f in sorted(d.glob("*.py")) if d.is_dir() else []:
+        if "test" in f.name.lower():
+            continue
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            for s in BONE_SCOPE.findall(line):
+                found.setdefault(re.sub(r"\{[^}]*\}", "*", s), f"{f.relative_to(root)}:{n}")
+    return found
+
+
+def wing_scopes(root) -> set[str]:
+    """Wing ToolRegistry: the `return [...]` of each tool's requiredScopes()."""
+    d, found = root / TOOLS, set()
+    for f in sorted(d.glob("*.php")) if d.is_dir() else []:
+        for m in re.finditer(r"function requiredScopes\(\)[^{]*\{\s*return\s*\[([^\]]*)\]", f.read_text(encoding="utf-8")):
+            found.update(_strings(m.group(1)))
+    return found
+
+
 def _scopes(root, caps, cap_at, point, drifted):
     """Agent scopes: declared ⊆ genome ⊆ enforced, and the genome's agents are the declarers."""
     import yaml
+
+    bone, wing = bone_scopes(root), wing_scopes(root)
+
+    def absent(s):  # a scope the genome lacks: say where it IS enforced, "nowhere" only when nothing was found
+        at = TOOLS if s in wing else next((a for p, a in bone.items() if fnmatch.fnmatchcase(s, p)), None)
+        if at:
+            return f"no such capability (enforced at {at})"
+        return "no such capability (enforced nowhere)" if bone and wing else "no such capability (enforcement UNKNOWN)"
 
     agent_caps = {c for c, r in caps.items() if (any(x.startswith("agent:") for x in r) or c.startswith("nos:"))
                   and not c.startswith("loop:")}  # loop:* is Bone loopauth, read by bone-loop-identities
@@ -591,7 +624,7 @@ def _scopes(root, caps, cap_at, point, drifted):
                     ln = _find(lines, rf"^\s*-\s*{re.escape(s)}\s*$", rel) + 1
                 except Unknown:
                     ln = 1
-                why = "no such capability (enforced nowhere)" if s not in caps else "genome does not grant it"
+                why = absent(s) if s not in caps else "genome does not grant it"
                 drifted("agent-scopes", f"{rel}:{ln}", f"agent:{name} declares {s}", why)
                 n_drift += 1
         for c in sorted(agent_caps):
@@ -602,28 +635,17 @@ def _scopes(root, caps, cap_at, point, drifted):
         if not n_drift:
             point("agent-scopes", "ok", AGENTS)
 
-    def enforced(pid, rel_dir, glob, rx, want):  # Bone: require_scope("...") literals
-        d = root / rel_dir
-        found: dict[str, str] = {}
-        for f in sorted(d.glob(glob)) if d.is_dir() else []:
-            if "test" in f.name.lower():
-                continue
-            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-                for s in re.findall(rx, line):
-                    found.setdefault(s, f"{f.relative_to(root)}:{n}")
-        if not found:
-            point(pid, "UNKNOWN", None, f"{rel_dir}: no enforcement literal found")
-            return
-        missing = sorted(set(want) - set(found))
-        for c in missing:
-            drifted(pid, f"{GENOME}:{cap_at.get(c, 1)}", f"genome holds {c}", "no point enforces it")
-        if not missing:
-            point(pid, "ok", rel_dir)
-
     wing_want = [c for c in agent_caps if not c.startswith("nos:")]
     bone_want = [c for c in agent_caps if c.startswith("nos:")]
-    _wing_required(root, wing_want, cap_at, point, drifted)
-    enforced("bone-require-scope", BONE, "*.py", r"require_scope\(\s*\"([^\"]+)\"", bone_want)
+    _wing_required(wing, wing_want, cap_at, point, drifted)
+    if not bone:
+        point("bone-require-scope", "UNKNOWN", None, f"{BONE}: no enforcement literal found")
+    else:
+        missing = sorted(c for c in bone_want if not any(fnmatch.fnmatchcase(c, p) for p in bone))
+        for c in missing:
+            drifted("bone-require-scope", f"{GENOME}:{cap_at.get(c, 1)}", f"genome holds {c}", "no point enforces it")
+        if not missing:
+            point("bone-require-scope", "ok", BONE)
 
     try:
         layer = _layer_with(root, "authentik_agent_scopes")
@@ -636,7 +658,7 @@ def _scopes(root, caps, cap_at, point, drifted):
             m = re.match(r'\s*-\s*"([^"]+)"', lines[n])
             if m and m.group(1) not in caps:
                 drifted("bone-scope-catalog", f"{layer}:{n + 1}", f"catalog offers {m.group(1)}",
-                        "no such capability (enforced nowhere)")
+                        absent(m.group(1)))
                 bad += 1
         if not bad:
             point("bone-scope-catalog", "ok", f"{layer}:{i + 1}")
@@ -644,14 +666,8 @@ def _scopes(root, caps, cap_at, point, drifted):
         point("bone-scope-catalog", "UNKNOWN", None, str(e))
 
 
-def _wing_required(root, want, cap_at, point, drifted):
-    """Wing ToolRegistry: the `return [...]` of each tool's requiredScopes()."""
-    d = root / TOOLS
-    found = set()
-    for f in sorted(d.glob("*.php")) if d.is_dir() else []:
-        src = f.read_text(encoding="utf-8")
-        for m in re.finditer(r"function requiredScopes\(\)[^{]*\{\s*return\s*\[([^\]]*)\]", src):
-            found.update(_strings(m.group(1)))
+def _wing_required(found, want, cap_at, point, drifted):
+    """Every Wing-side genome capability is some tool's requiredScopes()."""
     if not found:
         point("wing-required-scopes", "UNKNOWN", None, f"{TOOLS}: no requiredScopes() literal found")
         return
