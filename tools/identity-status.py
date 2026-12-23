@@ -254,10 +254,18 @@ def unix_logins(merged: dict, pwd=None, grp=None) -> list[str] | None:
     return sorted(held)
 
 
-def declared_tiers(merged: dict) -> dict[str, object]:
+def members_dir(merged: dict) -> Path | None:
+    """<nos_microbiome_dir>/apps, the member snapshot the converge bound from; None when unresolvable."""
+    ctx = {"ansible_facts": {"env": {"HOME": str(Path.home())}, "user_id": getpass.getuser()}}
+    d = _resolve(merged.get("nos_microbiome_dir") or "", ctx)
+    return Path(d) / "apps" if d.startswith("/") and "{" not in d else None
+
+
+def declared_tiers(merged: dict, member_apps: Path | None = None) -> dict[str, object]:
     """slug -> RBAC tier, from what blueprint 20-rbac-policies binds from: each plugin's and manifest app's
-    `authentik:` block, then authentik_oidc_apps. A block without a tier falls back as the loader and the
-    blueprint do: an app's nginx.rbac_tier then 2; otherwise authentik_app_tiers[slug] then 3."""
+    `authentik:` block (apps/ and the microbiome snapshot alike), then authentik_oidc_apps. A block without a
+    tier falls back as the loader and the blueprint do: an app's nginx.rbac_tier then 2; otherwise
+    authentik_app_tiers[slug] then 3. A member whose snapshot cannot be read is UNKNOWN, not tier-less."""
     fallback = merged.get("authentik_app_tiers") or {}
     out: dict[str, object] = {}
 
@@ -265,15 +273,35 @@ def declared_tiers(merged: dict) -> dict[str, object]:
         if slug:
             out[str(slug)] = fallback.get(slug, 3) if tier is None else tier
 
+    def app(doc):
+        if isinstance(block := doc.get("authentik"), dict):
+            tier = block.get("tier", (doc.get("nginx") or {}).get("rbac_tier"))
+            put(block.get("slug") or (doc.get("meta") or {}).get("name"), 2 if tier is None else tier)
+
     for path in sorted((REPO / "files/anatomy/plugins").glob("*/plugin.yml")):
         doc = _yaml(path)
         if isinstance(block := doc.get("authentik"), dict):
             put(block.get("slug") or str(doc.get("name") or path.parent.name).replace("-base", ""), block.get("tier"))
     for path in sorted((REPO / "apps").glob("[!_]*.yml")):
-        doc = _yaml(path)
-        if isinstance(block := doc.get("authentik"), dict):
-            tier = block.get("tier", (doc.get("nginx") or {}).get("rbac_tier"))
-            put(block.get("slug") or (doc.get("meta") or {}).get("name"), 2 if tier is None else tier)
+        app(_yaml(path))
+    member_apps = members_dir(merged) if member_apps is None else member_apps
+    listed = {str(m.get("name")) for m in merged.get("microbiome") or [] if isinstance(m, dict) and m.get("name")}
+    snap = set()
+    try:
+        snap = {p.stem for p in member_apps.glob("*.yml")} if member_apps and member_apps.is_dir() else set()
+    except OSError:
+        pass
+    for name in sorted(listed | snap):
+        try:
+            import yaml
+
+            doc = yaml.safe_load((member_apps / f"{name}.yml").read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 — absent, unreadable or unparseable: the tier is not known
+            doc = None
+        if isinstance(doc, dict):
+            app(doc)
+        else:
+            out.setdefault(name, UNKNOWN)
     for c in merged.get("authentik_oidc_apps") or []:
         if isinstance(c, dict):
             put(c.get("slug"), c.get("tier"))
