@@ -121,3 +121,6 @@ networks:
   # calibre-web's only peer is Traefik (operator 2026-12-19).
   calibre_net:
     external: true
+  # Manifest apps open to anyone, beside Traefik; internal (shared-network.yml).
+  open_net:
+    external: true

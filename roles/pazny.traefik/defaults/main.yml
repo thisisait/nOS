@@ -52,3 +52,5 @@ traefik_networks:
   - public_net
   # calibre-web, edge-only: Traefik is its one peer (operator 2026-12-19).
   - calibre_net
+  # Manifest apps open to anyone (nginx.auth none). Internal: Traefik in, nothing out.
+  - open_net

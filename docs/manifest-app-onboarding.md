@@ -134,7 +134,8 @@ Each refusal is named `standard <rule>:` and says how to fix it
 | `host-file` | `extends`, `env_file`, `label_file`, `build`: each reads a host file the parser never sees |
 | `floating-image-tag` | no tag, `latest`, `alpine`, `3`, `15-alpine`; a `x.y` version, a date tag or `@sha256:` passes |
 | `network-not-apps-net` | declared `networks:` without `apps_net` (omit it and the runner attaches apps_net + Traefik's net; `[gated_net]` alone is SEC-02) |
-| `public-net-needs-auth-none` / `public-net-not-alone` | `public_net` on an app behind sign-on, or beside any other network in any service |
+| `open-net-needs-auth-none` / `open-net-not-alone` | `open_net` on an app behind sign-on, or beside any other network in any service |
+| `open-net-no-host-path` | `ports:` or `extra_hosts:` on an `open_net` app |
 | `no-resource-limits` | a service without `mem_limit` and `cpus` (or `deploy.resources.limits`) |
 | `privileged` / `cap-add` / `host-namespace` | privileged, `cap_add` beyond Docker's defaults after `cap_drop: [ALL]`, `network_mode`/`pid`/`ipc: host` |
 
@@ -258,11 +259,26 @@ manually.
 
 ---
 
-## A page open to anyone: `public_net`
+## A page open to anyone: `open_net`
 
-A static app with no sign-on declares `nginx.auth: "none"` and `networks: [public_net]` on every service. It then
-shares a network with Traefik and the public nginx pages only, not with the databases on `shared_net`. This does not
-cut egress: it still reaches the internet, the LAN and, on Docker Desktop, the Mac's loopback ports (REM-292).
+A static app with no sign-on declares `nginx.auth: "none"` and `networks: [open_net]` on every service, with no
+`ports:` or `extra_hosts:`. `open_net` is a Docker `internal` network: Traefik reaches the app; the app reaches Traefik
+and other `open_net` apps, not the internet, and on Docker Desktop not the Mac's own services. On Linux the network's
+gateway address is the host itself, so a host service listening on `0.0.0.0` stays reachable (a loopback one does not).
+Traefik gives each such app 500 requests/s, burst 5000 (on Docker Desktop shared by all its visitors), then answers 429.
+
+```yaml
+compose:
+  services:
+    game:
+      image: "game-web:1.0.0"
+      expose: ["8080"]            # = meta.ports[0]
+      networks: [open_net]
+      mem_limit: 128m
+      cpus: 0.5
+nginx:
+  auth: "none"
+```
 
 ## A small site for people who are not estate users: the kin gate
 

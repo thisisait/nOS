@@ -43,6 +43,37 @@
   # alone failed on a missing external public_net (review 2026-12-05).
   tags: ['always']
 
+# open_net holds the manifest apps open to anyone (nginx.auth none), beside Traefik. A plain
+# bridge reached the Mac's loopback (PostgreSQL 5432, Wing 9000) and the internet; --internal
+# closed both and Traefik still got in (measured on scratch networks 2026-12-23).
+- name: "[Stacks] Ensure the internal open_net exists"
+  ansible.builtin.command: >
+    {{ docker_bin }} network create open_net --driver bridge --internal
+  register: _open_net
+  changed_when: _open_net.rc == 0
+  failed_when:
+    - _open_net.rc != 0
+    - "'already exists' not in (_open_net.stderr | default(''))"
+  check_mode: false
+  tags: ['always']
+
+- name: "[Stacks] Read whether open_net is internal"
+  ansible.builtin.command: "{{ docker_bin }} network inspect open_net --format {{ '{{' }}.Internal{{ '}}' }}"
+  register: _open_net_internal
+  changed_when: false
+  check_mode: false
+  tags: ['always']
+
+- name: "[Stacks] Refuse an open_net that is not internal"
+  ansible.builtin.assert:
+    that: (_open_net_internal.stdout | trim) == 'true'
+    fail_msg: >-
+      The Docker network open_net exists but is not internal, so an app open to anyone would reach
+      this host's own services and the internet. Detach its containers, run
+      `docker network rm open_net`, then converge again: nOS creates it with --internal.
+    quiet: true
+  tags: ['always']
+
 # No `mode`: the plugin loader locks every directory it renders into to 0700
 # (SEC-1, load_plugins._render_file), so a 0755 here flipped these dirs back
 # and forth and reported `changed` on every converge — macOS included (cloud

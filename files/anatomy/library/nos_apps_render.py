@@ -228,9 +228,11 @@ def _traefik_labels(app_name, fqdn, port, auth_mode, traefik_network,
         # (row forward-auth-sign-out-route; services.yml.j2 `outpost`).
         labels += _outpost_labels(name_safe + "-outpost", fqdn, "websecure")
     else:
+        # open_net = open to anyone (parser: auth none only), so the edge bounds its requests.
+        limit = "open-app-ratelimit@file," if traefik_network == "open_net" else ""
         labels.append(
-            "traefik.http.routers.{}.middlewares=security-headers@file,compress@file"
-            .format(name_safe)
+            "traefik.http.routers.{}.middlewares={}security-headers@file,compress@file"
+            .format(name_safe, limit)
         )
     if origin_pull:
         # Twin on the mTLS-only Cloudflare origin-pull door; auth stays identical.

@@ -68,6 +68,16 @@ http:
     compress:
       compress: {}
 
+    # ── open_net apps (nginx.auth none): one request budget at the edge ───
+    # No sourceCriterion = the TCP peer. On Docker Desktop that is 192.168.65.1 for EVERY visitor
+    # (docs/adr/0003-origin-pull-mtls.md), so this is a GLOBAL budget per router. X-Forwarded-For
+    # would split it, but a visitor who skips Cloudflare writes that header himself.
+    # A first load of the game is ~700 files: 7 visitors at once, then one more every 1.4 s.
+    open-app-ratelimit:
+      rateLimit:
+        average: 500
+        burst: 5000
+
     # ── SEC-6 (2026-05-23): Wing edge-trust signature ─────────────────────
     # Wing's BasePresenter::startup() rejects requests that DON'T carry
     # X-Wing-Edge-Token matching its WING_EDGE_TOKEN env. Without this
