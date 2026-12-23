@@ -60,7 +60,7 @@ def test_shared_network_task_creates_gated_nets():
 
 
 # Ruling 2026-12-05 (gated-net-is-not-traefik-only): the public static nginx (apex,
-# landing) left gated_net for public_net, so an RCE there cannot forge identity headers
+# landing) left gated_net for public_net (2026-12-23: the internal open_net), so an RCE there cannot forge identity headers
 # into 2FAuth/calibre-web. gated_net holds header-trust backends only; a new member is a
 # decision, not a drift.
 GATED = {"roles/pazny.face", "roles/pazny.keap", "apps/twofauth.yml"}  # calibre-web: calibre_net, 2026-12-19
@@ -75,10 +75,13 @@ def test_gated_net_holds_only_header_trust_members():
     assert roles | apps == GATED, f"on gated_net {sorted(roles | apps)} != {sorted(GATED)}"
 
 
-def test_public_nginx_on_public_net_only():
+def test_public_nginx_on_the_internal_open_net_only():
+    # Operator 2026-12-23: public_net was a plain bridge, a way out to the Mac's loopback and the internet.
     for role in ("apex", "landing"):
-        items = _service_networks((REPO / f"roles/pazny.{role}/templates/compose.yml.j2").read_text())
-        assert items == ["public_net"], f"{role} must join ONLY public_net, got {items}"
-    assert "public_net" in (yaml.safe_load(TRAEFIK_DEFAULTS.read_text()).get("traefik_networks") or [])
-    loops = [t.get("loop") or [] for t in yaml.safe_load(SHARED_NET.read_text()) or []]
-    assert any("public_net" in lp for lp in loops), "shared-network.yml must create public_net"
+        text = (REPO / f"roles/pazny.{role}/templates/compose.yml.j2").read_text()
+        items = _service_networks(text)
+        assert items == ["open_net"], f"{role} must join ONLY open_net, got {items}"
+        assert not re.search(r"^\s+(ports|extra_hosts|network_mode):", text, re.M), f"{role} opened a host path"
+    assert "open_net" in (yaml.safe_load(TRAEFIK_DEFAULTS.read_text()).get("traefik_networks") or [])
+    creates = [str(c.get("ansible.builtin.command", "")) for c in yaml.safe_load(SHARED_NET.read_text())]
+    assert any("network create open_net" in c and "--internal" in c for c in creates), "open_net must be created --internal"
