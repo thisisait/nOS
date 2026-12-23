@@ -53,7 +53,7 @@ depends_on:
 
 authentik:
   mode: native_oidc
-  provider_type: oauth2
+  provider_type: native_oidc
   client_id: nos-miniflux
   client_secret: "{{ nos_derived_secrets.oidc_miniflux }}"
   slug: miniflux
