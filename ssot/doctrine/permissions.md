@@ -75,6 +75,8 @@ genome names the verb once; each system's scope is its spelling of it, generated
 Recorded as their own roadmap rows (security track), not deferred to the refactor:
 - `apps/twofauth.yml`: `authentik.tier: 3` beside `nginx.rbac_tier: 1` ("only admins
   reach the TOTP secrets"); `authentik.tier` wins, so the app is user-tier.
+  *Corrected 2026-12-23:* fixed by 159f446b8 (2026-10-21); both fields now say 1,
+  pinned by `test_an_app_states_one_tier.py`.
 - The `groups | last` idiom drops `nos-providers` from tier 1: GitLab `admin_groups`,
   the receptor identity map, the unix realm, JupyterHub `UNIX_REALM_GROUPS`.
 - Node-RED makes every authenticated user an admin; only the tier-2 edge stands in front.
