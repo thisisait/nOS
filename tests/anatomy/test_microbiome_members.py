@@ -68,3 +68,21 @@ def test_a_members_tier_change_moves_the_authentik_digest():
     no_tier = {**doc, "authentik": {"mode": "forward_auth"}}
     assert digest({**no_tier, "nginx": {"rbac_tier": 2}}) != digest({**no_tier, "nginx": {"rbac_tier": 3}})
     assert digest({**doc, "meta": {**doc["meta"], "version": "9.9.9"}, "compose": {}}) == base
+
+
+def test_the_stale_binding_refusal_knows_every_part_that_deploys_members():
+    """The refusal fires only in runs that deploy members; a part main.yml retags would slip past it."""
+    def imports(node):
+        if isinstance(node, dict):
+            src = node.get("import_tasks") or node.get("ansible.builtin.import_tasks")
+            if isinstance(src, str):
+                yield src, node.get("tags")
+            for v in node.values():
+                yield from imports(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from imports(v)
+    tags = dict(imports(yaml.safe_load((REPO / "main.yml").read_text(encoding="utf-8"))))
+    core = yaml.safe_load((REPO / "tasks/stacks/core-up.yml").read_text(encoding="utf-8"))
+    parts = next(t["vars"]["_mb_deploy_parts"] for t in core if "_mb_deploy_parts" in (t.get("vars") or {}))
+    assert parts == {"apps-up": tags["tasks/stacks/apps-up.yml"], "tofu-authentik": tags["tasks/tofu-authentik.yml"]}

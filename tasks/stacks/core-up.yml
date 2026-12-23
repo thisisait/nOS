@@ -437,7 +437,7 @@
 
 # Blueprint 20 binds each member's tier. 2026-12-19: `--tags apps,tofu-authentik` left visager
 # bound to its old tier (this render never ran). The stamp moves only with the render (same tags);
-# a run whose stamp lags the members' authentik blocks refuses before anything is brought up.
+# a run that deploys members (apps-up, tofu-authentik) with a lagging stamp refuses before compose-up.
 - name: "[Core] Stamp the members' authentik digest blueprint 20 was rendered from"
   ansible.builtin.copy:
     content: "{{ nos_microbiome.authentik_digest | default('') }}"
@@ -446,16 +446,44 @@
   when: nos_microbiome is defined
   tags: ['anatomy', 'anatomy.plugins', 'authentik']
 
+# No stamp yet (first run after this landed): trust the estate, write it, say so once.
+- name: "[Core] Initialise the members' authentik digest when none is stamped"
+  ansible.builtin.copy:
+    content: "{{ nos_microbiome.authentik_digest | default('') }}"
+    dest: "{{ nos_microbiome_dir }}/authentik.digest"
+    mode: '0600'
+    force: false
+  register: _mb_digest_init
+  when: nos_microbiome is defined
+  tags: ['always']
+
+- name: "[Core] Warn that the authentik digest was initialised, not checked"
+  ansible.builtin.debug:
+    msg: "microbiome: authentik digest initialised; if a member's tier changed since the last authentik run, run nos --tags apps,authentik"
+  when: _mb_digest_init is changed
+  tags: ['always']
+
 - name: "[Core] Refuse a run that would leave a member's Authentik binding stale"
   ansible.builtin.fail:
     msg: >-
       A microbiome member's authentik: block or nginx.rbac_tier changed since blueprint 20 was
       last rendered, and this run's tags do not render it: Authentik would keep the old binding.
       Add `authentik` to --tags (a member bump: nos --tags apps,authentik).
+  vars:
+    # main.yml's import tags of the two parts that deploy members (test_microbiome_members pins them)
+    _mb_deploy_parts:
+      apps-up: ['apps', 'manifest-app', 'tier2', 'stack', 'stacks', 'apps-runner']
+      tofu-authentik: ['tofu-authentik', 'authentik', 'iam']
   when:
     - not ansible_check_mode
     - install_authentik | default(false) | bool
     - nos_microbiome is defined
+    # a part runs when selected ('all' or one of its tags) and none of its tags is skipped
+    - >-
+      (('all' in ansible_run_tags or ansible_run_tags | intersect(_mb_deploy_parts['apps-up']) | length > 0)
+       and ansible_skip_tags | intersect(_mb_deploy_parts['apps-up']) | length == 0)
+      or (('all' in ansible_run_tags or ansible_run_tags | intersect(_mb_deploy_parts['tofu-authentik']) | length > 0)
+       and ansible_skip_tags | intersect(_mb_deploy_parts['tofu-authentik']) | length == 0)
     - (nos_microbiome.authentik_digest | default('')) != (lookup('ansible.builtin.file', nos_microbiome_dir ~ '/authentik.digest', errors='ignore') | default('', true) | trim)
   tags: ['always']
 
