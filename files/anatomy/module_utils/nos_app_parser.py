@@ -273,8 +273,9 @@ def validate(record: Dict[str, Any], app_name: Optional[str] = None) -> None:
 
 def access_violations(record: Dict[str, Any]) -> List[str]:
     """An authentik block binds one tier, 1-4, no default: authentik.tier or
-    nginx.rbac_tier, and both spellings, when present, say the same. An app with
-    no block binds nothing; its nginx.rbac_tier is a directory label only."""
+    nginx.rbac_tier, and both spellings, when present, say the same; nginx.auth
+    agrees with the block's mode. An app with no block binds nothing; its
+    nginx.rbac_tier is a directory label only."""
     ak = record.get("authentik")
     if not isinstance(ak, dict):
         return []
@@ -289,6 +290,14 @@ def access_violations(record: Dict[str, Any]) -> List[str]:
         out.append("authentik.tier and nginx.rbac_tier disagree: %s" % declared)
     if not declared:
         out.append("an authentik block needs a tier 1-4 (authentik.tier); there is no default")
+    # The edge (nginx.auth, default proxy as the render reads it) and the provider agree.
+    auth = str(nginx.get("auth") or "proxy").lower()
+    mode = ak.get("mode") or ak.get("provider_type")
+    want = {"none": (), "oidc": ("native_oidc",), "proxy": ("forward_auth", "header_oidc")}.get(auth)
+    if want is not None and mode not in want:
+        out.append("nginx.auth %s disagrees with authentik.mode %s (%s)" % (
+            auth, mode, "auth none binds no provider: drop the block" if auth == "none"
+            else "nginx.auth %s takes mode %s" % (auth, " or ".join(want))))
     return out
 
 
