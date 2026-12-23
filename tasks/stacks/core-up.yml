@@ -435,6 +435,30 @@
   notify: Reapply authentik blueprints
   tags: ['anatomy', 'anatomy.plugins', 'authentik']
 
+# Blueprint 20 binds each member's tier. 2026-12-19: `--tags apps,tofu-authentik` left visager
+# bound to its old tier (this render never ran). The stamp moves only with the render (same tags);
+# a run whose stamp lags the members' authentik blocks refuses before anything is brought up.
+- name: "[Core] Stamp the members' authentik digest blueprint 20 was rendered from"
+  ansible.builtin.copy:
+    content: "{{ nos_microbiome.authentik_digest | default('') }}"
+    dest: "{{ nos_microbiome_dir }}/authentik.digest"
+    mode: '0600'
+  when: nos_microbiome is defined
+  tags: ['anatomy', 'anatomy.plugins', 'authentik']
+
+- name: "[Core] Refuse a run that would leave a member's Authentik binding stale"
+  ansible.builtin.fail:
+    msg: >-
+      A microbiome member's authentik: block or nginx.rbac_tier changed since blueprint 20 was
+      last rendered, and this run's tags do not render it: Authentik would keep the old binding.
+      Add `authentik` to --tags (a member bump: nos --tags apps,authentik).
+  when:
+    - not ansible_check_mode
+    - install_authentik | default(false) | bool
+    - nos_microbiome is defined
+    - (nos_microbiome.authentik_digest | default('')) != (lookup('ansible.builtin.file', nos_microbiome_dir ~ '/authentik.digest', errors='ignore') | default('', true) | trim)
+  tags: ['always']
+
 # Re-enumerate overrides after pre_compose hook may have rendered new fragments.
 - name: "[Core] Re-enumerate infra compose overrides (after plugin loader)"
   tags: ['core', 'always']

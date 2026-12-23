@@ -54,3 +54,17 @@ def test_a_member_with_personal_data_names_its_erasure_and_export(tmp_path):
     assert any("gdpr.export" in v for v in blank), blank
     # no personal data, nothing to erase or export
     assert _violations(tmp_path, "v5", {"data_categories": []}, drop=("erasure", "export")) == []
+
+
+def test_a_members_tier_change_moves_the_authentik_digest():
+    """2026-12-19: visager tier 3 -> 2 ran under `--tags apps`; blueprint 20 kept the old binding.
+    core-up stamps this digest only when the loader renders, and refuses when they differ."""
+    doc = yaml.safe_load((REPO / "apps/_template.yml").read_text())
+    doc["authentik"] = {"mode": "forward_auth", "tier": 3}
+    digest = lambda d: nos_microbiome.authentik_digest([{"name": "demo", "manifest": d}])  # noqa: E731
+    base = digest(doc)
+    assert base and nos_microbiome.authentik_digest([]) == ""
+    assert digest({**doc, "authentik": {"mode": "forward_auth", "tier": 2}}) != base
+    no_tier = {**doc, "authentik": {"mode": "forward_auth"}}
+    assert digest({**no_tier, "nginx": {"rbac_tier": 2}}) != digest({**no_tier, "nginx": {"rbac_tier": 3}})
+    assert digest({**doc, "meta": {**doc["meta"], "version": "9.9.9"}, "compose": {}}) == base

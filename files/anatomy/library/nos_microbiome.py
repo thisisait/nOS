@@ -7,7 +7,7 @@ nos_microbiome — resolve the microbiome (config.yml `microbiome:`) at each mem
 ref and snapshot its manifest into <dest>/apps/<name>.yml, the second apps dir every
 converge consumer reads. Refuses with every problem at once, before anything renders.
 
-The result carries names, ids, paths and the two GDPR lists only, never manifest
+The result carries names, ids, paths, the two GDPR lists and a digest only, never manifest
 content: nos_state receives `{{ vars }}` and a manifest carries raw Jinja.
 """
 
@@ -39,10 +39,10 @@ import sys
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402
 
 try:
-    from ansible.module_utils.nos_microbiome import gdpr_entries, load, materialize  # type: ignore[import]
+    from ansible.module_utils.nos_microbiome import authentik_digest, gdpr_entries, load, materialize  # type: ignore[import]
 except Exception:  # pragma: no cover — pytest fallback path
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    from module_utils.nos_microbiome import gdpr_entries, load, materialize  # type: ignore[no-redef]
+    from module_utils.nos_microbiome import authentik_digest, gdpr_entries, load, materialize  # type: ignore[no-redef]
 
 
 def main():
@@ -70,6 +70,7 @@ def main():
         members=[{"name": m["name"], "ref": m["ref"], "sha": m["sha"]} for m in loaded],
         erasure=gdpr["erasure"],
         export=gdpr["export"],
+        authentik_digest=authentik_digest(loaded),  # a hash, never the block (see above)
     )
 
 

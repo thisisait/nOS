@@ -13,6 +13,7 @@ Stdlib + PyYAML only (PyYAML imported only when a member exists).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -225,6 +226,14 @@ def materialize(loaded, dest):
     # one JSON flow mapping per item is YAML, and needs no PyYAML on a host without a member
     _write(os.path.join(dest, "members.yml"),
            "".join("- %s\n" % json.dumps(r, sort_keys=True) for r in rows) or "[]\n")
+
+
+def authentik_digest(loaded):
+    """sha256 of every member's authentik: block + nginx.rbac_tier (the harvest's tier fallback); '' for none.
+    core-up stamps it when the loader renders blueprint 20 and refuses a run whose render is stale."""
+    rows = sorted([m["name"], m["manifest"]["authentik"], (m["manifest"].get("nginx") or {}).get("rbac_tier")]
+                  for m in loaded if isinstance(m["manifest"].get("authentik"), dict))
+    return hashlib.sha256(json.dumps(rows, sort_keys=True, default=str).encode()).hexdigest() if rows else ""
 
 
 def gdpr_entries(loaded):
