@@ -134,6 +134,7 @@ Each refusal is named `standard <rule>:` and says how to fix it
 | `host-file` | `extends`, `env_file`, `label_file`, `build`: each reads a host file the parser never sees |
 | `floating-image-tag` | no tag, `latest`, `alpine`, `3`, `15-alpine`; a `x.y` version, a date tag or `@sha256:` passes |
 | `network-not-apps-net` | declared `networks:` without `apps_net` (omit it and the runner attaches apps_net + Traefik's net; `[gated_net]` alone is SEC-02) |
+| `public-net-needs-auth-none` / `public-net-not-alone` | `public_net` on an app behind sign-on, or beside any other network in any service |
 | `no-resource-limits` | a service without `mem_limit` and `cpus` (or `deploy.resources.limits`) |
 | `privileged` / `cap-add` / `host-namespace` | privileged, `cap_add` beyond Docker's defaults after `cap_drop: [ALL]`, `network_mode`/`pid`/`ipc: host` |
 
@@ -256,6 +257,12 @@ down on a skipped task) — `docker compose -p apps down` cleans them
 manually.
 
 ---
+
+## A page open to anyone: `public_net`
+
+A static app with no sign-on declares `nginx.auth: "none"` and `networks: [public_net]` on every service. It then
+shares a network with Traefik and the public nginx pages only, not with the databases on `shared_net`. This does not
+cut egress: it still reaches the internet, the LAN and, on Docker Desktop, the Mac's loopback ports (REM-292).
 
 ## A small site for people who are not estate users: the kin gate
 

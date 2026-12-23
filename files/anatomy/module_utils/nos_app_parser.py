@@ -318,6 +318,9 @@ DOCKER_DEFAULT_CAPS = frozenset((
 # so it must hold apps_net; gated_net alone is SEC-02's Traefik-only net for a
 # header-trust backend (apps/twofauth.yml). shared_net is the runner's own default.
 APP_NETWORKS = ("apps_net", "shared_net", "gated_net")
+# public_net (Traefik + the public nginx pages, ruling 2026-12-05) is all or nothing: every
+# service of a nginx.auth none app, as exactly this list. A mapping could claim an alias there.
+PUBLIC_NETWORK = "public_net"
 
 _PLATFORM_SECRET_RE = re.compile(
     r"^(KEAP_|WING_|BONE_|PULSE_|CORTEX_|INFISICAL_|AUTHENTIK_|NOS_|GLOBAL_PASSWORD)"
@@ -400,7 +403,14 @@ def standards_violations(record: Dict[str, Any]) -> List[str]:
     """nOS compose standards, one named reason per breach (empty = compliant)."""
     meta_ports = (record.get("meta") or {}).get("ports") or []
     v: List[str] = []
-    for svc, d in ((record.get("compose") or {}).get("services") or {}).items():
+    services = (record.get("compose") or {}).get("services") or {}
+    on_public = any(PUBLIC_NETWORK in _strings(d.get("networks"))
+                    for d in services.values() if isinstance(d, dict))
+    nginx = record.get("nginx") if isinstance(record.get("nginx"), dict) else {}
+    if on_public and str(nginx.get("auth") or "proxy").lower() != "none":
+        v.append("standard public-net-needs-auth-none: public_net is for an app open to anyone; "
+                 "set nginx.auth: \"none\", or drop networks: to keep sign-on")
+    for svc, d in services.items():
         d = d if isinstance(d, dict) else {}
         image = d.get("image")
         if isinstance(image, str) and _image_floats(image):
@@ -434,7 +444,12 @@ def standards_violations(record: Dict[str, Any]) -> List[str]:
                 v.append("standard bind-mount: services.%s mounts host path %r; a manifest ships no "
                          "files, use a named volume declared under compose.volumes" % (svc, src))
         nets = d.get("networks")
-        if nets is not None:
+        if on_public:
+            if nets != [PUBLIC_NETWORK]:
+                v.append("standard public-net-not-alone: services.%s networks %r; one service on "
+                         "public_net means every service has exactly networks: [public_net]"
+                         % (svc, nets))
+        elif nets is not None:
             nets = list(nets) if isinstance(nets, (list, dict)) else [nets]
             if "apps_net" not in nets and nets != ["gated_net"] or set(nets) - set(APP_NETWORKS):
                 v.append("standard network-not-apps-net: services.%s networks %r; omit networks: "
