@@ -5,6 +5,7 @@ row: null
 gates:
   - tests/anatomy/test_forward_auth_does_not_stack.py
   - tests/anatomy/test_sso_doctrine.py
+  - tests/anatomy/test_sso_provider_type_is_one_spelling.py
 ---
 # SSO — one mode per service
 
