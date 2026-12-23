@@ -265,8 +265,31 @@ def validate(record: Dict[str, Any], app_name: Optional[str] = None) -> None:
     else:
         violations.extend(standards_violations(record))
 
+    violations.extend(access_violations(record))
+
     if violations:
         raise AppParseError(name, violations)
+
+
+def access_violations(record: Dict[str, Any]) -> List[str]:
+    """An authentik block binds one tier, 1-4, no default: authentik.tier or
+    nginx.rbac_tier, and both spellings, when present, say the same. An app with
+    no block binds nothing; its nginx.rbac_tier is a directory label only."""
+    ak = record.get("authentik")
+    if not isinstance(ak, dict):
+        return []
+    out: List[str] = []
+    nginx = record.get("nginx") if isinstance(record.get("nginx"), dict) else {}
+    declared = {"authentik.tier": ak.get("tier"), "nginx.rbac_tier": nginx.get("rbac_tier")}
+    declared = {k: v for k, v in declared.items() if v is not None}
+    for k, v in declared.items():
+        if not (isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 4):
+            out.append("%s %r is not a tier 1-4" % (k, v))
+    if len(set(map(repr, declared.values()))) > 1:
+        out.append("authentik.tier and nginx.rbac_tier disagree: %s" % declared)
+    if not declared:
+        out.append("an authentik block needs a tier 1-4 (authentik.tier); there is no default")
+    return out
 
 
 # ---------------------------------------------------------------------------

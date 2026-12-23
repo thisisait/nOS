@@ -261,13 +261,16 @@ def _outpost_labels(router, fqdn, entrypoint):
 
 
 def _rbac_tier(record):
-    """Authentik RBAC tier (1-4) for the app. Drives the runtime extension
-    of `authentik_app_tiers` in roles/pazny.apps_runner/tasks/post.yml.
+    """The app's RBAC tier (1-4) for the directory.
 
-    Manifests declare it via nginx.rbac_tier; defaults to 3 (end_users)
-    matching the convention in roles/pazny.authentik (services without
-    an explicit entry default to tier 3).
+    With an authentik block: the tier the blueprint binds, in the loader's order
+    (authentik.tier, then nginx.rbac_tier); the parser refused a missing or
+    out-of-range one, so nothing defaults or clamps. Without a block nothing is
+    bound and the value is a directory label: nginx.rbac_tier, else 3, clamped.
     """
+    ak = record.get("authentik")
+    if isinstance(ak, dict):
+        return ak["tier"] if ak.get("tier") is not None else record["nginx"]["rbac_tier"]
     raw = ((record.get("nginx") or {}).get("rbac_tier"))
     try:
         tier = int(raw) if raw is not None else 3

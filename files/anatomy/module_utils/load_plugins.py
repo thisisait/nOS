@@ -251,6 +251,32 @@ _PROXY_AUTH_MODES = frozenset({"forward_auth", "header_oidc", "proxy", "proxy_au
 _OAUTH2_IDENTITY_KEYS = ("client_id", "client_secret", "redirect_uris")
 
 
+def _valid_tier(tier) -> bool:
+    return isinstance(tier, int) and not isinstance(tier, bool) and 1 <= tier <= 4
+
+
+def refuse_tierless(plugins: list["Plugin"], app_manifests: list[dict],
+                    oidc_apps: list | None = None) -> None:
+    """One tier rule: every authentik: block binds tier 1-4, or the run stops here.
+    Was three silent defaults (aggregator 2, blueprint 3, render 3 clamped)."""
+    bad = []
+    for p in plugins:
+        a = p.manifest.get("authentik")
+        if isinstance(a, dict) and not _valid_tier(a.get("tier")):
+            bad.append(f"{p.path / 'plugin.yml'}: authentik.tier {a.get('tier')!r}")
+    for app in app_manifests:
+        a, name = app.get("authentik"), (app.get("meta") or {}).get("name")
+        if isinstance(a, dict):
+            tier = a["tier"] if a.get("tier") is not None else (app.get("nginx") or {}).get("rbac_tier")
+            if not _valid_tier(tier):
+                bad.append(f"app manifest {name}.yml: authentik.tier / nginx.rbac_tier {tier!r}")
+    for c in oidc_apps or []:
+        if isinstance(c, dict) and not _valid_tier(c.get("tier")):
+            bad.append(f"authentik_oidc_apps[{c.get('slug')}]: tier {c.get('tier')!r}")
+    if bad:
+        raise ValidationError("an authentik block needs a tier 1-4 (no default): " + "; ".join(bad))
+
+
 def _suppress_oauth2_identity_for_proxy(block: dict, block_path: str) -> dict:
     if block_path != "authentik":
         return block
@@ -315,6 +341,7 @@ def run_aggregators(plugins: list[Plugin],
     agent_profiles = agent_profiles or []
     app_manifests = app_manifests or []
     tvars = template_vars or {}
+    refuse_tierless(plugins, app_manifests, tvars.get("authentik_oidc_apps"))
     for source in plugins:
         for spec in source.aggregates:
             from_kind = spec.get("from")
@@ -395,8 +422,8 @@ def run_aggregators(plugins: list[Plugin],
                 # 2026-05-17: aggregator now reads `tier` from
                 # `authentik.tier` first (forward-compat), then falls back
                 # to `nginx.rbac_tier` (where every existing apps/*.yml
-                # actually stores it today — see apps/twofauth.yml),
-                # then defaults to 2. This retires the
+                # actually stores it today — see apps/twofauth.yml);
+                # neither is refused by refuse_tierless(). This retires the
                 # need for `apps_runner/tasks/post.yml` to do its own
                 # `authentik_app_tiers` set_fact extension — the value
                 # lands inside the harvested block where 20-rbac-policies
@@ -416,13 +443,10 @@ def run_aggregators(plugins: list[Plugin],
                         block.setdefault("slug", meta.get("name"))
                         block.setdefault("plugin_name",
                                          f"app:{meta.get('name')}")
-                        # Tier resolution order: authentik.tier → nginx.rbac_tier
-                        # → 2 (most permissive default for Tier-2 community
-                        # apps). Each step is a `setdefault`, so an explicit
-                        # authentik.tier in the manifest is sticky.
-                        if "tier" not in block:
-                            tier = nginx.get("rbac_tier")
-                            block["tier"] = tier if tier is not None else 2
+                        # Tier: authentik.tier, else nginx.rbac_tier; no default
+                        # (refuse_tierless already stopped a block with neither).
+                        if block.get("tier") is None:
+                            block["tier"] = nginx.get("rbac_tier")
                         _suppress_oauth2_identity_for_proxy(block, block_path)
                         harvested.append(block)
             # Multiple aggregates specs that share the same output_var

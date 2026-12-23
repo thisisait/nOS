@@ -72,7 +72,7 @@ entries:
    back to the stock flow (Authentik state:present is a partial update — an OMITTED
    authentication_flow would strand the provider on the MFA flow). Non-Tier-1
    providers omit the key (null = brand default), byte-identical to today's render. #}
-{%- set _tier = c.tier | default(authentik_app_tiers[c.slug] | default(3)) -%}
+{%- set _tier = c.tier | mandatory('authentik client ' ~ c.slug ~ ': no tier') -%}
 {%- if (enforce_mfa | default(false) | bool) and (_tier | int == 1) -%}
 {%-   set _auth_flow = 'nos-tier1-mfa-flow' -%}
 {%- elif (_tier | int == 1) -%}

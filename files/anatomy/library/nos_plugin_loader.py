@@ -161,11 +161,15 @@ def main() -> None:
     # Jinja in harvested blocks AND skip peers whose feature_flag is
     # disabled — the authentik-base aggregator relies on this to mirror
     # the legacy authentik_oidc_apps `enabled: install_X` filtering.
-    load_plugins.run_aggregators(
-        plugins,
-        agent_profiles=agent_profiles,
-        app_manifests=app_manifests,
-        template_vars=module.params.get("template_vars") or {})
+    try:
+        load_plugins.run_aggregators(
+            plugins,
+            agent_profiles=agent_profiles,
+            app_manifests=app_manifests,
+            template_vars=module.params.get("template_vars") or {})
+    except load_plugins.ValidationError as e:
+        module.fail_json(msg=f"validation: {e}")
+        return
     if module.check_mode:
         module.exit_json(
             changed=False,
