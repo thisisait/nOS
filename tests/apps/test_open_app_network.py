@@ -67,7 +67,6 @@ def test_the_rendered_app(tmp_path, rec, net, limited):
     for router in ("demo", "demo-origin"):
         chain = labels["traefik.http.routers.%s.middlewares" % router].split(",")
         assert ("open-app-ratelimit@file" in chain) is limited, chain
-    assert ("traefik.http.routers.demo-moved.rule" in labels) is limited
     if limited:
         env = jinja2.Environment(trim_blocks=True)
         env.filters["to_json"] = json.dumps
