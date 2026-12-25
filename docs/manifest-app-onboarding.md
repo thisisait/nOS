@@ -135,6 +135,7 @@ Each refusal is named `standard <rule>:` and says how to fix it
 | `floating-image-tag` | no tag, `latest`, `alpine`, `3`, `15-alpine`; a `x.y` version, a date tag or `@sha256:` passes |
 | `network-not-apps-net` | declared `networks:` without `apps_net` (omit it and the runner attaches apps_net + Traefik's net; `[gated_net]` alone is SEC-02) |
 | `open-net-needs-auth-none` / `open-net-not-alone` | `open_net` on an app behind sign-on, or beside any other network in any service |
+| `password-not-a-switch` / `password-needs-open-net` | `nginx.password` that is not true/false, or on an app outside `open_net` |
 | `open-net-no-host-path` | `ports:` or `extra_hosts:` on an `open_net` app |
 | `no-resource-limits` | a service without `mem_limit` and `cpus` (or `deploy.resources.limits`) |
 | `privileged` / `cap-add` / `host-namespace` | privileged, `cap_add` beyond Docker's defaults after `cap_drop: [ALL]`, `network_mode`/`pid`/`ipc: host` |
@@ -281,6 +282,11 @@ compose:
 nginx:
   auth: "none"
 ```
+
+`nginx.password: true` puts one shared password in front of it. Traefik asks for it (the browser's own dialog) on
+every path; the name is the address label (`game`). nOS mints the password into `credentials.yml` →
+`app_secrets.<app>.PASSWORD_VISITORS`; write your own there (8 or more characters, no diacritics) and run
+`nos --tags apps`. It slows strangers down, it identifies nobody: never use it for private data.
 
 ## A small site for people who are not estate users: the kin gate
 

@@ -323,21 +323,25 @@ def derive_from_apps(vars_dict: dict) -> list[dict]:
 
     members = pathlib.Path.home() / ".nos" / "microbiome" / "apps"
 
-    def host(name: str) -> str:
+    def manifest(name: str) -> dict:
         # An open_net app has no apps segment; only its manifest says so.
         path = next((p for p in (REPO / "apps" / f"{name}.yml", members / f"{name}.yml") if p.is_file()), None)
-        rec = yaml.safe_load(path.read_text(encoding="utf-8")) if path else {}
-        label, sub = app_address(rec or {}, name, vars_dict.get("_apps_subdomain_normalized") or "")
+        return (yaml.safe_load(path.read_text(encoding="utf-8")) if path else {}) or {}
+
+    def host(name: str, rec: dict) -> str:
+        label, sub = app_address(rec, name, vars_dict.get("_apps_subdomain_normalized") or "")
         return ".".join(s for s in (label, vars_dict.get("_host_alias_normalized"), sub,
                                     vars_dict.get("tenant_domain")) if s)
 
     return [{
         "id": f"app_{name}",
-        "url": f"https://{host(name)}/",
-        "expect": [200, 301, 302, 308, 401, 502],
+        "url": f"https://{host(name, rec)}/",
+        # behind the visitor password a 200 means the password is not asked for
+        "expect": [401, 502] if (rec.get("nginx") or {}).get("password") else [200, 301, 302, 308, 401, 502],
         "tier": 2,
         "note": "Tier-2 app onboarded via apps_runner",
-    } for name in installed_apps(vars_dict) + list(vars_dict.get("apps_members") or [])]
+    } for name in installed_apps(vars_dict) + list(vars_dict.get("apps_members") or [])
+        for rec in [manifest(name)]]
 
 
 def merge_catalog(manifest_entries: list[dict], extra_entries: list[dict],

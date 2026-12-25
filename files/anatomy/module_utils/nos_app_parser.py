@@ -430,6 +430,13 @@ def standards_violations(record: Dict[str, Any]) -> List[str]:
     if on_open and label is not None and not _is_valid_app_name(label):
         v.append("standard subdomain-not-a-label: nginx.subdomain %r; one lowercase label, "
                  "e.g. \"game\"" % (label,))
+    gate = nginx.get("password")
+    if gate is not None and not isinstance(gate, bool):
+        v.append("standard password-not-a-switch: nginx.password is true or false; the password itself lives in "
+                 "credentials.yml, app_secrets.<app>.PASSWORD_VISITORS")
+    elif gate and not on_open:
+        v.append("standard password-needs-open-net: nginx.password guards an open_net app; "
+                 "any other app has nginx.auth")
     for svc, d in services.items():
         d = d if isinstance(d, dict) else {}
         image = d.get("image")

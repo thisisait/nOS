@@ -78,6 +78,12 @@ http:
         average: 500
         burst: 5000
 
+    # nginx.password apps: a shared cache (Cloudflare) must not hand a file to a visitor without the password.
+    private-cache:
+      headers:
+        customResponseHeaders:
+          Cache-Control: "private, no-cache"
+
     # ── SEC-6 (2026-05-23): Wing edge-trust signature ─────────────────────
     # Wing's BasePresenter::startup() rejects requests that DON'T carry
     # X-Wing-Edge-Token matching its WING_EDGE_TOKEN env. Without this

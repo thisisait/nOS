@@ -109,6 +109,8 @@ DOCUMENTATION = r"""
         default: false
 """
 
+import base64
+import hashlib
 import os
 import sys
 
@@ -205,8 +207,8 @@ def _auth_mode(record):
 
 
 def _traefik_labels(app_name, fqdn, port, auth_mode, traefik_network,
-                    origin_pull=False, edge_token=""):
-    """Standard Traefik Docker-provider labels for a Tier-2 app."""
+                    origin_pull=False, edge_token="", visitor=None):
+    """Standard Traefik Docker-provider labels for a Tier-2 app. visitor = (name, password) or None."""
     name_safe = app_name.replace("_", "-")
     labels = [
         "traefik.enable=true",
@@ -232,6 +234,14 @@ def _traefik_labels(app_name, fqdn, port, auth_mode, traefik_network,
     else:
         # open_net = open to anyone (parser: auth none only), so the edge bounds its requests.
         limit = "open-app-ratelimit@file," if traefik_network == "open_net" else ""
+        if visitor:
+            # After the limit, so guesses are counted. {SHA}: checked on every file of a page, where
+            # bcrypt would cost ~50 ms each; whoever reads the label reads credentials.yml too.
+            digest = base64.b64encode(hashlib.sha1(visitor[1].encode()).digest()).decode()
+            mw = "traefik.http.middlewares.{}-visitors.basicauth.".format(name_safe)
+            labels += [mw + "users={}:{{SHA}}{}".format(visitor[0], digest),
+                       mw + "realm=" + name_safe, mw + "removeheader=true"]
+            limit += "{}-visitors@docker,private-cache@file,".format(name_safe)
         labels.append(
             "traefik.http.routers.{}.middlewares={}security-headers@file,compress@file"
             .format(name_safe, limit)
@@ -387,7 +397,7 @@ def _kuma_monitor(app_name, record, fqdn, auth_mode):
     }
 
 
-def _smoke_entry(app_name, fqdn):
+def _smoke_entry(app_name, fqdn, password=False):
     """Auto-extending entry for state/smoke-catalog.yml. The runner appends
     these so every onboarded Tier-2 app gets a smoke probe automatically.
 
@@ -402,7 +412,8 @@ def _smoke_entry(app_name, fqdn):
     return {
         "id": "app_" + app_name,
         "url": "https://{}/".format(fqdn),
-        "expect": [200, 301, 302, 308, 401, 502],
+        # behind the visitor password a 200 means the password is not asked for
+        "expect": [401, 502] if password else [200, 301, 302, 308, 401, 502],
         "tier": 2,
         "note": "Tier-2 app onboarded via apps_runner",
     }
@@ -537,6 +548,17 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
         secret_seed=dict(seed_for_app, **generated_secrets))
     generated_secrets.update(edge_secret)
 
+    visitor = None
+    if (record.get("nginx") or {}).get("password"):
+        pw, pw_secret = resolve_tokens(
+            "$SERVICE_PASSWORD_VISITORS", app_name=name, tenant_domain=tenant_domain,
+            secret_seed=dict(seed_for_app, **generated_secrets))
+        generated_secrets.update(pw_secret)
+        if len(pw) < 8 or not (pw.isascii() and pw.isprintable()):
+            return None, {}, ["[{}] app_secrets.{}.PASSWORD_VISITORS needs 8 or more characters, "
+                              "without diacritics".format(name, name)]
+        visitor = (label, pw)
+
     # Authentik entry (if applicable) + RBAC tier for the runtime
     # extension of authentik_app_tiers in apps_runner post.yml.
     authentik = _authentik_entry(name, record, fqdn, auth_mode, generated_secrets)
@@ -554,12 +576,12 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
         "traefik_labels": _traefik_labels(
             name, fqdn, port, auth_mode,
             _app_traefik_network(record, traefik_network, name),
-            origin_pull=origin_pull, edge_token=edge_token),
+            origin_pull=origin_pull, edge_token=edge_token, visitor=visitor),
         "registry_entry": _registry_entry(name, record, fqdn),
         "wing_system": _wing_system(name, record, fqdn, auth_mode, rbac_tier),
         "authentik_entry": authentik,
         "kuma_monitor": _kuma_monitor(name, record, fqdn, auth_mode),
-        "smoke_entry": _smoke_entry(name, fqdn),
+        "smoke_entry": _smoke_entry(name, fqdn, bool(visitor)),
         "gdpr": record.get("gdpr") or {},
         "secrets_used": secrets_used,
     }

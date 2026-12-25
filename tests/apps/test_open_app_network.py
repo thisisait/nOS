@@ -92,6 +92,36 @@ def test_an_open_app_may_name_its_address(tmp_path):
     assert _rules(rec) == {"subdomain-not-a-label"}
 
 
+def test_a_shared_password_guards_an_open_app(tmp_path):
+    rec = _open()
+    rec["nginx"].update(subdomain="game", password=True)
+    _write_app(tmp_path, "demo", rec)
+
+    def render(seed):
+        return _load_render_module()._process_one(
+            str(tmp_path / "demo.yml"), tenant_domain="dev.local", apps_subdomain="apps",
+            secret_seed=seed, extra_eu_registries=[], strict=True, traefik_network="shared_net", origin_pull=True)
+
+    app, secrets, _ = render({})
+    minted = secrets["demo"]["PASSWORD_VISITORS"]
+    assert len(minted) >= 16 and minted not in json.dumps(app["traefik_labels"])
+    app, secrets, _ = render({"demo": {"PASSWORD_VISITORS": "password"}})
+    assert secrets["demo"]["PASSWORD_VISITORS"] == "password"  # persisted, never re-minted
+    labels = dict(x.split("=", 1) for x in app["traefik_labels"])
+    assert labels["traefik.http.middlewares.demo-visitors.basicauth.users"] == "game:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g="
+    for router in ("demo", "demo-origin"):  # every door, the limit first
+        assert labels["traefik.http.routers.%s.middlewares" % router].startswith(
+            "open-app-ratelimit@file,demo-visitors@docker,private-cache@file,")
+    assert 200 not in app["smoke_entry"]["expect"]
+    app, _, violations = render({"demo": {"PASSWORD_VISITORS": "krátké heslo"}})
+    assert app is None and "krátké" not in str(violations)
+    rec["nginx"]["password"] = "hunter22"
+    assert _rules(rec) == {"password-not-a-switch"}
+    closed = copy.deepcopy(GOOD)
+    closed["nginx"] = {"auth": "none", "password": True}
+    assert _rules(closed) == {"password-needs-open-net"}
+
+
 def test_open_net_is_created_internal_and_checked():
     tasks = yaml.safe_load((REPO / "tasks/stacks/shared-network.yml").read_text())
     create, read, refuse = [t for t in tasks if "open_net" in t["name"]]
@@ -101,5 +131,6 @@ def test_open_net_is_created_internal_and_checked():
     traefik = yaml.safe_load((REPO / "roles/pazny.traefik/defaults/main.yml").read_text())
     assert "open_net" in traefik["traefik_networks"]
     assert "\n  open_net:\n    external: true" in (REPO / "templates/stacks/infra/docker-compose.yml.j2").read_text()
-    assert "\n    open-app-ratelimit:\n      rateLimit:" in (
-        REPO / "roles/pazny.traefik/templates/dynamic/middlewares.yml.j2").read_text()
+    middlewares = (REPO / "roles/pazny.traefik/templates/dynamic/middlewares.yml.j2").read_text()
+    assert "\n    open-app-ratelimit:\n      rateLimit:" in middlewares
+    assert "\n    private-cache:\n      headers:" in middlewares
