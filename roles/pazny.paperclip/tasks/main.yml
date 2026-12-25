@@ -20,6 +20,15 @@
     state: directory
     mode: '0755'
 
+# The image chowns its home at start, and on Docker Desktop the owner is an xattr, which a
+# read-only file refuses: six 0444 git packs kept it restarting after the 2026-12-25 restart.
+- name: "[pazny.paperclip] Make its read-only files writable by their owner"
+  ansible.builtin.command:
+    argv: [find, "{{ paperclip_data_dir }}", -type, f, "!", -perm, -u+w, -print, -exec, chmod, u+w, "{}", +]
+  register: _pc_readonly
+  changed_when: _pc_readonly.stdout | length > 0
+  when: ansible_facts['os_family'] == 'Darwin'
+
 - name: "[pazny.paperclip] Ensure the agents' workspace root exists"
   ansible.builtin.file:
     path: "{{ paperclip_workspaces_dir }}"
