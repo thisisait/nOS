@@ -253,6 +253,24 @@ def _traefik_labels(app_name, fqdn, port, auth_mode, traefik_network,
     return labels
 
 
+def _moved_labels(app_name, old_fqdn, fqdn, origin_pull=False):
+    """<name>.<apps_subdomain>.<domain> answers with a redirect to an open app's real address."""
+    n = app_name.replace("_", "-") + "-moved"
+    labels = [
+        "traefik.http.middlewares.{}.redirectregex.regex=^https?://[^/]+/(.*)$$".format(n),
+        "traefik.http.middlewares.{}.redirectregex.replacement=https://{}/$${{1}}".format(n, fqdn),
+    ]
+    doors = [(n, "websecure", "tls=true")]
+    if origin_pull:
+        doors.append((n + "-origin", "websecure-origin", "tls.options=origin-pull@file"))
+    for router, entrypoint, tls in doors:
+        r = "traefik.http.routers." + router
+        labels += ["{}.rule=Host(`{}`)".format(r, old_fqdn), "{}.entrypoints={}".format(r, entrypoint),
+                   "{}.{}".format(r, tls), "{}.service={}".format(r, app_name.replace("_", "-")),
+                   "{}.middlewares=open-app-ratelimit@file,{}@docker".format(r, n)]
+    return labels
+
+
 def _outpost_labels(router, fqdn, entrypoint):
     r = "traefik.http.routers." + router
     return [
@@ -513,6 +531,7 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
     if not seed_for_app.get("EDGE_TOKEN"):  # empty: Traefik would delete the header
         seed_for_app.pop("EDGE_TOKEN", None)
 
+    default_fqdn = _fqdn_for(name, tenant_domain, host_alias=host_alias, subdomain=apps_subdomain)
     apps_subdomain = app_subdomain(record, apps_subdomain)
     fqdn = _fqdn_for(name, tenant_domain, host_alias=host_alias,
                      subdomain=apps_subdomain)
@@ -553,7 +572,8 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
         "traefik_labels": _traefik_labels(
             name, fqdn, port, auth_mode,
             _app_traefik_network(record, traefik_network, name),
-            origin_pull=origin_pull, edge_token=edge_token),
+            origin_pull=origin_pull, edge_token=edge_token)
+        + ([] if fqdn == default_fqdn else _moved_labels(name, default_fqdn, fqdn, origin_pull)),
         "registry_entry": _registry_entry(name, record, fqdn),
         "wing_system": _wing_system(name, record, fqdn, auth_mode, rbac_tier),
         "authentik_entry": authentik,

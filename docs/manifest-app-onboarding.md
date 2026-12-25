@@ -266,7 +266,7 @@ A static app with no sign-on declares `nginx.auth: "none"` and `networks: [open_
 the root page (apex or landing) and other `open_net` apps, not the internet, and on Docker Desktop not the Mac's own services. On Linux the network's
 gateway address is the host itself, so a host service listening on `0.0.0.0` stays reachable (a loopback one does not).
 Its address is `<name>.<tenant_domain>`, without the `apps` segment: Cloudflare proxies `*.<tenant_domain>`, hides the
-host's address and can limit each visitor there. A name a core service already uses is refused at the converge.
+host's address and can limit each visitor there; `<name>.<apps_subdomain>.<tenant_domain>` redirects to it. A name a core service already uses is refused at the converge.
 Traefik gives each such app 500 requests/s, burst 5000 (on Docker Desktop shared by all its visitors), then answers 429.
 
 ```yaml
