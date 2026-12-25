@@ -63,6 +63,7 @@ def test_the_rendered_app(tmp_path, rec, net, limited):
     assert not violations
     labels = dict(x.split("=", 1) for x in app["traefik_labels"])
     assert labels["traefik.docker.network"] == net
+    assert app["fqdn"] == ("demo.dev.local" if limited else "demo.apps.dev.local")
     for router in ("demo", "demo-origin"):
         chain = labels["traefik.http.routers.%s.middlewares" % router].split(",")
         assert ("open-app-ratelimit@file" in chain) is limited, chain

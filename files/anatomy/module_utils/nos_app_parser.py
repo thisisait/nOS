@@ -322,6 +322,20 @@ APP_NETWORKS = ("apps_net", "shared_net", "gated_net")
 # nginx.auth none app, as exactly this list. A mapping could claim an alias there.
 OPEN_NETWORK = "open_net"
 
+
+
+def app_subdomain(record: Dict[str, Any], apps_subdomain: str) -> str:
+    """The segment between the app's name and the tenant domain.
+
+    An open_net app sits right under the domain, <name>.<tenant_domain>: Cloudflare proxies that
+    level (`*.<domain>`, one certificate level) and can limit each visitor; `*.apps.<domain>` is
+    DNS-only, so it named the host's own address (measured 2026-12-25).
+    """
+    services = ((record.get("compose") or {}).get("services") or {}).values()
+    on_open = any(OPEN_NETWORK in _strings(d.get("networks")) for d in services if isinstance(d, dict))
+    return "" if on_open else apps_subdomain
+
+
 _PLATFORM_SECRET_RE = re.compile(
     r"^(KEAP_|WING_|BONE_|PULSE_|CORTEX_|INFISICAL_|AUTHENTIK_|NOS_|GLOBAL_PASSWORD)"
     r"|_API_TOKEN$|_EDGE_TOKEN$", re.IGNORECASE)

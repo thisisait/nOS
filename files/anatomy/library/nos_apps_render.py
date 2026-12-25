@@ -123,6 +123,7 @@ try:
         gate_sso_required,
         gate_eu_residency,
         resolve_tokens,
+        app_subdomain,
         AppParseError,
     )
 except Exception:  # pragma: no cover — pytest fallback path
@@ -134,6 +135,7 @@ except Exception:  # pragma: no cover — pytest fallback path
         gate_sso_required,
         gate_eu_residency,
         resolve_tokens,
+        app_subdomain,
         AppParseError,
     )
 
@@ -511,6 +513,7 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
     if not seed_for_app.get("EDGE_TOKEN"):  # empty: Traefik would delete the header
         seed_for_app.pop("EDGE_TOKEN", None)
 
+    apps_subdomain = app_subdomain(record, apps_subdomain)
     fqdn = _fqdn_for(name, tenant_domain, host_alias=host_alias,
                      subdomain=apps_subdomain)
     port = _primary_port(record)

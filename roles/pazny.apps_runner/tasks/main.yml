@@ -148,6 +148,20 @@
             - (_apps_render.gate_violations | default([])) | length > 0
             - not (apps_force | default(false) | bool)
 
+        # An open_net app is <name>.<tenant_domain>, beside the core services: two routers on one
+        # host would let the public app answer for, say, the sign-on page.
+        - name: "[pazny.apps_runner] Refuse an app on a core service's hostname"
+          vars:
+            _core_hosts: >-
+              {% for s in (lookup('file', role_path ~ '/../../state/manifest.yml') | from_yaml).services if s.domain_var is defined -%}
+              {{ lookup('vars', s.domain_var, default='') }},
+              {%- endfor %}
+            _taken: "{{ _apps_render.apps | default([]) | map(attribute='fqdn') | intersect(_core_hosts.split(',') | map('trim') | list) }}"
+          ansible.builtin.assert:
+            that: _taken | length == 0
+            fail_msg: "{{ _taken | join(', ') }} already belongs to a core service; rename the app."
+            quiet: true
+
         # ── Persist newly-generated secrets back to credentials.yml ──────────
         # The previous implementation (Jinja for-loop emitting `{{ app }}:`
         # then `{{ k }}: "{{ v }}"` lines via blockinfile) produced asymmetric
