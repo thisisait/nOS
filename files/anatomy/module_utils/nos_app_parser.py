@@ -324,16 +324,18 @@ OPEN_NETWORK = "open_net"
 
 
 
-def app_subdomain(record: Dict[str, Any], apps_subdomain: str) -> str:
-    """The segment between the app's name and the tenant domain.
+def app_address(record: Dict[str, Any], name: str, apps_subdomain: str) -> Tuple[str, str]:
+    """(first label, segment before the tenant domain) of the app's hostname.
 
-    An open_net app sits right under the domain, <name>.<tenant_domain>: Cloudflare proxies that
+    An open_net app sits right under the domain, <nginx.subdomain or name>.<tenant_domain>: Cloudflare proxies that
     level (`*.<domain>`, one certificate level) and can limit each visitor; `*.apps.<domain>` is
     DNS-only, so it named the host's own address (measured 2026-12-25).
     """
     services = ((record.get("compose") or {}).get("services") or {}).values()
     on_open = any(OPEN_NETWORK in _strings(d.get("networks")) for d in services if isinstance(d, dict))
-    return "" if on_open else apps_subdomain
+    if not on_open:
+        return name, apps_subdomain
+    return str((record.get("nginx") or {}).get("subdomain") or name), ""
 
 
 _PLATFORM_SECRET_RE = re.compile(
@@ -424,6 +426,10 @@ def standards_violations(record: Dict[str, Any]) -> List[str]:
     if on_open and str(nginx.get("auth") or "proxy").lower() != "none":
         v.append("standard open-net-needs-auth-none: open_net is for an app open to anyone; "
                  "set nginx.auth: \"none\", or drop networks: to keep sign-on")
+    label = nginx.get("subdomain")
+    if on_open and label is not None and not _is_valid_app_name(label):
+        v.append("standard subdomain-not-a-label: nginx.subdomain %r; one lowercase label, "
+                 "e.g. \"game\"" % (label,))
     for svc, d in services.items():
         d = d if isinstance(d, dict) else {}
         image = d.get("image")

@@ -319,7 +319,7 @@ def derive_from_manifest(manifest: dict, vars_dict: dict, defaults: dict,
 def derive_from_apps(vars_dict: dict) -> list[dict]:
     """One probe per installed manifest app, at nos_apps_render._fqdn_for's name."""
     sys.path.insert(0, str(REPO / "files" / "anatomy"))
-    from module_utils.nos_app_parser import app_subdomain  # noqa: PLC0415
+    from module_utils.nos_app_parser import app_address  # noqa: PLC0415
 
     members = pathlib.Path.home() / ".nos" / "microbiome" / "apps"
 
@@ -327,8 +327,8 @@ def derive_from_apps(vars_dict: dict) -> list[dict]:
         # An open_net app has no apps segment; only its manifest says so.
         path = next((p for p in (REPO / "apps" / f"{name}.yml", members / f"{name}.yml") if p.is_file()), None)
         rec = yaml.safe_load(path.read_text(encoding="utf-8")) if path else {}
-        sub = app_subdomain(rec or {}, vars_dict.get("_apps_subdomain_normalized") or "")
-        return ".".join(s for s in (name, vars_dict.get("_host_alias_normalized"), sub,
+        label, sub = app_address(rec or {}, name, vars_dict.get("_apps_subdomain_normalized") or "")
+        return ".".join(s for s in (label, vars_dict.get("_host_alias_normalized"), sub,
                                     vars_dict.get("tenant_domain")) if s)
 
     return [{

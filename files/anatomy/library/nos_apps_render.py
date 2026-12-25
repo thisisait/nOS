@@ -123,7 +123,7 @@ try:
         gate_sso_required,
         gate_eu_residency,
         resolve_tokens,
-        app_subdomain,
+        app_address,
         AppParseError,
     )
 except Exception:  # pragma: no cover — pytest fallback path
@@ -135,7 +135,7 @@ except Exception:  # pragma: no cover — pytest fallback path
         gate_sso_required,
         gate_eu_residency,
         resolve_tokens,
-        app_subdomain,
+        app_address,
         AppParseError,
     )
 
@@ -513,8 +513,8 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
     if not seed_for_app.get("EDGE_TOKEN"):  # empty: Traefik would delete the header
         seed_for_app.pop("EDGE_TOKEN", None)
 
-    apps_subdomain = app_subdomain(record, apps_subdomain)
-    fqdn = _fqdn_for(name, tenant_domain, host_alias=host_alias,
+    label, apps_subdomain = app_address(record, name, apps_subdomain)
+    fqdn = _fqdn_for(label, tenant_domain, host_alias=host_alias,
                      subdomain=apps_subdomain)
     port = _primary_port(record)
     auth_mode = _auth_mode(record)
@@ -523,7 +523,8 @@ def _process_one(path, tenant_domain, apps_subdomain, secret_seed,
     # $SERVICE_FQDN_* in env strings matches the Traefik-routed hostname.
     try:
         compose_resolved, generated_secrets, secrets_used = _resolve_compose_block(
-            name, record, tenant_domain, seed_for_app,
+            name, record, tenant_domain,
+            dict(seed_for_app, **{"FQDN_" + name.upper().replace("-", "_"): fqdn}),
             host_alias=host_alias,
             apps_subdomain=apps_subdomain,
         )

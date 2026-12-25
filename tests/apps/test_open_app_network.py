@@ -77,6 +77,21 @@ def test_the_rendered_app(tmp_path, rec, net, limited):
         assert out["networks"]["open_net"] == {"external": True}
 
 
+def test_an_open_app_may_name_its_address(tmp_path):
+    rec = _open()
+    rec["nginx"]["subdomain"] = "game"
+    rec["compose"]["services"]["demo"]["environment"] = ["U=https://$SERVICE_FQDN_DEMO/"]
+    _write_app(tmp_path, "demo", rec)
+    app, _, _ = _load_render_module()._process_one(
+        str(tmp_path / "demo.yml"), tenant_domain="dev.local", apps_subdomain="apps",
+        secret_seed={}, extra_eu_registries=[], strict=True, traefik_network="shared_net")
+    assert app["fqdn"] == "game.dev.local"
+    assert app["compose"]["services"]["demo"]["environment"] == ["U=https://game.dev.local/"]
+    assert "traefik.http.routers.demo.rule=Host(`game.dev.local`)" in app["traefik_labels"]
+    rec["nginx"]["subdomain"] = "game`) || Host(`auth"
+    assert _rules(rec) == {"subdomain-not-a-label"}
+
+
 def test_open_net_is_created_internal_and_checked():
     tasks = yaml.safe_load((REPO / "tasks/stacks/shared-network.yml").read_text())
     create, read, refuse = [t for t in tasks if "open_net" in t["name"]]
