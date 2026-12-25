@@ -118,6 +118,18 @@
   register: _docker_desktop_app
   check_mode: false
 
+# `open -a Docker` does nothing for an app that runs but whose engine died (2026-12-25: its
+# backend held 50 GB and the estate was down 11 h), so the wait below ends in a refusal then.
+- name: "[Docker] Is Docker Desktop's backend already running"
+  ansible.builtin.command: pgrep -f /Applications/Docker.app/Contents/MacOS/com.docker.backend
+  register: _docker_backend
+  when:
+    - docker_info.rc != 0
+    - _docker_desktop_app.stat.exists | default(false)
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: "[Docker] Start Docker Desktop if not running"
   ansible.builtin.command: open -a Docker
   when:
@@ -141,6 +153,17 @@
   changed_when: false
   failed_when: false
   check_mode: false
+
+- name: "[Docker] Docker Desktop runs but its engine is dead — fail with the command"
+  ansible.builtin.fail:
+    msg: |-
+      Docker Desktop is running, but its engine did not answer for 90 s.
+      Restart it, then run the converge again:
+        osascript -e 'quit app "Docker"'; sleep 60; pkill -9 -f /Applications/Docker.app; open -a Docker
+  when:
+    - docker_info.rc != 0
+    - (_docker_backend.rc | default(1)) == 0
+    - (docker_wait.rc | default(0)) != 0
 
 - name: "[Docker] Docker daemon not responding"
   ansible.builtin.debug:
