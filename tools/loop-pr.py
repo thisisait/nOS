@@ -80,6 +80,7 @@ not guess at.
 from __future__ import annotations
 
 import argparse
+import base64
 import importlib.util
 import json
 import os
@@ -473,6 +474,16 @@ def _edit_lines(diff_text: str) -> list[str]:
     ]
 
 
+def _forge_env(forge: dict) -> dict:
+    """What git's environment needs to log in to the forge: in the URL, `ps` showed the token (2026-12-27).
+    No credential helper: osxkeychain waits on a macOS dialog nobody sees when a job runs this."""
+    login = base64.b64encode(f"oauth2:{forge['token']}".encode()).decode()
+    return {"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "credential.helper", "GIT_CONFIG_VALUE_0": "",
+            "GIT_CONFIG_KEY_1": f"http.https://{forge['domain']}/.extraheader",
+            "GIT_CONFIG_VALUE_1": f"Authorization: Basic {login}"}
+
+
 def _owns_remote_tip(tree: pathlib.Path, url: str, remote_sha: str,
                      proposal_uuid: str, judged_diff: str) -> tuple[bool, str]:
     """Is the branch tip on the forge a commit THIS driver made for THIS
@@ -730,8 +741,8 @@ def land(row: dict, *, base: str, gate_set: str, rejudge: bool,
         # borrowed branch name survives every unattended run.
         refreshed = False
         for forge in forges:
-            url = (f"https://oauth2:{forge['token']}@{forge['domain']}"
-                   f"/{forge['owner']}/{forge['repo']}.git")
+            url = f"https://{forge['domain']}/{forge['owner']}/{forge['repo']}.git"
+            os.environ.update(_forge_env(forge))  # the fetch and the push below inherit it
             tip, tip_err = _remote_tip(forge, branch)
             if tip_err:
                 log(f"  {wid}: {tip_err} — refusing to push blind")

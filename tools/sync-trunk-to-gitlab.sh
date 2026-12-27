@@ -86,7 +86,13 @@ NAME="$(yaml_lookup gitlab_nos_repo_name config.yml default.config.yml roles/paz
 if [ -z "$TOKEN" ] || [ -z "$DOMAIN" ]; then
   echo "[sync] no GITLAB_TOKEN (env or gitlab_api_token in the store) or gitlab_domain — is the forge provisioned? (gitlab_agent_forge=true)"; exit 2
 fi
-GITLAB_URL="https://oauth2:${TOKEN}@${DOMAIN}/${OWNER}/${NAME}.git"
+GITLAB_URL="https://${DOMAIN}/${OWNER}/${NAME}.git"
+# The token rides the environment as a header, never argv (`ps` showed it, 2026-12-27). No
+# credential helper: osxkeychain waits on a macOS dialog nobody sees when a job runs this.
+export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
+  GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= \
+  GIT_CONFIG_KEY_1="http.https://${DOMAIN}/.extraheader" \
+  GIT_CONFIG_VALUE_1="Authorization: Basic $(printf 'oauth2:%s' "$TOKEN" | base64 | tr -d '\n')"
 
 echo "[sync] fetching GitHub origin: ${BRANCHES[*]}"
 git fetch -q origin "${BRANCHES[@]}"

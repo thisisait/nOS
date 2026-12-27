@@ -39,7 +39,7 @@
 #
 # Forge config auto-discovery is identical to tools/recipe-pr.sh (token/domain/
 # owner/name lookup chain, the 127.0.0.1:<http_port> %2F-dodge for the GitLab
-# API, the base-branch preflight, the oauth2:<token>@<domain> push URL). The
+# API, the base-branch preflight, the push login in git's environment). The
 # validate-only path works with no forge at all.
 #
 # `set -eu` only — NO pipefail (same as recipe-pr.sh / nos-push): the grep|sed|
@@ -297,7 +297,13 @@ fi
 
 TS="$(date +%Y%m%d-%H%M%S)"
 BRANCH="fix/migration-${SERVICE}-${TS}"
-PUSH_URL="https://oauth2:${TOKEN}@${DOMAIN}/${OWNER}/${NAME}.git"
+PUSH_URL="https://${DOMAIN}/${OWNER}/${NAME}.git"
+# The token rides the environment as a header, never argv (`ps` showed it, 2026-12-27). No
+# credential helper: osxkeychain waits on a macOS dialog nobody sees when a job runs this.
+export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
+  GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= \
+  GIT_CONFIG_KEY_1="http.https://${DOMAIN}/.extraheader" \
+  GIT_CONFIG_VALUE_1="Authorization: Basic $(printf 'oauth2:%s' "$TOKEN" | base64 | tr -d '\n')"
 
 # Cut the branch off BASE (not current HEAD); carry the uncommitted edits via
 # stash so the MR is clean on top of BASE.
@@ -313,7 +319,7 @@ git add -- "${STAGE_FILES[@]}"
 git commit -q -m "feat(migration): ${SERVICE} ${MIGRATION_ID} (agent-authored)" -m "- migration record + default.config.yml version bump (the artifact set)
 - validated: schema + idempotency + template-var-resolvable gates
 - opened via tools/migration-pr.sh; human review + merge gates the apply (GATE 2)"
-# Push (output suppressed: git errors echo the URL, which embeds the token).
+# Push (git's own output suppressed).
 git push "$PUSH_URL" "$BRANCH" >/dev/null 2>&1 \
   || { echo "[migration-pr] git push to ${FORGE} failed (is the repo writable + trunk synced? see T32)"; exit 1; }
 

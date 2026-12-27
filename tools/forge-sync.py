@@ -51,10 +51,9 @@ WHAT --apply WILL AND WILL NOT DO
     keeping its credential path an explicit act is the same boundary
     `tools/promote-public.sh` draws.
 
-TOKENS NEVER REACH A COMMAND LINE OR A LOG. The sibling sync scripts embed the
-token in the push URL (`https://oauth2:<token>@…`), where `ps`, a traceback or
-a copy-pasted terminal can all read it — and the hand-typed promotion this file
-replaces did exactly that. Here every authenticated git call goes through a
+TOKENS NEVER REACH A COMMAND LINE OR A LOG. A token in the push URL
+is read by `ps`, a traceback or a copy-pasted terminal; the hand-typed promotion
+this file replaces did exactly that, and so did the sibling scripts until 2026-12-27. Here every authenticated git call goes through a
 GIT_ASKPASS helper that reads the token from the child process's environment;
 the URL carries only the username. API reads carry the token in a header,
 which never appears in argv or output. `test_forge_sync_owns_the_directions.py`
