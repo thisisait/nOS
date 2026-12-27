@@ -8620,7 +8620,7 @@
       "from": "effector:loop-pr",
       "to": "doctrine:ssot/doctrine/loop-contract.md#5a",
       "kind": "governed_by",
-      "via": "cited at tools/loop-pr.py:572",
+      "via": "cited at tools/loop-pr.py:583",
       "citations": 1,
       "derived": "doctrine-cite",
       "evidence": "derived"
@@ -8629,7 +8629,7 @@
       "from": "effector:loop-pr",
       "to": "doctrine:ssot/doctrine/loop-contract.md#DECISION-6a",
       "kind": "governed_by",
-      "via": "cited at tools/loop-pr.py:557",
+      "via": "cited at tools/loop-pr.py:568",
       "citations": 1,
       "derived": "doctrine-cite",
       "evidence": "derived"
