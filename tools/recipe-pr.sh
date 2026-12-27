@@ -186,7 +186,13 @@ fi
 
 TS="$(date +%Y%m%d-%H%M%S)"
 BRANCH="fix/recipe-${SERVICE}-${TS}"
-PUSH_URL="https://oauth2:${TOKEN}@${DOMAIN}/${OWNER}/${NAME}.git"
+PUSH_URL="https://${DOMAIN}/${OWNER}/${NAME}.git"
+# The token rides the environment as a header, never argv (`ps` showed it, 2026-12-27). No
+# credential helper: osxkeychain waits on a macOS dialog nobody sees when a job runs this.
+export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
+  GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= \
+  GIT_CONFIG_KEY_1="http.https://${DOMAIN}/.extraheader" \
+  GIT_CONFIG_VALUE_1="Authorization: Basic $(printf 'oauth2:%s' "$TOKEN" | base64 | tr -d '\n')"
 
 # Cut the branch off BASE (not current HEAD — on pzny/a leading dev the MR would
 # carry unrelated commits); carry the uncommitted recipe edit via stash.
@@ -201,8 +207,7 @@ git stash pop -q || { echo "[recipe-pr] stash pop conflict — recipe differs be
 git add -- "$RECIPE"
 git commit -q -m "feat(upgrade): ${SERVICE} recipe (agent-drafted)" -m "- validated: schema + from_regex + template-var-resolvable gates
 - opened via tools/recipe-pr.sh; human review + merge gates the apply"
-# Push the branch to the forge (output suppressed: git errors echo the URL,
-# which embeds the token).
+# Push the branch to the forge (git's own output suppressed).
 git push "$PUSH_URL" "$BRANCH" >/dev/null 2>&1 \
   || { echo "[recipe-pr] git push to ${FORGE} failed (is the repo writable + trunk synced? see T32)"; exit 1; }
 

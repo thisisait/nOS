@@ -87,7 +87,13 @@ NAME="$(yaml_lookup gitea_nos_repo_name config.yml default.config.yml roles/pazn
 if [ -z "$TOKEN" ] || [ -z "$DOMAIN" ]; then
   echo "[sync] no GITEA_TOKEN (env or gitea_api_token in the store) or gitea_domain — is the forge provisioned? (T32 #35)"; exit 2
 fi
-GITEA_URL="https://oauth2:${TOKEN}@${DOMAIN}/${OWNER}/${NAME}.git"
+GITEA_URL="https://${DOMAIN}/${OWNER}/${NAME}.git"
+# The token rides the environment as a header, never argv (`ps` showed it, 2026-12-27). No
+# credential helper: osxkeychain waits on a macOS dialog nobody sees when a job runs this.
+export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
+  GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= \
+  GIT_CONFIG_KEY_1="http.https://${DOMAIN}/.extraheader" \
+  GIT_CONFIG_VALUE_1="Authorization: Basic $(printf 'oauth2:%s' "$TOKEN" | base64 | tr -d '\n')"
 
 echo "[sync] fetching GitHub origin: ${BRANCHES[*]}"
 git fetch -q origin "${BRANCHES[@]}"
