@@ -84,40 +84,80 @@
 # sso_autologin (false on a blank run). Fully reversible — the OFF branch flips
 # the boolean back to 0, so a re-run with sso_autologin=false (or
 # sso_autologin_calibreweb=false) restores the username/password form. The
-# setting is cached in Calibre-Web's memory at load; a re-render with --tags
-# calibreweb recreates the container so the new DB value takes effect (same
-# recreate semantics the plan documents for env-driven autologin).
+# settings are cached at load, so a changed value restarts the container below.
 #
-# HONEST CAVEAT (documented in default.config.yml + role defaults): Calibre-Web
-# matches the forwarded username against an EXISTING Calibre-Web user. The
-# provisioned admin user is `admin`; an Authentik principal whose username has
-# no Calibre-Web account is silently NOT logged in (no auto-provision — upstream
-# req #2965 rejected) and still sees the form. This cleanly eliminates the
-# second login only for users whose Authentik username matches a Calibre-Web
-# account.
+# Two things the header needs besides the switch (2026-12-27, both missing, so the form came back):
+#   - since 0.6.27 the header counts only from config_reverse_proxy_trusted_ips, default loopback. calibre_net
+#     holds Traefik and this container alone, so its subnet is the edge; the app listens dual-stack and sees
+#     ::ffff:a.b.c.d, which an IPv4 network never matches, hence both spellings.
+#   - upstream matches an EXISTING account and never creates one (req #2965), so each declared person whose tier
+#     opens the library (1-3) gets one: tier 1 with the admin role, others read and download. The password is
+#     random and kept nowhere: sign-on is the way in. An existing account is never changed.
+- name: "[pazny.calibre_web Post] Read the subnet the edge comes from"
+  ansible.builtin.command: "{{ docker_bin }} network inspect calibre_net"
+  register: _cw_net
+  when: _cw_ready.status | default(0) in [200, 302]
+  changed_when: false
+  check_mode: false
+
 - name: "[pazny.calibre_web Post] Reverse-proxy header auth (forward_auth header-provision)"
-  ansible.builtin.shell: |
-    {{ docker_bin }} compose -p iiab exec -T calibre-web python3 -c "
-    import sqlite3
-    db = sqlite3.connect('/config/app.db')
-    enabled = {{ 1 if (calibreweb_proxy_auth_enabled | default(false) | bool) else 0 }}
-    header = '{{ calibreweb_proxy_auth_header | default('X-authentik-username') }}'
-    db.execute('UPDATE settings SET config_allow_reverse_proxy_header_login=?, config_reverse_proxy_login_header_name=?', (enabled, header))
-    # Calibre-Web matches the forwarded username against an EXISTING user (no
-    # auto-create — upstream req #2965 rejected). Rename the seeded admin row to
-    # the operator's Authentik username so their header-login matches → true
-    # autologin for that principal. Only renames the still-default 'admin' row.
-    op = '{{ calibreweb_proxy_auth_username | default('') }}'
-    if enabled and op and op.lower() != 'admin':
-        db.execute('UPDATE user SET name=? WHERE id=1 AND lower(name)=\"admin\"', (op,))
-    db.commit()
-    db.close()
-    print('PROXYAUTH=' + ('on' if enabled else 'off') + ' user=' + (op or 'admin'))
-    "
+  ansible.builtin.command:
+    argv: ["{{ docker_bin }}", compose, -p, iiab, exec, -T, calibre-web, python3, "-"]
+    stdin: |
+      import ipaddress, json, secrets, sqlite3
+      from werkzeug.security import generate_password_hash
+      want = json.loads({{ _cw_want | to_json | to_json }})
+      nets = []
+      for n in map(ipaddress.ip_network, want["subnets"]):
+          nets.append(str(n))
+          if n.version == 4:
+              nets.append("::ffff:%s/%d" % (n.network_address, 96 + n.prefixlen))
+      db = sqlite3.connect("/config/app.db")
+      cols = ("config_allow_reverse_proxy_header_login", "config_reverse_proxy_login_header_name",
+              "config_reverse_proxy_trusted_ips")
+      new = (want["enabled"], want["header"], ",".join(nets))
+      old = db.execute("SELECT %s FROM settings" % ", ".join(cols)).fetchone()
+      if old != new:
+          db.execute("UPDATE settings SET " + ", ".join(c + "=?" for c in cols), new)
+      added = []
+      if want["enabled"]:
+          if want["admin"]:   # the seeded admin row takes the bootstrap superuser's name
+              db.execute("UPDATE user SET name=? WHERE id=1 AND lower(name)='admin'", (want["admin"],))
+          admin = db.execute("SELECT role, sidebar_view FROM user WHERE id=1").fetchone()
+          for who in want["people"]:
+              if db.execute("SELECT 1 FROM user WHERE lower(name)=lower(?)", (who["name"],)).fetchone():
+                  continue
+              mail = who["email"]
+              if db.execute("SELECT 1 FROM user WHERE lower(email)=lower(?)", (mail,)).fetchone():
+                  mail = None   # the column is unique
+              db.execute(
+                  "INSERT INTO user (name, email, role, password, kindle_mail, locale, sidebar_view, default_language,"
+                  " denied_tags, allowed_tags, denied_column_value, allowed_column_value, view_settings,"
+                  " kobo_only_shelves_sync) VALUES (?, ?, ?, ?, '', 'en', ?, 'all', '', '', '', '', '{}', 0)",
+                  (who["name"], mail, admin[0] if who["tier"] == 1 else 2 | 256,   # ROLE_DOWNLOAD | ROLE_VIEWER
+                   generate_password_hash(secrets.token_urlsafe(32)), admin[1]))
+              added.append(who["name"])
+      db.commit()
+      print("PROXYAUTH=" + ("on" if want["enabled"] else "off"), "SETTINGS=" + ("same" if old == new else "changed"),
+            "ADDED=" + ",".join(added))
+  vars:
+    _cw_people: >-
+      {{ nos_identities | default([]) + nos_extra_identities | default([])
+         + (nos_synthetic_identities | default([]) if nos_test_users_enabled | default(false) | bool else []) }}
+    _cw_want:
+      enabled: "{{ 1 if (calibreweb_proxy_auth_enabled | default(false) | bool) else 0 }}"
+      header: "{{ calibreweb_proxy_auth_header | default('X-authentik-username') }}"
+      admin: "{{ calibreweb_proxy_auth_username | default('') }}"
+      subnets: "{{ (_cw_net.stdout | from_json)[0].IPAM.Config | map(attribute='Subnet') | list }}"
+      people: >-
+        {%- set out = [] -%}
+        {%- for i in _cw_people if (i.tier | int) in [1, 2, 3] -%}
+        {%- set _ = out.append({'name': i.name, 'email': i.email, 'tier': i.tier | int}) -%}
+        {%- endfor -%}
+        {{ out }}
   register: _cw_proxyauth
   when: _cw_ready.status | default(0) in [200, 302]
-  changed_when: "'PROXYAUTH=' in (_cw_proxyauth.stdout | default(''))"
-  failed_when: false
+  changed_when: "'SETTINGS=changed' in _cw_proxyauth.stdout or not _cw_proxyauth.stdout.endswith('ADDED=')"
   check_mode: false
 
 - name: "[pazny.calibre_web Post] Reverse-proxy header auth status"
@@ -228,11 +268,12 @@
     - calibreweb_seed_sample_book | default(true) | bool
     - (_cw_bookcount.stdout | default('1') | trim | int) == 0
 
-- name: "[pazny.calibre_web Post] Restart Calibre-Web to load the library"
+- name: "[pazny.calibre_web Post] Restart Calibre-Web to load the library and its settings"
   ansible.builtin.shell: >
     {{ docker_bin }} compose -p iiab restart calibre-web
   when:
     - _cw_ready.status | default(0) in [200, 302]
     - (_cw_lib.changed | default(false)) or (_cw_libdir.changed | default(false)) or (_cw_seed.changed | default(false))
+      or 'SETTINGS=changed' in (_cw_proxyauth.stdout | default(''))
   changed_when: true
   failed_when: false

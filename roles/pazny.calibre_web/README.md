@@ -15,7 +15,7 @@ Calibre-Web is authenticated via **Authentik proxy-auth** (nginx forward-auth), 
 - The community fork `crocodilestick/Calibre-Web-Automated` does ship generic OIDC, but switching to it means changing images, library-watch behaviour, and DB migrations — out of scope for this sprint.
 - Authentik's own integration guide for Calibre-Web recommends **LDAP**, not OIDC.
 
-**Conclusion:** proxy-auth stays. Access is gated by Authentik (cookie domain `.dev.local`, embedded outpost forward-auth), but users still see Calibre-Web's own login page after the Authentik gate. Admin password is converged to `{{ global_password_prefix }}_pw_calibreweb` by `tasks/post.yml`.
+**Conclusion:** proxy-auth stays. Access is gated by Authentik (cookie domain `.dev.local`, embedded outpost forward-auth), and with `sso_autologin` on Calibre-Web believes the name the edge forwards: `tasks/post.yml` trusts the `calibre_net` subnet alone and gives each declared person of tier 1-3 an account, so there is no second form. Admin password is converged to `{{ global_password_prefix }}_pw_calibreweb` by `tasks/post.yml`.
 
 Future migration path (not scheduled): swap image to `crocodilestick/calibre-web-automated` and switch to env-driven OIDC. Blocked on library-format parity verification and on `state/manifest.yml` `oidc: proxy` → `oidc: native` migration recipe.
 

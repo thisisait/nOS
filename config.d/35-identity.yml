@@ -44,13 +44,8 @@ sso_autologin_timeout_ms: 5000             # preloader / redirect fallback timeo
 # authentik@file middleware) and logs the user straight in — no username/password
 # form. DORMANT by default (resolves false). Reversible: a re-run with the gate
 # OFF flips the DB column back to 0.
-#   CAVEAT (honest, documented): Calibre-Web's reverse-proxy login matches the
-#   forwarded username against an EXISTING Calibre-Web user. The provisioned
-#   admin user is `admin`; if the Authentik principal's username differs and has
-#   no Calibre-Web account, header login silently no-ops and the user still sees
-#   the login form. Auto-provisioning new users from the header is NOT supported
-#   upstream (req #2965 was rejected) — so this cleanly eliminates the second
-#   login only for users whose Authentik username matches a Calibre-Web account.
+#   Upstream matches an EXISTING account and never creates one (req #2965), so the
+#   role gives each declared person of tier 1-3 an account of the same name.
 # sso_autologin_calibreweb: "{{ sso_autologin | default(false) }}"
 # calibreweb_proxy_auth_header: X-authentik-username   # trusted header (Traefik authentik@file forwards this)
 
