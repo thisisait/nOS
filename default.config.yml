@@ -1041,7 +1041,7 @@ vllm_require_gpu: false
 # this is the top of the line as of 2026-08-07. Same-major, DB migration on
 # start (~minutes), and signup stays off per the pure-SSO doctrine.
   # REM-245 patch bump, then REM-270 0.11.1 -> 0.11.4 (ghcr manifest 200, arm64).
-openwebui_version: "0.12.2"   # GHSA-vmv4-587g-282m fixed 0.12.0, GHSA-3vvh-g22g-jq6r 0.12.2; one-way DB migration, cold copy (one-way-upgrade-guard). Prior 0.11.4.
+openwebui_version: "0.12.5"   # GHSA-mr2p, -67rj (HIGH) fixed 0.12.4; the rest needs 0.14.1. One-way DB migration, cold copy (one-way-upgrade-guard). Prior 0.12.2.
 openwebui_enable_signup: false   # pure-SSO: public local signup OFF (was true →
                                  # public /auth/signup first-admin race). Users
                                  # onboard via Authentik OIDC; admin is DB-seeded
@@ -1062,7 +1062,7 @@ woodpecker_version: "v3.21.0"           # CRITICAL GHSA-5wxh-57rp-c5r6 (agent to
 # IIAB – PORTAINER CE (Docker management UI)
 # ==============================================================================
 # (the rest of this section is a config.d layer)
-portainer_version: "2.45.5"             # GHSA-qr4m, -rc2x, -pr27, -424x, -68hq, -4hp9 (+more) fixed 2.45.5; breaking: Host-rewriting proxy (Traefik passes Host).
+portainer_version: "2.45.6"             # GHSA-m982-c8x6-76rv (CRITICAL), -mhqc, -57hg fixed 2.45.6; OAuth name must match exactly. Prior 2.45.5.
 # Shared Traefik/Portainer Docker-API gateway (templates/stacks/infra base
 # compose). Guards docker.sock = root-on-host — pinned, never floating
 # (2026-06-10 review; the C1 pin gate doesn't scan base-stack templates).
@@ -1320,7 +1320,7 @@ coexistence_secondary_ttl_days: 7
 # Backward compatibility – old monolithic compose dir (will be removed after migration)
 
 # ── Traefik ────────────────────────────────────────────────────────────────────
-traefik_image_version: "v3.7.21"  # GHSA-h422-c34x-hh7w, -mr26-95m4-7g93, -wggr-xpvg-397w (HIGH) [2026-12-10]. Prior v3.7.20.
+traefik_image_version: "v3.7.23"  # GHSA-jh7r-pf92-7jp8, -h7j7-gm2j-mq6j, -7vpc-68c2-vjw4 (HIGH) [2026-12-28]. Prior v3.7.21.
 
 # ── Tier-1 service ports lifted from role defaults ────────────────────────────
 # These are referenced via lookup('vars', '<svc>_port') in the Traefik file
@@ -1609,9 +1609,9 @@ landing_title: "nOS — {{ tenant_domain | default('dev.local') }}"
 landing_host_note: ""                   # one host-specific paragraph (config.yml)
 landing_contact: ""                     # who to ask, as text (config.yml)
 # nginx MAINLINE-alpine (1.31, operator ruling 2026-12-05). The tag says what we meant, the digest
-# what we get; digest is the multi-arch INDEX (arm64 + amd64), Docker Hub library/nginx 2026-12-05.
-# 1.31.10 = 1.31 head, fixes CVE-2026-132779 (ssl_early_data; 1.30.7 lacks it). nginx -t green.
-apex_version: "1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
+# what we get; digest is the multi-arch INDEX (arm64 + amd64), Docker Hub library/nginx 2026-12-28.
+# 1.31.11 = 1.31 head (2026-12-09), fixes CVE-2026-141128, -137663, -141132, -141133, -141135, -141138.
+apex_version: "1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
 
 # ==============================================================================
 # KEAP – Knowledge Explorer and Preserver (where nOS keeps its memory)
