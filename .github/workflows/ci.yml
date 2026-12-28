@@ -69,7 +69,10 @@ jobs:
         run: yamllint .
 
       - name: ansible-lint – Ansible best practices.
-        run: ansible-lint
+        # --offline: ansible-lint would fetch requirements.yml from Galaxy itself, with no fallback.
+        run: |
+          python3 tools/cloud/galaxy-install.py
+          ansible-lint --offline
 
   # ──────────────────────────────────────────────────────────────────────────
   # SYNTAX CHECK – Ansible syntax-check across the supported OS matrix.
@@ -100,15 +103,8 @@ jobs:
         run: pip3 install 'ansible-core>=2.20.9,<2.21'
 
       - name: Install Ansible Galaxy requirements.
-        # Retry: Galaxy occasionally returns transient 502/Bad Gateway from
-        # GitHub's archive endpoint. 3 attempts with backoff covers it.
-        run: |
-          for attempt in 1 2 3 4 5 6; do
-            ansible-galaxy install -r requirements.yml && exit 0
-            echo "ansible-galaxy attempt ${attempt} failed (galaxy 504s are common); sleeping ${attempt}0s"
-            sleep "${attempt}0"
-          done
-          exit 1
+        # The frozen lock; the script retries, then installs the same pins from GitHub.
+        run: python3 tools/cloud/galaxy-install.py
 
       - name: Set up test inventory and config.
         run: |
@@ -604,16 +600,7 @@ jobs:
           echo "interpreter_python = $PY" >> ./ansible.cfg
           cp tests/inventory ./inventory
           cp tests/config.yml ./config.yml
-          # Retry Galaxy install — see Syntax Check job comment. Install from the
-          # FROZEN lock (exact pins, 1:1 with tools/ci-local.sh), not the
-          # floor+ceiling requirements.yml. The lock holds what the ranges resolve
-          # to today, so this is behaviour-identical now and frozen going forward.
-          for attempt in 1 2 3 4 5 6; do
-            ansible-galaxy install -r requirements.lock.yml && exit 0
-            echo "ansible-galaxy attempt ${attempt} failed (galaxy 504s are common); sleeping ${attempt}0s"
-            sleep "${attempt}0"
-          done
-          exit 1
+          "$PY" tools/cloud/galaxy-install.py   # the frozen lock; from GitHub when Galaxy is down
 
       - name: Test the playbook's syntax.
         run: ansible-playbook main.yml --syntax-check
@@ -765,16 +752,7 @@ jobs:
           cp tests/inventory ./inventory
           # Runner host settings only; the service set is -e @profiles/core.yml below.
           cp tests/config.yml ./config.yml
-          # Retry Galaxy install — see Syntax Check job comment. Install from the
-          # FROZEN lock (exact pins, 1:1 with tools/ci-local.sh), not the
-          # floor+ceiling requirements.yml. The lock holds what the ranges resolve
-          # to today, so this is behaviour-identical now and frozen going forward.
-          for attempt in 1 2 3 4 5 6; do
-            ansible-galaxy install -r requirements.lock.yml && exit 0
-            echo "ansible-galaxy attempt ${attempt} failed (galaxy 504s are common); sleeping ${attempt}0s"
-            sleep "${attempt}0"
-          done
-          exit 1
+          "$PY" tools/cloud/galaxy-install.py   # the frozen lock; from GitHub when Galaxy is down
 
       - name: Test the playbook's syntax.
         run: ansible-playbook main.yml --syntax-check
@@ -945,12 +923,7 @@ jobs:
           echo "interpreter_python = $PY" >> ./ansible.cfg
           cp tests/inventory ./inventory
           cp tests/config.yml ./config.yml
-          for attempt in 1 2 3 4 5 6; do
-            ansible-galaxy install -r requirements.lock.yml && exit 0
-            echo "ansible-galaxy attempt ${attempt} failed; sleeping ${attempt}0s"
-            sleep "${attempt}0"
-          done
-          exit 1
+          "$PY" tools/cloud/galaxy-install.py   # the frozen lock; from GitHub when Galaxy is down
 
       # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
       # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.
@@ -1060,12 +1033,7 @@ jobs:
           echo "interpreter_python = $PY" >> ./ansible.cfg
           cp tests/inventory ./inventory
           cp tests/config.yml ./config.yml
-          for attempt in 1 2 3 4 5 6; do
-            ansible-galaxy install -r requirements.lock.yml && exit 0
-            echo "ansible-galaxy attempt ${attempt} failed; sleeping ${attempt}0s"
-            sleep "${attempt}0"
-          done
-          exit 1
+          "$PY" tools/cloud/galaxy-install.py   # the frozen lock; from GitHub when Galaxy is down
 
       # No ANSIBLE_FORCE_COLOR: the wrapper reads the plain callback output.
       - name: Check-mode run under the tag.
@@ -1128,12 +1096,7 @@ jobs:
           echo "interpreter_python = $PY" >> ./ansible.cfg
           cp tests/inventory ./inventory
           cp tests/config.yml ./config.yml
-          for attempt in 1 2 3 4 5 6; do
-            ansible-galaxy install -r requirements.lock.yml && exit 0
-            echo "ansible-galaxy attempt ${attempt} failed; sleeping ${attempt}0s"
-            sleep "${attempt}0"
-          done
-          exit 1
+          "$PY" tools/cloud/galaxy-install.py   # the frozen lock; from GitHub when Galaxy is down
 
       # Geofabrik refuses some hosted runners outright (3 of 6 All-on fetches on 2026-12-05, all retries in 2 s);
       # the role skips Planetiler when the .pmtiles exists, so a map built by any run feeds the next.

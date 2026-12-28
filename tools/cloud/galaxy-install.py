@@ -2,7 +2,7 @@
 """Install requirements.lock.yml — from Galaxy when it answers, from git when not.
 
 A Claude cloud session's egress policy refuses galaxy.ansible.com (403 on
-CONNECT) while github.com is open. The pins stay in requirements.lock.yml;
+CONNECT) while github.com is open; CI met a three-day Galaxy 503 on 2026-12-26. The pins stay in requirements.lock.yml;
 tools/cloud/galaxy-git-sources.yml only says where each one lives on GitHub.
 
     tools/cloud/galaxy-install.py                 # auto: probe Galaxy, fall back to git
@@ -22,6 +22,7 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -73,16 +74,18 @@ def plan() -> list[list[str]]:
     return cmds
 
 
-def run(cmd: list[str]) -> None:
+def run(cmd: list[str]) -> bool:
     for attempt in range(1, 4):
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         tail = (p.stdout + p.stderr).strip().splitlines()[-1:] or [""]
         if p.returncode == 0:
             print(f"[galaxy-install] {tail[0]}")
-            return
+            return True
         print(f"[galaxy-install] attempt {attempt} failed: {' '.join(cmd)}\n{p.stdout}{p.stderr}",
               file=sys.stderr)
-    sys.exit(1)
+        if attempt < 3:
+            time.sleep(10 * attempt)
+    return False
 
 
 def main() -> int:
@@ -108,9 +111,13 @@ def main() -> int:
         for c in cmds:
             print("  " + " ".join(c))
         return 0
-    for c in cmds:
-        run(c)
-    return 0
+    if all(run(c) for c in cmds):
+        return 0
+    if a.source == "auto" and source == "galaxy":
+        # The probe answered, the download did not: the same pins from GitHub.
+        print("[galaxy-install] Galaxy failed mid-install; source=git")
+        return 0 if all(run(c) for c in plan()) else 1
+    return 1
 
 
 if __name__ == "__main__":
