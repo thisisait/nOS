@@ -2,7 +2,7 @@
 # chronos-mirror-base — the chronos timeline as KEAP DataTables, for Iris.
 #
 # The consumer's half of files/anatomy/contracts/chronos-keap.yml. chronos is a
-# manifest app (apps/chronos.yml) with its own libSQL store; Iris reads only
+# microbiome member (its own repo's nos/chronos.yml) with its own libSQL store; Iris reads only
 # DataTables. Pulse runs tools/chronos-dtt.py --absorb hourly, after chronos's
 # own pipeline (minutes :33 to about :42): the stories of the last three years
 # and every turning point are mirrored into chronos-story / chronos-pivot, rows
@@ -80,7 +80,7 @@ gdpr:
   purpose: |
     Make the chronos timeline (news and institutional stories and the turning
     points people chose) readable to Iris and the estate's managers in KEAP,
-    so a person can ask about it in the shell. A mirror of apps/chronos.yml's
+    so a person can ask about it in the shell. A mirror of the chronos app's
     store, refreshed hourly; erasures in chronos reach it on the next run.
     Operator 2026-12-06: summaries included, three years, legitimate interests,
     tier-managers. Iris's own record names the processor its answers use.

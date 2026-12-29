@@ -20,16 +20,15 @@ _Standalone step: export the three `GDPR_*` env vars and re-run `tools/gdpr-dpa-
 
 ## Summary
 
-- **Processing activities:** 127 (100 core services, 5 manifest apps)
-- **Legal basis (Art. 6(1)):** contract (11), legal_obligation (1), legitimate_interests (114), public_task (1)
-- **Transfers outside the EU:** 14 activities
+- **Processing activities:** 126 (100 core services, 4 manifest apps)
+- **Legal basis (Art. 6(1)):** contract (11), legal_obligation (1), legitimate_interests (114)
+- **Transfers outside the EU:** 13 activities
 - **Activities engaging a third-party processor:** 19
 
 ## Transfers & processors (audit-sensitive subset)
 
 | Service | Outside EU? | Processors |
 |---|---|---|
-| Chronos (`app_chronos`) | **Yes** | — |
 | Rodina (`app_rodina`) | **Yes** | `Google (Gmail SMTP): sends the login links` |
 | conductor (`agent_conductor`) | **Yes** | **MiniMax** (unverified — international endpoint api.minimax.io; entity and seat not established) — LLM inference via the Anthropic-compatible endpoint (SDK adapter, tool loop driven by AgentKit). The bound backend for this ceremony. · safeguard: None established. Recorded as UNVERIFIED rather than asserted; the binding gate refuses a backend this record does not name, so this entry is what permits the routing and must not be written as a claim it cannot support.; **Anthropic, PBC** (US) — LLM inference when this ceremony is driven on the claude-CLI path rather than the bound backend (--print) · safeguard: None claimed. Assess SCCs / Art. 46 before this is relied on.; **on-device (operator's own hardware)** (CZ — this host) — FALLBACK LLM inference on this host via ollama's OpenAI-compatible surface on loopback (model.fallback_backend), served only when the primary fails. No third party sees the prompt. · safeguard: Not applicable. No transfer occurs. |
 | curator (`agent_curator`) | **Yes** | **MiniMax** (unverified — international endpoint api.minimax.io; entity and seat not established) — LLM inference via the Anthropic-compatible endpoint (SDK adapter, tool loop driven by AgentKit). The bound backend for this ceremony. · safeguard: None established. Recorded as UNVERIFIED rather than asserted; the binding gate refuses a backend this record does not name, so this entry is what permits the routing and must not be written as a claim it cannot support.; **Anthropic, PBC** (US) — LLM inference when this ceremony is driven on the claude-CLI path rather than the bound backend (--print) · safeguard: None claimed. Assess SCCs / Art. 46 before this is relied on.; **on-device (operator's own hardware)** (CZ — this host) — FALLBACK LLM inference on this host via ollama's OpenAI-compatible surface on loopback (model.fallback_backend), served only when the primary fails. No third party sees the prompt. · safeguard: Not applicable. No transfer occurs. |
@@ -669,76 +668,6 @@ interests basis).
 - **Security measures:** platform baseline (see above)
 
 ### apps stack
-
-#### Chronos — `app_chronos`
-- **Purpose:** Build a searchable causal timeline of events from general Czech news RSS
-feeds. The feeds are not filtered to politics, so ordinary news naming
-private individuals (crime, accidents, local stories) is stored too; the
-operator accepted that scope. Agents store article titles and summaries,
-the names and roles of persons, organisations and places mentioned in
-them, a local LLM impact score and text embeddings. Since 0.6.0 it also
-stores orange and red disaster alerts (GDACS) and weather warnings
-(MeteoAlarm); those carry no personal data and are scored from a table,
-without a model. MeteoAlarm warnings are kept as an archive record, not
-as operational redistribution, and say so where they are shown. Exports
-leave out anything whose licence does not clearly allow redistribution
-(news, MeteoAlarm). Since 0.7.0 the local model also proposes
-cause-and-effect links between stored events; a proposal is shown
-labelled as the model's proposal and counts as a link only after an
-operator approves it. Since 0.8.0 it also keeps three public number
-series (ČNB exchange rates, Eurostat inflation, GFZ Kp index; no personal
-data) and flags unusual days in them by arithmetic, again only as
-proposals. Since 0.9.0 it stores security news from NÚKIB and CESNET
-(titles and summaries; no names are extracted from them) and ENISA's
-list of exploited vulnerabilities. Since 0.10.0 articles about the same
-story are grouped by their embeddings and the local model sorts each
-news story into one topic from a fixed list (the lanes of the
-timeline) and says which word in the text tells when the reported
-thing happened; the date is then computed in code. Since 0.12.0 it
-also stores official press releases and statistics (European
-Commission, ČSÚ, ČNB, CERT-EU) and USGS earthquake records; these are
-scored from a table and no names are extracted from them. Since 0.13.0
-the same holds for press releases of Czech ministries, the EU Council,
-the ECB, UN News, WHO outbreak news, NASA, NOAA and Hacker News
-stories (titles and links; authors are not kept). Since 0.14.0
-operators can mark turning points and file stories under them; when an
-operator looks a historical event up, the name they type is sent to
-wikidata.org (Wikimedia Foundation, USA) and nothing else is; the
-typed text may name a person, so this is declared as a transfer
-outside the EU (operator 2026-11-18). WIKIDATA_LOOKUP=0 turns it off.
-It also reads English-language news from Asia (South China Morning
-Post, CNA, The Diplomat, ANTARA; operator 2026-11-28): titles,
-summaries and links, handled like the Czech outlets.
-Operators leave their Authentik username on agent runs, erasures and the decisions they make on proposals (audit).
-Agent runs are deleted after 90 days; the audit log is kept as the record of erasures and decisions.
-Since 0.16.0 the app keeps a gzipped copy of its database a day in the same volume, the last 7; an erasure
-leaves those copies only as they rotate out, so for up to 7 days.
-Events are a historical archive and are kept without an erasure horizon
-(retention -1). On request an admin erases an event or a named entity
-(with every event that names it) in the app; the erasure is audited by id
-and leaves a SHA-256 tombstone of the source URL or name so the crawler
-cannot re-add it. Processing stays on this host (local Ollama); apart
-from the Wikidata lookup nothing is shared, no profiling, no automated decisions about the people named.
-Since 0.17.2 the stories of the last three years and the turning points
-can be mirrored into KEAP (DataTables chronos-story, chronos-pivot) for
-Iris and the estate's managers, by the chronos-mirror-base plugin, which
-keeps its own record (legitimate interests, three years); an erasure here
-reaches the mirror within the hour.
-Political positions reported by the press are processed under Art. 9(2)(e), as made
-manifestly public by the people concerned (operator 2026-12-11). The tombstone of an
-erased name is kept so that it does not return (operator 2026-12-11).
-Since 0.17.3 it also stores press releases of ERÚ, the energy regulator; the author's
-byline (an official's name and e-mail) is dropped before anything is stored. The
-volume is also in the estate's backups (operator 2026-12-11); an erasure leaves
-them as they rotate out.
-- **Legal basis (Art. 6):** `public_task`
-- **Data subjects:** `public_figures`; `private_individuals`; `operators`
-- **Data categories:** `name`; `public_role`; `political_opinions`; `news_content`; `username`
-- **Recipients / processors:** —
-- **Transfers outside EU:** **Yes**
-- **Retention:** indefinite (lifecycle-managed; deletion via DSAR)
-- **Storage:** 'apps' compose stack on host (Docker volumes)
-- **Security measures:** platform baseline (see above)
 
 #### Documenso — `app_documenso`
 - **Purpose:** Allow the operator to send PDFs for legally-binding e-signature and
@@ -1483,7 +1412,7 @@ container logs for security monitoring of a public endpoint.
 #### Chronos Mirror — `svc_chronos-mirror`
 - **Purpose:** Make the chronos timeline (news and institutional stories and the turning
 points people chose) readable to Iris and the estate's managers in KEAP,
-so a person can ask about it in the shell. A mirror of apps/chronos.yml's
+so a person can ask about it in the shell. A mirror of the chronos app's
 store, refreshed hourly; erasures in chronos reach it on the next run.
 Operator 2026-12-06: summaries included, three years, legitimate interests,
 tier-managers. Iris's own record names the processor its answers use.

@@ -86,7 +86,7 @@ own.
 | nOS self-model → knowledge tree | `nos-keap:docs/specs/nos-selfmodel-keap-contract.md` | nOS (`files/anatomy/scripts/keap_selfmodel_gen.py`) | KEAP (`server/fs-sync.ts`, `knowledge/ingest.mjs`) |
 | face → Wing: the end user (uid, session actor) | `files/anatomy/contracts/face-wing.yml` | face (`src/lib/security/uid.ts`, the BFF) | Wing (`app/Security/CanonicalUid.php`, `EndUser.php`) |
 | thalamus ↔ shell: the socket wire and the component vocabulary | `files/anatomy/contracts/thalamus-shell.yml` | thalamus (`contract/src/wire.rs`, `renderers.rs`) | shell (same crate, `examples/wire_fixture.rs` is the gate's runner) |
-| chronos → KEAP: stories and turning points as DataTables, for Iris | `files/anatomy/contracts/chronos-keap.yml` | chronos-timeline (`server/digest.ts`; gate `server/digest.contract.test.ts`, owns the fixture) | KEAP DataTables via `tools/chronos-dtt.py` (gate `tests/anatomy/test_chronos_keap_contract.py`, the fixture vendored at `apps/chronos.yml`'s version) |
+| chronos → KEAP: stories and turning points as DataTables, for Iris | `files/anatomy/contracts/chronos-keap.yml` | chronos-timeline (`server/digest.ts`; gate `server/digest.contract.test.ts`, owns the fixture) | KEAP DataTables via `tools/chronos-dtt.py` (gate `tests/anatomy/test_chronos_keap_contract.py`, the fixture vendored at `fixture_pin`; the mirror refuses a chronos of another `contract_version`) |
 
 ## 6. Agreed, authoring pending — the DataTable engine (`tables`)
 

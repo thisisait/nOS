@@ -5,7 +5,7 @@ were first copied from the chronos repo, and each side checked only its own
 copy, so nothing could go red when the two drifted
 (ssot/doctrine/cross-repo-contracts.md §1). Now chronos owns a fixture and
 asserts its digest still emits it (chronos-timeline server/digest.contract.test.ts);
-this asserts the same bytes, vendored at the chronos version the estate runs,
+this asserts the same bytes, vendored at fixture_pin,
 fit both tables and that the sync plans nothing on a second run.
 Spec: files/anatomy/contracts/chronos-keap.yml.
 """
@@ -33,12 +33,21 @@ def test_the_spec_and_the_fixture_are_one_version() -> None:
     assert FIXTURE["contract_version"] == SPEC["contract_version"]
 
 
-def test_the_fixture_is_of_the_chronos_the_estate_runs() -> None:
-    app = yaml.safe_load((REPO / "apps/chronos.yml").read_text(encoding="utf-8"))
-    assert str(app["meta"]["version"]) == SPEC["fixture_pin"], (
-        f"apps/chronos.yml runs {app['meta']['version']}, the fixture is of {SPEC['fixture_pin']}: copy "
-        "deploy/nos/contract/chronos-keap.fixture.json from that chronos tag and set fixture_pin"
-    )
+def _dtt():
+    spec = importlib.util.spec_from_file_location("chronos_dtt", REPO / "tools/chronos-dtt.py")
+    dtt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dtt)
+    return dtt
+
+
+@pytest.mark.parametrize("spoken", [None, SPEC["contract_version"] + 1])
+def test_the_mirror_refuses_a_chronos_of_another_contract(spoken, monkeypatch) -> None:
+    """The version an estate runs is in its config.yml (microbiome), so the running chronos is asked, not a file."""
+    dtt = _dtt()
+    assert dtt.CONTRACT_VERSION == SPEC["contract_version"]
+    monkeypatch.setattr(dtt, "chronos_rows", lambda: {**FIXTURE, "contract_version": spoken})
+    monkeypatch.setattr(dtt, "keap_rows", lambda t: pytest.fail("KEAP was reached"))
+    assert dtt.main(["--absorb"]) == 1
 
 
 def test_the_fixture_is_not_empty() -> None:
@@ -75,9 +84,7 @@ def test_the_topic_options_are_chronos_vocabulary(table: str) -> None:
 
 
 def test_a_second_sync_plans_nothing_and_a_gone_row_is_deleted() -> None:
-    spec = importlib.util.spec_from_file_location("chronos_dtt", REPO / "tools/chronos-dtt.py")
-    dtt = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(dtt)
+    dtt = _dtt()
     for rows in TABLES:
         want = FIXTURE[rows]
         assert dtt.plan(want, {}) == (want, [])

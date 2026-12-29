@@ -1,15 +1,16 @@
 # chronos -> KEAP: the stories and turning points of the chronos timeline as two
 # KEAP DataTables, so Iris, which reads nothing but DataTables, can find them.
 # Protocol: ssot/doctrine/cross-repo-contracts.md §1 (spec + fixture + symmetric
-# gates). A contract, not a joint: chronos is a manifest app (apps/chronos.yml),
-# not an organ. One copy only: the chronos-timeline repo cites this path.
+# gates). A contract, not a joint: chronos is a microbiome member (its own repo's
+# nos/chronos.yml), not an organ. One copy only: the chronos-timeline repo cites this path.
 contract_version: 1
 fixture: files/anatomy/contracts/chronos-keap.fixture.json
 # The chronos version whose digest the fixture is. The vendored bytes are
-# chronos-timeline's deploy/nos/contract/chronos-keap.fixture.json; the gate holds
-# this equal to apps/chronos.yml meta.version, so the estate never checks its
-# tables against the output of a chronos it does not run. Re-vendor by copying
-# the file from that tag, never by editing it here.
+# chronos-timeline's deploy/nos/contract/chronos-keap.fixture.json; the
+# version an estate runs is in its config.yml, which no offline gate sees, so
+# tools/chronos-dtt.py reads contract_version from the running chronos and
+# refuses another one. Re-vendor by copying the file from that tag, never by
+# editing it here.
 fixture_pin: "0.17.3"
 
 producer:

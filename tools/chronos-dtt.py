@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 CONTAINER = os.environ.get("CHRONOS_CONTAINER", "chronos")
 # pivots are written before the stories that point at them, and deleted after
 TABLES = (("chronos-pivot", "pivots"), ("chronos-story", "stories"))
+CONTRACT_VERSION = 1  # files/anatomy/contracts/chronos-keap.yml; held equal by its gate
 
 
 def plan(want: list[dict], have: dict[str, dict]) -> tuple[list[dict], list[str]]:
@@ -104,6 +105,10 @@ def main(argv: list[str] | None = None) -> int:
     if data is None:
         print(f"{CONTAINER} is not running — nothing to mirror", file=sys.stderr)
         return 0
+    # chronos emits its contract_version since 0.17.4; an older one says nothing and is refused too
+    if data.get("contract_version") != CONTRACT_VERSION:
+        print(f"{CONTAINER} speaks contract {data.get('contract_version')}, this mirror {CONTRACT_VERSION}: refused", file=sys.stderr)
+        return 1
     import keap_api  # type: ignore
     have = {t: keap_rows(t) for t, _ in TABLES}
     plans = {t: plan(data[k], have[t]) for t, k in TABLES}

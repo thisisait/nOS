@@ -54,7 +54,7 @@ meta:
   image_source: local     # optional: every image is built on this host (default: registry)
 ```
 
-`image_source: local` is for an image no registry holds (`apps/chronos.yml`, `apps/rodina.yml`).
+`image_source: local` is for an image no registry holds (`apps/rodina.yml`).
 A host without it (a CI runner) skips that app by name with a warning and deploys nothing of it.
 A `registry` image that resolves neither locally nor on its registry still refuses the run.
 
