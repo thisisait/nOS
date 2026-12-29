@@ -890,7 +890,7 @@ prometheus_version: "v3.16.0"   # Go/x-net/grpc security rebuilds since 3.13.3; 
 loki_version: "3.7.10"          # grpc 1.83.2 (high), containerd, Go 1.26.10 rebuilds (REM-285, REM-314) [2026-11-21]. Prior 3.7.6.
 
 # Gitea Docker
-gitea_version: "28.4.0"                 # 2026-11-16: 9 high (GHSA-frjx, -6m4f, -wmr3, -wgx7, -4p89, -w87g, -q3q9, -9vh6, -5mx6) fixed in 28.4.0; prior 28.3.0
+gitea_version: "28.5.0"                 # 2026-12-29: 3 high fixed in 28.5.0, no schema migration; prior 28.4.0
 
 postgres_exporter_version: "v0.21.1"  # PG_EXPORTER_EXTEND_QUERY_PATH dropped from the grafana compose (REM-370); counters > 2^53 wrap (one-time rate spike). Prior v0.20.1: v0.21.x held: deprecates PG_EXPORTER_* env (grafana compose sets PG_EXPORTER_EXTEND_QUERY_PATH), wraps counters [2026-11-21]
 mysqld_exporter_version: "v0.20.0"  # v0.21.0 held: BREAKING metric-type change + $$ password escaping in config files [2026-11-21].

@@ -32,7 +32,7 @@ upstream: https://about.gitea.com/
 # saved answer's shape (FAKE_ values). The answers were written from nOS's code for the pin below, not captured
 # live: the operator's first run is the verification. `used_by` is where nOS reads each answer.
 relies_on:
-  verified: "28.4.0"
+  verified: "28.5.0"
   endpoints:
     - name: version
       get: /api/v1/version

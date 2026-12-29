@@ -400,7 +400,7 @@ recipes:
 
   - id: "gitea-28-current"
     from_regex: "^28\\."
-    to: "28.4.0"           # == installed (2026-11-16: 9 high fixed in 28.4.0; was 28.3.0)
+    to: "28.5.0"           # == installed (2026-12-29: 3 high fixed in 28.5.0; was 28.4.0)
     severity: security
     changelog_url: "https://blog.gitea.com/"
     notes: |
