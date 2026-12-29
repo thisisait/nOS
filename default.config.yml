@@ -626,16 +626,16 @@ docker_bin: /usr/local/bin/docker
 # frankenphp_version: pazny.wing fetches exactly this release and refuses a
 # binary whose `frankenphp --version` does not report it. Bump = new version +
 # all four checksums below, in one commit.
-frankenphp_version: "1.14.1"
-# sha256 per release asset (frankenphp-<key>) of v1.14.1 as rebuilt 2026-12-05.
+frankenphp_version: "1.14.3"
+# sha256 per release asset (frankenphp-<key>) of v1.14.3 as rebuilt 2026-12-29.
 # Upstream's static.yaml rebuilds the LATEST tag every night and re-uploads (--clobber), so these
 # go stale daily. Re-pin with tools/frankenphp-repin.py --mirror (nightly: workflow frankenphp-digest
 # opens the PR); it moves a pin only after `gh attestation verify` names upstream's static.yaml.
 # mac-x86_64 has no asset since 1.13.3: its pin is still 1.13.1's, so an Intel Mac fails closed.
 frankenphp_checksums:
-  linux-aarch64: "4505ddba1c2f2e461dbcb8305f1fd1662f03768968201cb0942ab58485125e87"
-  linux-x86_64: "c2b64f72df5b5a06af67feb420efac707c15c2542e02be076cbe489725096bb3"
-  mac-arm64: "0efff2ca34b45c67d968086506b02a903202a4d2b28c66bec079e25d51fec2af"
+  linux-aarch64: "64d6675c8b41475d344304ce4a2a61f5b37bd1101dacdacf4bbc3ecfd7fa383f"
+  linux-x86_64: "327ff957dec2871c8bb0701138415d5294a33665b1db1e83644d9eafc5f6a380"
+  mac-arm64: "9b007bbe6a56cb364f159571536a7a7cf8f81c9ba3f08625ad16909b648a4bbd"
   mac-x86_64: "b9123b427cb357eac076b1f316f71589cfe5c3db4ad2449114e243563d794a89"
 
 # ==============================================================================
